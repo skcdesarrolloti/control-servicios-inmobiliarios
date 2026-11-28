@@ -557,7 +557,8 @@ final class LeaseContractsView
     for ($i = 1; $i <= 4; $i++) {
       $html .= $person('codeudor_' . $i, 'Codeudor ' . $i);
     }
-    $missingRecords = array_keys(array_filter($records, static fn(array $record): bool => !$record['exists']));
+    // Solo el acta de entrega y el inventario principal son obligatorios; los inventarios adicionales son una lista y no cuentan aquí.
+    $missingRecords = array_values(array_filter(['acta_entrega', 'inventario'], static fn(string $key): bool => empty($records[$key]['exists'])));
     $staffLabels = ['legal' => 'Representante legal (cargo 14)', 'contractual' => 'Contractual (cargo 7)', 'propietarios' => 'Pagos · propietario (cargo 5)', 'arrendatarios' => 'Servicio al arrendatario (cargo 4)', 'comercial' => 'Gerencia comercial (cargo 12)'];
     $staffList = '';
     foreach ($staffLabels as $key => $label) {
