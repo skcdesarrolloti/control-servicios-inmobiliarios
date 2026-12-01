@@ -45,8 +45,9 @@ final class InternalAdminExternalEvents
           $done = in_array(mb_strtolower(trim((string) $row['estado'])), ['si','sí','realizada','realizado','finalizado'], true);
           $old = $previous[$id] ?? null;
           $revision = (int) ($old['revision'] ?? 0) + ($old === null || (bool) $old['done'] !== $done ? 1 : 0);
-          if (!$seed && ($old === null || ($done && !$old['done']))) {
-            $ticket = $this->ticket((string) $row['id_ticket']);
+          $ticket = !$seed && ($old === null || ($done && !$old['done'])) ? $this->ticket((string) $row['id_ticket']) : null;
+          // Las citas de una tarea comercial las avisa el panel comercial (dashboard-comercial): aquí no salen como "Caso".
+          if ($ticket !== null && !self::isCommercialTask($ticket)) {
             $details = (string) $row['titulo'] . "\nInicio: " . $row['fecha_inicio'] . "\nFin: " . $row['fecha_fin'] . "\nLugar: " . $row['ubicacion'];
             if (!$seed && $old === null) $queued += $this->notice('agendar_cita', $ticket, 'Cita agendada', $details, 'calendar:' . $id, ['calendar_event_id' => $id, 'origin_employee_id' => $row['creado_por']]);
             if (!$seed && $done && ($old === null || !$old['done'])) $queued += $this->notice('cita_realizada', $ticket, 'Cita realizada', $details . "\nObservación: " . $row['observacion'], 'calendar:' . $id . ':' . $revision, ['calendar_event_id' => $id, 'assigned_employee_id' => $row['id_empleado']]);
@@ -92,6 +93,16 @@ final class InternalAdminExternalEvents
     $queued = InternalAdminEventNotification::enqueue($this->db, $action, $ticket, $title, $details, $reference, $meta);
     if (!$queued) throw new \RuntimeException('No se pudo encolar el aviso ' . $action . '. Se reintentará sin duplicar eventos anteriores.');
     return $queued;
+  }
+
+  /**
+   * Tarea del panel comercial: tiene estado comercial y no tiene estado administrativo (las que crea ese panel nacen así,
+   * como la retención de contrato). Los casos de este panel siempre llevan estado administrativo.
+   * @param array<string,mixed> $ticket
+   */
+  public static function isCommercialTask(array $ticket): bool
+  {
+    return trim((string) ($ticket['estado_comercial'] ?? '')) !== '' && trim((string) ($ticket['estado_administrativo'] ?? '')) === '';
   }
 
   private function ticket(string $number): array

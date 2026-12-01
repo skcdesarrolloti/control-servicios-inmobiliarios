@@ -80,6 +80,10 @@ $check($external->run()['queued']===0,'First synchronization seeds existing hist
 $calendar(2);$db->insert('calendario_actividades',['id'=>3,'id_ticket'=>'900001','titulo'=>'Not an appointment','estado'=>'No']);
 $check($external->run()['queued']===1&&count($jobs('agendar_cita'))===1,'Confirmed new appointment emits once; unlinked calendar items are ignored');
 $check($external->run()['queued']===0,'Repeated synchronization is idempotent');
+$db->insert($db->table('jet_cct_tickets'),['_ID'=>900002,'id_ticket'=>'QA900002','estado'=>'Nuevo','estado_comercial'=>'Nuevo','asunto'=>'Commercial fixture','id_empleado'=>'97004']);
+$db->insert('calendario_actividades',['id'=>6,'titulo'=>'Commercial appointment','id_ticket'=>'900002','id_empleado'=>'97004','creado_por'=>'97004','fecha_inicio'=>'2026-11-02 11:00:00','fecha_fin'=>'2026-11-02 12:00:00','estado'=>'No','ubicacion'=>'QA']);$db->insert($db->table('jet_cct_historial_del_ticket'),['id_ticket'=>'900002','id_evento'=>'6','respuesta'=>'Appointment']);
+$check($external->run()['queued']===0&&count($jobs('agendar_cita'))===1,'Appointments of commercial tasks are left to the commercial panel');
+$check(SCM\Support\InternalAdminExternalEvents::isCommercialTask(['estado_comercial'=>'Nuevo','estado_administrativo'=>''])&&!SCM\Support\InternalAdminExternalEvents::isCommercialTask(['estado_comercial'=>'En cierre','estado_administrativo'=>'Nuevo']),'Only tickets without administrative state count as commercial');
 $db->update('calendario_actividades',['estado'=>'Si','observacion'=>'Completed'],['id'=>2]);
 $check($external->run()['queued']===1&&$jobs('cita_realizada')[0]['destination']==='b@example.invalid','Completed appointment uses its own action recipients');
 $db->update('calendario_actividades',['estado'=>'No'],['id'=>2]);$external->run();$db->update('calendario_actividades',['estado'=>'Si'],['id'=>2]);
