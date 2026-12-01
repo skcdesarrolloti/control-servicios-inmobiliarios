@@ -161,10 +161,16 @@ trait HandlesTicketWorkflowActions
     $this->verifyCsrf();
     $this->requireDashboardAction('calendar_categories_configure', 'Tu cargo no tiene permiso para configurar las categorías del calendario.');
     $service = new \SCM\Modules\Calendar\CalendarCategorySettings($this->db);
-    $visibility = static function (array $data): array {
+    $db = $this->db;
+    $visibility = static function (array $data) use ($db): array {
       $visible = \SCM\Support\PanelCaseCatalog::calendarCategoryIds();
+      $panels = \SCM\Modules\Calendar\CalendarCategoryPanels::load($db);
       foreach ($data['categories'] as $index => $category) {
-        $data['categories'][$index]['visible'] = $visible === [] || in_array((string) $category['id'], $visible, true);
+        $shown = $visible === [] || in_array((string) $category['id'], $visible, true);
+        // Panel de la categoría (compartido con el comercial). Sin valor guardado: ambos si se veía aquí, comercial si no.
+        $panel = $panels[(string) $category['id']] ?? ($shown ? 'ambos' : 'comercial');
+        $data['categories'][$index]['panel'] = $panel;
+        $data['categories'][$index]['visible'] = $shown && $panel !== 'comercial';
       }
       return $data;
     };

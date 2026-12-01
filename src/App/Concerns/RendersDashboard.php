@@ -722,7 +722,8 @@ trait RendersDashboard
       ],
       'caseExecutorOptions' => $this->caseExecutorOptions(),
       'caseHelpTopics' => \SCM\Support\PanelCaseCatalog::helpTopics(),
-      'calendarCategoryIds' => \SCM\Support\PanelCaseCatalog::calendarCategoryIds(),
+      // Las visibles en el panel sin las marcadas solo para el comercial (Panel de cada categoría, fila compartida).
+      'calendarCategoryIds' => \SCM\Modules\Calendar\CalendarCategoryPanels::offeredHere($this->db, \SCM\Support\PanelCaseCatalog::calendarCategoryIds()),
       'actionPermissions' => [
         'actions' => array_fill_keys($dashboardAllowedActions, true),
         'maintenanceQuoteManage' => (

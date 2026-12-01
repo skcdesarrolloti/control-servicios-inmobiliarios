@@ -207,6 +207,14 @@ $check($fails(static fn() => $categories->save([['id' => '', 'nombre' => 'Color 
 $check($fails(static fn() => $categories->save([], ['1'])) && (int) $db->getVar('SELECT COUNT(*) FROM categorias_calendario WHERE id = 1') === 1, 'una categoría con eventos no se elimina');
 $categories->save([], [$created[0]]);
 $check((int) $db->getVar('SELECT COUNT(*) FROM categorias_calendario WHERE id = ?', [(int) $created[0]]) === 0, 'una categoría sin eventos se elimina');
+// Panel de cada categoría (fila compartida con el panel comercial): las solo comerciales no se usan aquí.
+$onlyCommercial = (int) $categories->save([['id' => '', 'nombre' => 'Solo comercial QA', 'color' => '#123456', 'panel' => 'comercial']], [])[0];
+$check(\SCM\Modules\Calendar\CalendarCategoryPanels::load($db)[(string) $onlyCommercial] === 'comercial', 'el panel de la categoría queda en la fila compartida');
+$panelOf = array_column($team->handle('listar_categorias', [])['data'], 'panel', 'id');
+$check(($panelOf[$onlyCommercial] ?? '') === 'comercial' && ($panelOf[1] ?? '') === 'ambos', 'las categorías llegan con su panel (sin valor, de los dos)');
+$commercialEvent = $team->handle('crear_evento', ['titulo' => 'No va', 'fecha_inicio' => $future . ' 17:00:00', 'fecha_fin' => $future . ' 18:00:00', 'id_empleado' => '100', 'id_categoria' => $onlyCommercial, 'permitir_vencidos' => true]);
+$check(!$commercialEvent['success'] && str_contains((string) $commercialEvent['message'], 'panel comercial'), 'una categoría solo comercial no se usa en este panel');
+$check(!in_array((string) $onlyCommercial, \SCM\Modules\Calendar\CalendarCategoryPanels::offeredHere($db, []), true) && in_array('1', \SCM\Modules\Calendar\CalendarCategoryPanels::offeredHere($db, []), true), 'el formulario ofrece las de inmobiliario y ambos');
 $mailer->emails = [];
 $team->handle('crear_evento', ['titulo' => 'Aviso categoría', 'fecha_inicio' => $future . ' 15:00:00', 'fecha_fin' => $future . ' 16:00:00', 'id_empleado' => '100', 'id_categoria' => 1, 'permitir_vencidos' => true]);
 $to = $mailer->emails[0]['destinations'] ?? [];

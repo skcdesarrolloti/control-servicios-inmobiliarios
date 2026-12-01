@@ -38,6 +38,7 @@ final class CalendarCategorySettings
     );
     $categories = [];
     $referenced = [];
+    $panels = CalendarCategoryPanels::load($this->db);
     foreach ($rows as $row) {
       $notify = self::idList($row['roles_notificar'] ?? '');
       $referenced = array_merge($referenced, $notify);
@@ -46,6 +47,7 @@ final class CalendarCategorySettings
         'nombre' => (string) ($row['nombre'] ?? ''),
         'color' => self::color((string) ($row['color'] ?? '')),
         'descripcion' => (string) ($row['descripcion'] ?? ''),
+        'panel' => CalendarCategoryPanels::panel($panels, (int) $row['id']),
         'notificar' => $notify,
         'eventos' => (int) ($row['eventos'] ?? 0),
       ];
@@ -100,23 +102,33 @@ final class CalendarCategorySettings
       }
       // Solo IDs de funcionarios que existen: un ID desconocido no recibiría el correo.
       $notify = array_values(array_filter(self::idList($row['notificar'] ?? []), static fn(string $employee): bool => isset($known[$employee])));
-      $clean[] = ['id' => $id, 'data' => ['nombre' => $name, 'color' => strtolower($color), 'descripcion' => $description, 'roles_notificar' => implode(',', $notify)]];
+      // Panel de la categoría (fila compartida con el panel comercial). Sin el campo, se conserva el que tenía.
+      $panel = array_key_exists('panel', $row) ? CalendarCategoryPanels::clean($row['panel']) : null;
+      $clean[] = ['id' => $id, 'panel' => $panel, 'data' => ['nombre' => $name, 'color' => strtolower($color), 'descripcion' => $description, 'roles_notificar' => implode(',', $notify)]];
     }
 
     $pdo = $this->db->pdo();
     $created = [];
+    $panels = CalendarCategoryPanels::load($this->db);
     $pdo->beginTransaction();
     try {
       foreach ($clean as $row) {
         if ($row['id'] > 0) {
           $this->db->update(CalendarStore::CATEGORIES, $row['data'], ['id' => $row['id']]);
+          if ($row['panel'] !== null) $panels[(string) $row['id']] = $row['panel'];
           continue;
         }
         $this->db->insert(CalendarStore::CATEGORIES, $row['data']);
-        $created[] = (string) $this->db->lastInsertId();
+        $created[] = $newId = (string) $this->db->lastInsertId();
+        // Una categoría creada en este panel es de inmobiliario si no se eligió otro.
+        $panels[$newId] = $row['panel'] ?? 'inmobiliario';
       }
       foreach ($deleted as $id) {
         $this->db->delete(CalendarStore::CATEGORIES, ['id' => (int) $id]);
+        unset($panels[(string) $id]);
+      }
+      if ($clean !== [] || $deleted !== []) {
+        CalendarCategoryPanels::save($this->db, $panels);
       }
       $pdo->commit();
     } catch (\Throwable $exception) {

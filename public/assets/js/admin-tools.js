@@ -2849,7 +2849,8 @@
   }
 
   // Configuración › Categorías del calendario (src/Modules/Calendar/CalendarCategorySettings.php; se oculta sin
-  // calendar_categories_configure). La tabla es compartida con el panel comercial; "Visible en el panel" es solo de este.
+  // calendar_categories_configure). La tabla y el Panel de cada categoría (calendario_categorias_panel) son compartidos con
+  // el panel comercial (commercial-settings.js, sección Calendario comercial).
   function initCalendarCategorySettings(root, post) {
     var modal = null;
     var employees = [];
@@ -2869,7 +2870,7 @@
         '<button type="button" class="!sp-flex !sp-items-center !sp-justify-center !sp-w-9 !sp-h-9 !sp-rounded-full !sp-bg-white !sp-border !sp-border-solid !sp-border-slate-200 !sp-text-service-navy !sp-text-lg !sp-cursor-pointer hover:!sp-bg-slate-50" data-calcat-close aria-label="Cerrar">&times;</button></header>' +
         '<form class="!sp-flex !sp-flex-col !sp-flex-1 !sp-min-h-0 !sp-text-service-navy" data-calcat-form autocomplete="off" novalidate>' +
         '<div class="!sp-flex-1 !sp-overflow-y-auto !sp-p-4 sm:!sp-p-6 !sp-space-y-4">' +
-        '<p class="!sp-m-0 !sp-text-[11px] !sp-text-service-muted !sp-leading-relaxed">Nombre, color y descripción son compartidos con el panel comercial. Al crear, trasladar o cerrar un evento se avisa por correo al responsable, a quien lo creó y a los funcionarios de <strong>Notificar a</strong> de su categoría. <strong>Visible en el panel</strong> solo define qué categorías se ofrecen aquí. Una categoría con eventos no se puede eliminar.</p>' +
+        '<p class="!sp-m-0 !sp-text-[11px] !sp-text-service-muted !sp-leading-relaxed">Nombre, color y descripción son compartidos con el panel comercial. Al crear, trasladar o cerrar un evento se avisa por correo al responsable, a quien lo creó y a los funcionarios de <strong>Notificar a</strong> de su categoría. <strong>Panel</strong> dice dónde se usa cada una: <strong>Inmobiliario</strong> solo aquí, <strong>Comercial</strong> solo en el panel comercial y <strong>Ambos</strong> en los dos (hay eventos que sirven a los dos); cada panel ofrece al crear solo las suyas y las de ambos. Una categoría con eventos no se puede eliminar.</p>' +
         '<div class="!sp-flex !sp-flex-wrap !sp-items-center !sp-gap-2"><input type="search" class="' + INPUT + ' !sp-max-w-xs" placeholder="Buscar categoría" aria-label="Buscar categoría" data-calcat-search>' +
         '<button type="button" class="!sp-inline-flex !sp-items-center !sp-gap-1 !sp-px-3 !sp-py-1.5 !sp-rounded-lg !sp-border-0 !sp-bg-service-blue !sp-text-white !sp-text-xs !sp-font-semibold !sp-cursor-pointer" data-calcat-add><span class="material-symbols-outlined !sp-text-[16px]" aria-hidden="true">add</span>Agregar categoría</button></div>' +
         '<div class="!sp-space-y-2" data-calcat-rows></div>' +
@@ -2887,7 +2888,7 @@
         if (event.target.closest("[data-calcat-close]")) return close();
         if (event.target.closest("[data-calcat-add]")) {
           var list = modal.querySelector("[data-calcat-rows]");
-          list.insertAdjacentHTML("afterbegin", rowHtml({ id: "", nombre: "", color: "#1e3c76", descripcion: "", notificar: [], eventos: 0, visible: true }));
+          list.insertAdjacentHTML("afterbegin", rowHtml({ id: "", nombre: "", color: "#1e3c76", descripcion: "", notificar: [], eventos: 0, visible: true, panel: "inmobiliario" }));
           list.firstElementChild.querySelector('[data-field="nombre"]').focus();
           return;
         }
@@ -2938,13 +2939,14 @@
             nombre: row.querySelector('[data-field="nombre"]').value,
             color: row.querySelector('[data-field="color"]').value,
             descripcion: row.querySelector('[data-field="descripcion"]').value,
-            visible: row.querySelector('[data-field="visible"]').checked,
+            panel: row.querySelector('[data-field="panel"]').value,
+            visible: row.querySelector('[data-field="panel"]').value !== "comercial",
             notificar: Array.prototype.slice.call(row.querySelectorAll("[data-calcat-notify]:checked")).map(function (input) { return input.value; }),
           };
         });
         var empty = rows.filter(function (row) { return !row.nombre.trim(); }).length;
         if (empty) return setStatus(statusNode, "Escribe el nombre de cada categoría.", true);
-        if (!rows.some(function (row) { return row.visible; })) return setStatus(statusNode, "Deja al menos una categoría visible en el panel.", true);
+        if (!rows.some(function (row) { return row.visible; })) return setStatus(statusNode, "Deja al menos una categoría de Inmobiliario o de Ambos.", true);
         var button = form.querySelector('button[type="submit"]');
         button.disabled = true;
         setStatus(statusNode, "Guardando…", false);
@@ -2986,7 +2988,11 @@
         '<input data-field="nombre" value="' + escapeHtml(category.nombre || "") + '" maxlength="100" placeholder="Nombre de la categoría" class="' + INPUT + ' !sp-font-semibold" aria-label="Nombre">' +
         '<input data-field="descripcion" value="' + escapeHtml(category.descripcion || "") + '" maxlength="500" placeholder="Descripción (opcional)" class="' + INPUT + '" aria-label="Descripción">' +
         '<div class="!sp-flex !sp-items-center !sp-gap-3 !sp-justify-end">' +
-        '<label class="!sp-flex !sp-items-center !sp-gap-1.5 !sp-text-[11px] !sp-whitespace-nowrap !sp-cursor-pointer"><input type="checkbox" data-field="visible"' + (category.visible ? " checked" : "") + ">Visible en el panel</label>" +
+        '<label class="!sp-flex !sp-items-center !sp-gap-1.5 !sp-text-[11px] !sp-whitespace-nowrap">Panel <select data-field="panel" class="' + INPUT + '" aria-label="Panel donde se usa">' +
+        [["ambos", "Ambos"], ["inmobiliario", "Inmobiliario"], ["comercial", "Comercial"]].map(function (option) {
+          var current = category.panel || (category.visible === false ? "comercial" : "ambos");
+          return '<option value="' + option[0] + '"' + (option[0] === current ? " selected" : "") + ">" + option[1] + "</option>";
+        }).join("") + "</select></label>" +
         '<span class="!sp-text-[10px] !sp-text-service-muted !sp-whitespace-nowrap">' + events + (events === 1 ? " evento" : " eventos") + "</span>" +
         (events > 0 ? "" : '<button type="button" class="!sp-flex !sp-items-center !sp-justify-center !sp-w-7 !sp-h-7 !sp-rounded-full !sp-border-0 !sp-bg-transparent !sp-text-red-700 hover:!sp-bg-red-50 !sp-cursor-pointer" data-calcat-remove aria-label="Eliminar categoría" title="Eliminar categoría"><span class="material-symbols-outlined !sp-text-[18px]" aria-hidden="true">delete</span></button>') +
         "</div></div>" +

@@ -85,7 +85,9 @@ final class CalendarApi
   /** @param array<string,mixed> $input @return array<string,mixed> */
   private function listCategories(array $input): array
   {
-    return self::ok('Categorías obtenidas', $this->store->categories());
+    // Cada categoría con su panel: los formularios de crear solo ofrecen las de inmobiliario y ambos; los filtros, todas.
+    $panels = CalendarCategoryPanels::load($this->store->database());
+    return self::ok('Categorías obtenidas', array_map(static fn(array $row): array => $row + ['panel' => CalendarCategoryPanels::panel($panels, (int) ($row['id'] ?? 0))], $this->store->categories()));
   }
 
   /** @param array<string,mixed> $input @return array<string,mixed> */
@@ -614,6 +616,10 @@ final class CalendarApi
   {
     if ($this->store->category($id) === null) {
       throw new \InvalidArgumentException('La categoría seleccionada no existe.');
+    }
+    // Las categorías marcadas solo para el panel comercial no se usan aquí (Configuración › Categorías del calendario).
+    if (!CalendarCategoryPanels::usableHere(CalendarCategoryPanels::load($this->store->database()), $id)) {
+      throw new \InvalidArgumentException('Esa categoría es del panel comercial: elige una de inmobiliario o de ambos.');
     }
   }
 
