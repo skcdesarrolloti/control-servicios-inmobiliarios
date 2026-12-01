@@ -21975,8 +21975,17 @@
         };
         showError("");
         if (!form.checkValidity()) {
-          var invalid = form.querySelector(":invalid");
-          showError("Revisa los campos obligatorios" + (invalid && invalid.name ? " (" + invalid.name.replace(/_/g, " ") + ")" : "") + ".");
+          // :invalid también marca el fieldset que contiene el campo; buscar el control real.
+          var invalid = form.querySelector("input:invalid, select:invalid, textarea:invalid");
+          var invalidLabel = "";
+          if (invalid) {
+            var labelEl = invalid.closest("label");
+            var labelText = labelEl && labelEl.querySelector("span") ? labelEl.querySelector("span").textContent.replace(/\*/g, "").trim() : invalid.name.replace(/_/g, " ");
+            var legend = invalid.closest("fieldset") ? invalid.closest("fieldset").querySelector("legend") : null;
+            invalidLabel = (legend ? legend.textContent.trim() + " · " : "") + labelText;
+          }
+          var invalidReason = invalid && invalid.validity && invalid.validity.valueMissing ? "es obligatorio" : "no tiene un formato válido";
+          showError(invalid ? "Revisa el campo " + invalidLabel + ": " + invalidReason + (invalid.value ? " («" + invalid.value + "»)" : "") + "." : "Revisa los campos obligatorios.");
           if (invalid) invalid.focus();
           return;
         }
