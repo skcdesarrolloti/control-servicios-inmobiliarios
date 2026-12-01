@@ -16,7 +16,9 @@ use SCM\Support\SharedNotificationsBridge;
  */
 class CalendarMailer
 {
-  private const PROJECT = 'calendario-actividades';
+  // El panel firma sus avisos del calendario con su propio código (no calendario-actividades), para distinguirlos en la
+  // cola de los del panel comercial (dashboard-comercial) y de la app vieja.
+  private const PROJECT = 'control-servicios-inmobiliarios';
 
   private CalendarStore $store;
   private ?SharedNotificationsBridge $bridge;

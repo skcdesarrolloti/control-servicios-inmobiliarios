@@ -353,9 +353,11 @@ final class CalendarStore
       'SELECT `_ID`, `indicativo`, `solicitante`, `id_empleado`, `estado`,
               `estado_comercial`, `estado_administrativo`, `departamento`, `contrato`, `inmueble`, `direccion`
          FROM `' . $this->tickets . '`
-        WHERE `id_empleado` = ? AND `estado` IN (' . implode(',', array_fill(0, count(self::OPEN_TICKET_STATES), '?')) . ')',
+        WHERE `id_empleado` = ? AND `estado` IN (' . implode(',', array_fill(0, count(self::OPEN_TICKET_STATES), '?')) . ')
+          AND NOT (TRIM(COALESCE(`estado_comercial`, \'\')) <> \'\' AND TRIM(COALESCE(`estado_administrativo`, \'\')) = \'\')',
       array_merge([$employeeId], self::OPEN_TICKET_STATES)
     );
+    // Sin las tareas comerciales (InternalAdminExternalEvents::isCommercialTask): esas se agendan desde el panel comercial.
   }
 
   /**

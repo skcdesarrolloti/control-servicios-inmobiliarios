@@ -590,6 +590,10 @@ final class CalendarApi
     if ($row === null) {
       throw new \InvalidArgumentException('El caso vinculado no existe.');
     }
+    // Cada panel agenda solo sobre lo suyo: las tareas comerciales se agendan desde el panel comercial (dashboard-comercial).
+    if (\SCM\Support\InternalAdminExternalEvents::isCommercialTask($row)) {
+      throw new \InvalidArgumentException('La tarea #' . $ticket . ' es del panel comercial: agéndala desde ese panel.');
+    }
     foreach (['estado', 'estado_administrativo'] as $field) {
       if (in_array(mb_strtolower(trim((string) ($row[$field] ?? ''))), self::CLOSED_TICKET_STATES, true)) {
         throw new \InvalidArgumentException('El caso #' . $ticket . ' está cerrado; no se le pueden agendar citas.');

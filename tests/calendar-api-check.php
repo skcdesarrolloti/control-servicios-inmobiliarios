@@ -123,6 +123,15 @@ $check(!$api->handle('actualizar_recordatorio', ['id_recordatorio' => $rid, 'tit
 
 $check($api->handle('actualizar_tarea_estado', [])['status'] === 410, 'las tareas siguen retiradas');
 $check(count($api->handle('obtener_tickets_funcionario', ['id_empleado' => '100'])['data']) === 1, 'obtener_tickets_funcionario lista los casos abiertos');
+// Las tareas del panel comercial (estado comercial sin estado administrativo) se agendan desde ese panel.
+$db->insert('wp_jet_cct_tickets', ['_ID' => 56, 'id_ticket' => '7002', 'solicitante' => 'Cliente comercial', 'id_empleado' => '100', 'estado' => 'Nuevo', 'estado_comercial' => 'Nuevo', 'estado_administrativo' => '']);
+$check(count($api->handle('obtener_tickets_funcionario', ['id_empleado' => '100'])['data']) === 1, 'las tareas comerciales no se ofrecen para vincular');
+try {
+  $commercial = $api->handle('crear_evento', ['titulo' => 'Cita comercial', 'fecha_inicio' => date('Y-m-d', strtotime('+2 days')) . ' 09:00:00', 'fecha_fin' => date('Y-m-d', strtotime('+2 days')) . ' 10:00:00', 'id_empleado' => '100', 'id_categoria' => 1, 'id_ticket' => '56']);
+} catch (\InvalidArgumentException $exception) {
+  $commercial = ['success' => false, 'message' => $exception->getMessage()];
+}
+$check(!$commercial['success'] && str_contains((string) $commercial['message'], 'panel comercial'), 'no se agenda una cita sobre una tarea comercial');
 $check(count($api->handle('listar_categorias', [])['data']) === 1 && count($api->handle('listar_funcionarios', [])['data']) === 3, 'listar categorías y funcionarios');
 $check(!$api->handle('estado_google_oauth', [])['success'], 'las acciones de Google ya no existen');
 
