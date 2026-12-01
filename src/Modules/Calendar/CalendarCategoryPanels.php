@@ -39,7 +39,7 @@ final class CalendarCategoryPanels
   /** @param array<string,string> $map */
   public static function panel(array $map, int $id): string
   {
-    return $map[(string) $id] ?? 'ambos';
+    return array_key_exists((string) $id, $map) ? $map[(string) $id] : 'ambos';
   }
 
   /** @param array<string,string> $map */
