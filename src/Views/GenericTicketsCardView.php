@@ -330,9 +330,6 @@ final class GenericTicketsCardView
     $prevUrl = ($preventivaBaseUrl !== '' && $prevFirstId !== '') ? esc_url($preventivaBaseUrl . rawurlencode($prevFirstId)) : '';
     $corrUrl = ($correctivaBaseUrl !== '' && $corrFirstId !== '') ? esc_url($correctivaBaseUrl . rawurlencode($corrFirstId)) : '';
     $cotzUrl = $cotzFirstId !== '' ? esc_url(\SCM\App\SuCasaControlServiciosInmobiliarios::signedMaintenanceQuotePublicUrl((int) $cotzFirstId)) : '';
-    $cotzOrderUrl = $cotzFirstId !== ''
-      ? 'https://sucasainmobiliaria.com.co/mi-cuenta/anadir-orden-de-mantenimiento/?id_cotizacion=' . rawurlencode($cotzFirstId) . '&id_inmueble=' . rawurlencode($idInmuebleWebRaw !== '' ? $idInmuebleWebRaw : $inmuebleRaw)
-      : '';
     $actaBaseUrl = rtrim((string) (defined('SCM_BASE_URL') ? SCM_BASE_URL : ''), '/');
     $cotzActaUrl = $cotzFirstId !== '' && $actaBaseUrl !== ''
       ? $actaBaseUrl . '/crear-acta.php?' . http_build_query([
@@ -434,7 +431,6 @@ final class GenericTicketsCardView
     $dataAttrs .= ' data-ticket-url="' . esc_attr($ticketUrl) . '"';
     $dataAttrs .= ' data-cotizacion-id="' . esc_attr($cotzFirstId) . '"';
     $dataAttrs .= ' data-cotizacion-url="' . esc_attr($cotzUrl) . '"';
-    $dataAttrs .= ' data-cotizacion-order-url="' . esc_attr($cotzOrderUrl) . '"';
     $dataAttrs .= ' data-cotizacion-acta-url="' . esc_attr($cotzActaUrl) . '"';
     $dataAttrs .= ' data-cot-estado="' . esc_attr($cotEstadoRaw) . '"';
     $dataAttrs .= ' data-cot-fecha-envio="' . esc_attr((string) $cotFechaEnvioTs) . '"';

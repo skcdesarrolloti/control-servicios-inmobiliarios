@@ -281,7 +281,6 @@ final class PendingView
 
     foreach ($items as $item) {
       $row  = (array) ($item['row']  ?? []);
-      $link = (string) ($item['link'] ?? '#');
       $estadoContrato = trim((string) ($row['estado'] ?? ''));
       $estadoNorm = strtolower($estadoContrato);
       $estadoClass = $estadoNorm === 'entregado'

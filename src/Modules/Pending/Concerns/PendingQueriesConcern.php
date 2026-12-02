@@ -76,24 +76,10 @@ trait PendingQueriesConcern
         continue;
       }
 
-      $idSucursal = trim((string) ($row['id_sucursal'] ?? $row['sucursal'] ?? ''));
-      if ($idSucursal === '') {
-        $idSucursal = '1';
-      }
-      $link = 'https://sucasainmobiliaria.com.co/mi-cuenta/anadir-ticket-para-revision-preventiva/?id_contrato=' . rawurlencode($contractId)
-        . '&id_inmueble=' . rawurlencode(trim((string) ($row['id_inmueble'] ?? '')))
-        . '&id_arrendatario=' . rawurlencode(trim((string) ($row['id_arrendatario'] ?? '')))
-        . '&id_propietario=' . rawurlencode(trim((string) ($row['id_propietario'] ?? '')))
-        . '&id_sucursal=' . rawurlencode($idSucursal);
-      if ($fEmpleado !== '') {
-        $link .= '&id_empleado=' . rawurlencode($fEmpleado);
-      }
-
       $items[] = [
         'row' => $row,
         'ultima' => $ultTs,
         'due' => $dueTs,
-        'link' => $link,
       ];
     }
 
