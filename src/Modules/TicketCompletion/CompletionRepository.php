@@ -102,15 +102,67 @@ final class CompletionRepository
     return $row;
   }
 
+  /** Acta vigente principal del caso: la pendiente de firma si la hay; si no, la firmada más reciente. */
   public function active(int $ticketId): ?array
   {
+    return $this->activeActs($ticketId)[0] ?? null;
+  }
+
+  /**
+   * Actas vigentes del caso (pendientes o firmadas). Un caso con varias cotizaciones tiene una por cotización,
+   * cada una con su propio `active_slot` (1, 2, 3…); NULL significa anulada, archivada o reemplazada.
+   *
+   * @return array<int,array<string,mixed>>
+   */
+  public function activeActs(int $ticketId): array
+  {
     // A current read is needed inside transactions that may have started before another act was committed.
-    return $this->db->getRow('SELECT * FROM `' . $this->table() . '` WHERE ticket_pk = ? AND active_slot = 1' . ($this->db->pdo()->inTransaction() ? ' FOR UPDATE' : ''), [$ticketId]);
+    return $this->db->getResults('SELECT * FROM `' . $this->table() . "` WHERE ticket_pk = ? AND active_slot IS NOT NULL ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC" . ($this->db->pdo()->inTransaction() ? ' FOR UPDATE' : ''), [$ticketId]);
+  }
+
+  /**
+   * Cotizaciones del caso que siguen en curso (sin desaprobar y sin trabajo finalizado), sin contar `$excludeQuoteIds`.
+   * Solo aplica cuando el caso tiene cotizaciones adicionales: sin ellas el acta cierra el caso como siempre.
+   *
+   * @return string[]
+   */
+  public function quotesInCourse(array $ticket, string $excludeQuoteIds): array
+  {
+    $table = $this->db->table('jet_cct_cotizacion_mantenimiento');
+    if (!$this->schema->tableExists($table) || array_diff(['_ID', 'id_ticket', 'estado', 'categoria_cotizacion'], $this->schema->getTableColumns($table))) {
+      return [];
+    }
+    $ticketKeys = array_values(array_unique(array_filter([
+      trim((string) ($ticket['_ID'] ?? '')),
+      trim((string) ($ticket['id_ticket'] ?? '')),
+    ], static fn(string $value): bool => $value !== '')));
+    if ($ticketKeys === []) {
+      return [];
+    }
+    // Trabajo finalizado = la cotización ya tiene su acta firmada (`id_acta_satisfaccion`, que se retira si el acta se reabre).
+    $workState = $this->schema->columnExists($table, 'estado_trabajo') ? '`estado_trabajo`' : "''";
+    $actRef = $this->schema->columnExists($table, 'id_acta_satisfaccion') ? '`id_acta_satisfaccion`' : "''";
+    $rows = $this->db->getResults(
+      "SELECT `_ID`, `categoria_cotizacion`, {$workState} AS estado_trabajo, {$actRef} AS id_acta_satisfaccion FROM `{$table}` WHERE TRIM(COALESCE(`id_ticket`, '')) IN (" . implode(',', array_fill(0, count($ticketKeys), '?')) . ") AND LOWER(TRIM(COALESCE(`estado`, ''))) NOT IN ('desaprobada','eliminada','anulada') ORDER BY `_ID`",
+      $ticketKeys
+    );
+    $hasAdditional = false;
+    $open = [];
+    $excluded = $this->numericIds($excludeQuoteIds);
+    foreach ($rows as $row) {
+      $hasAdditional = $hasAdditional || strcasecmp(trim((string) $row['categoria_cotizacion']), 'Adicional') === 0;
+      $id = (string) (int) $row['_ID'];
+      $finished = strcasecmp(trim((string) $row['estado_trabajo']), 'Trabajo finalizado') === 0 || $this->numericIds((string) $row['id_acta_satisfaccion']) !== [];
+      if (!in_array($id, $excluded, true) && !$finished) {
+        $open[] = $id;
+      }
+    }
+    return $hasAdditional ? $open : [];
   }
 
   public function history(int $ticketId): array
   {
-    return $this->db->getResults('SELECT * FROM `' . $this->table() . '` WHERE ticket_pk = ? ORDER BY CASE WHEN active_slot = 1 THEN 0 ELSE 1 END, id DESC', [$ticketId]);
+    return $this->db->getResults('SELECT * FROM `' . $this->table() . '` WHERE ticket_pk = ? ORDER BY CASE WHEN active_slot IS NOT NULL THEN 0 ELSE 1 END, id DESC', [$ticketId]);
   }
 
   public function insertLegacy(string $table, array $data): int
@@ -411,16 +463,17 @@ final class CompletionRepository
     if (!$schema->tableExists($repo->table())) {
       return '';
     }
-    $act = $repo->active($ticketId);
-    if (!$act) {
+    $acts = $repo->activeActs($ticketId);
+    if ($acts === []) {
       return '';
     }
+    $statuses = array_column($acts, 'status');
     // Con acta pendiente se puede cambiar el estado administrativo; cerrar el caso exige confirmación.
     // En ambos casos el acta sigue vigente y, si el destinatario firma, el caso se cierra con ella.
-    if ($act['status'] === 'pending' && $close && !$confirmedPendingClose) {
+    if (in_array('pending', $statuses, true) && $close && !$confirmedPendingClose) {
       return 'Este caso tiene un acta pendiente de firma. Solo se cerrará cuando firme el destinatario. Para cambiar el proceso, anula primero el acta.';
     }
-    if (!$allowReopen && $act['status'] === 'signed' && strcasecmp((string) $repo->ticket($ticketId)['estado'], 'Cerrado') === 0) {
+    if (!$allowReopen && in_array('signed', $statuses, true) && strcasecmp((string) $repo->ticket($ticketId)['estado'], 'Cerrado') === 0) {
       return 'El caso ya fue cerrado con un acta firmada. Actívalo expresamente antes de registrar nuevas respuestas.';
     }
     return '';

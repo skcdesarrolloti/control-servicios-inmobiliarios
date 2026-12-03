@@ -74,8 +74,8 @@ check($db->getVar('SELECT estado FROM test_jet_cct_solicitudes_terminacion_contr
 check((int) $db->getVar('SELECT COUNT(*) FROM test_jet_cct_historial_del_ticket') === 0, 'History rollback');
 $pdo->exec('DROP TRIGGER fail_reopen');
 // Pending signed-workflow documents keep the existing activation guard.
-$pdo->exec('CREATE TABLE test_scm_ticket_completion_acts (ticket_pk INTEGER, active_slot INTEGER, status TEXT)');
-$pdo->exec("INSERT INTO test_scm_ticket_completion_acts VALUES (41,1,'pending')");
+$pdo->exec('CREATE TABLE test_scm_ticket_completion_acts (id INTEGER PRIMARY KEY, ticket_pk INTEGER, active_slot INTEGER, status TEXT)');
+$pdo->exec("INSERT INTO test_scm_ticket_completion_acts (ticket_pk, active_slot, status) VALUES (41,1,'pending')");
 reject(fn() => $service->reopen('termination', 41, 1, $actor, $termMatch), 'Pending signature guard');
 $pdo->exec('DELETE FROM test_scm_ticket_completion_acts');
 $service->reopen('termination', 41, 1, $actor, $termMatch);

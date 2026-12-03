@@ -35,6 +35,8 @@ Si el caso ya tiene una cotización activa en la misma revisión, **Añadir nuev
 
 El formulario envía la elección en `previous_quotes` (`keep` o `replace`); sin ese dato el servidor reemplaza. El historial del caso y del inmueble indica qué cotizaciones se conservaron.
 
+Cada cotización tiene su propia acta de satisfacción. El caso se cierra al firmarse la última; mientras otra cotización siga en curso (incluida una adicional que aún espera respuesta), firmar un acta no cierra el caso. Ver *Una acta por cotización* en `docs/actas-satisfaccion-tickets.md`.
+
 El caso sigue reflejando la cotización más reciente (`SCM\Support\CurrentQuote`): al crear la adicional vuelve a **Cotizado** y sus columnas de envío/respuesta siguen a la adicional.
 
 ## Verificación

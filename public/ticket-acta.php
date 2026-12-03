@@ -68,7 +68,7 @@ try {
       } else {
         $act = $service->sign($id, $token, $_POST, (string) ($_SERVER['REMOTE_ADDR'] ?? ''), (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
         $thanksUrl = 'ticket-acta.php?id=' . $id . '&token=' . rawurlencode($token) . '&gracias=1';
-        $jsonResult = ['ok' => true, 'signed' => true, 'redirect_url' => $thanksUrl, 'message' => $act['receipt']['message'] ?? 'Acta firmada. Cierre registrado.'];
+        $jsonResult = ['ok' => true, 'signed' => true, 'redirect_url' => $thanksUrl, 'message' => $act['receipt']['message'] ?? 'Acta firmada.'];
         if (!$jsonRequest) {
           header('Location: ' . $thanksUrl, true, 303);
           exit;
@@ -169,7 +169,7 @@ try {
       $delivery = json_decode((string) ($repo->act($id)['delivery_json'] ?? ''), true) ?: [];
       $pendingCopy = false;
       foreach ($payload['channels'] ?? ['email'] as $channel) { $pendingCopy = $pendingCopy || empty($delivery['signed_receipt'][$channel]['queued']); }
-      $content = '<div class="scm-acta scm-acta-print"><p class="scm-acta-notice">Firma registrada. El cierre ya se guardó. ' . ($pendingCopy ? 'No se confirmó el encolado de todas las copias; puedes descargar el PDF aquí y solicitar reenvío a la inmobiliaria.' : 'Copia solicitada por los canales elegidos. Consulta el estado de envío con la inmobiliaria si no llega.') . '</p></div>' . $content;
+      $content = '<div class="scm-acta scm-acta-print"><p class="scm-acta-notice">Firma registrada. ' . (($act['_closes_case'] ?? true) ? 'El cierre ya se guardó. ' : '') . ($pendingCopy ? 'No se confirmó el encolado de todas las copias; puedes descargar el PDF aquí y solicitar reenvío a la inmobiliaria.' : 'Copia solicitada por los canales elegidos. Consulta el estado de envío con la inmobiliaria si no llega.') . '</p></div>' . $content;
     }
   }
 } catch (DomainException $error) {

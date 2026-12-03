@@ -93,8 +93,25 @@ final class CompletionView
     } elseif (!isset($executorOptions[$selectedExecutor])) {
       $selectedExecutor = '';
     }
-    $sourceNotice = $sourceName === 'approved_quote' && trim($sourceQuoteId) !== ''
-      ? 'Esta acta quedará asociada a la cotización aprobada #' . trim($sourceQuoteId) . '. Al firmarse cerrará el caso y registrará el trabajo finalizado sin cambiar el estado de la cotización ni generar reporte administrativo nuevo.'
+    // Una acta por cotización: solo bloquea la creación el acta vigente de esta misma cotización
+    // (o cualquiera, si alguna de las dos es el acta de solución del caso, sin cotización).
+    $formQuoteId = $sourceName === 'approved_quote' ? trim($sourceQuoteId) : '';
+    $active = false;
+    $activeAct = null;
+    foreach ($context['acts'] as $act) {
+      if (!in_array($act['status'], ['pending', 'signed'], true)) continue;
+      $actSource = (array) ($service->payload($act)['source'] ?? []);
+      $actQuoteId = ($actSource['flow'] ?? '') === 'approved_quote' ? trim((string) ($actSource['quote_id'] ?? '')) : '';
+      if ($formQuoteId === '' || $actQuoteId === '' || $actQuoteId === $formQuoteId) {
+        $active = true;
+        $activeAct ??= $act;
+      }
+    }
+    // El caso se cierra con la última acta: mientras quede otra cotización en curso, esta firma no lo cierra.
+    $closesCase = $formQuoteId === '' || (new CompletionRepository(\SCM\Core\App::db()))->quotesInCourse($ticket, $formQuoteId) === [];
+    $closeText = $closesCase ? 'cerrará el caso' : 'no cerrará el caso, porque tiene otras cotizaciones en curso; se cerrará con la última acta';
+    $sourceNotice = $formQuoteId !== ''
+      ? 'Esta acta quedará asociada a la cotización aprobada #' . $formQuoteId . '. Al firmarse ' . $closeText . ' y registrará el trabajo finalizado sin cambiar el estado de la cotización ni generar reporte administrativo nuevo.'
       : '';
     ob_start(); ?>
     <section class="scm-acta">
@@ -118,7 +135,7 @@ final class CompletionView
           <?php if (in_array($act['status'], ['signed', 'superseded'], true)): ?>
           <a class="scm-acta-button scm-acta-secondary" href="<?= self::e($service->viewUrl((int) $act['id']) . '&format=pdf' . ($act['status'] === 'superseded' ? '&audience=staff' : '')) ?>" download>Descargar PDF firmado</a>
           <?php endif; ?>
-          <?php if (in_array($act['status'], ['pending', 'signed'], true) && (int) ($act['active_slot'] ?? 1) === 1): ?><a class="scm-acta-button scm-acta-secondary" href="<?= self::e($service->editUrl($act)) ?>" data-acta-edit="<?= self::e($act['id']) ?>" data-acta-signed="<?= $act['status'] === 'signed' ? '1' : '0' ?>">Editar acta</a><?php endif; ?>
+          <?php if (in_array($act['status'], ['pending', 'signed'], true)): ?><a class="scm-acta-button scm-acta-secondary" href="<?= self::e($service->editUrl($act)) ?>" data-acta-edit="<?= self::e($act['id']) ?>" data-acta-signed="<?= $act['status'] === 'signed' ? '1' : '0' ?>">Editar acta</a><?php endif; ?>
           <?php if (in_array($act['status'], ['pending', 'signed'], true)): ?>
             <button type="button" class="scm-acta-button scm-acta-secondary" data-acta-resend="<?= self::e($act['id']) ?>"><?= $act['status'] === 'signed' ? 'Reenviar copia firmada' : 'Reenviar invitación' ?></button>
           <?php endif; ?>
@@ -157,13 +174,14 @@ final class CompletionView
           <label>Observaciones finales *<textarea name="observations" required maxlength="6000" rows="3" placeholder="Describe verificaciones, alcance de la solución y observaciones para el firmante."><?= self::e($formObservations) ?></textarea></label>
           <input type="hidden" name="service_fee" value="0" data-acta-fee>
           <input type="hidden" name="transport" value="0" data-acta-transport>
-          <label class="scm-acta-check"><input type="checkbox" name="confirm" value="1" required><span>Revisé los daños, las soluciones y el firmante. Entiendo que al firmar se cerrará el caso sin crear un reporte administrativo nuevo.</span></label>
+          <label class="scm-acta-check"><input type="checkbox" name="confirm" value="1" required><span>Revisé los daños, las soluciones y el firmante. Entiendo que la firma <?= self::e($closeText) ?>, sin crear un reporte administrativo nuevo.</span></label>
           <button type="submit" class="scm-acta-button"><?= $editAct ? 'Guardar cambios y reenviar firma' : 'Generar acta y solicitar firma' ?></button>
         </form>
       <?php elseif (!$showHistory && $activeAct): ?>
-        <p class="scm-acta-notice">Este caso ya tiene un acta <?= self::e($activeAct['status'] === 'pending' ? 'sin firmar' : 'firmada') ?>. Adminístrala desde <strong>Actividades administrativas → Actas de satisfacción</strong>.</p>
+        <p class="scm-acta-notice"><?= $formQuoteId !== '' ? 'Esta cotización' : 'Este caso' ?> ya tiene un acta <?= self::e($activeAct['status'] === 'pending' ? 'sin firmar' : 'firmada') ?>. Adminístrala desde <strong>Actividades administrativas → Actas de satisfacción</strong>.</p>
         <p><a class="scm-acta-button" href="<?= self::e($service->dashboardUrlForTicket($ticket, $activeAct['status'] === 'signed' ? 'signed' : 'pending')) ?>">Ir a Actas de satisfacción</a></p>
-      <?php elseif (!$active): ?><p>El caso está cerrado. No se pueden generar nuevas actas.</p><?php endif; ?>
+      <?php elseif ($active): ?><p class="scm-acta-notice"><?= $formQuoteId !== '' ? 'Esta cotización' : 'Este caso' ?> ya tiene un acta vigente. Consúltala arriba o anúlala antes de generar otra.</p>
+      <?php else: ?><p>El caso está cerrado. No se pueden generar nuevas actas.</p><?php endif; ?>
       <div data-acta-message role="status" aria-live="polite"></div>
     </section>
     <?php return (string) ob_get_clean();
@@ -332,7 +350,7 @@ final class CompletionView
       $html .= '<td class="' . $td . ' !sp-whitespace-nowrap"><span class="!sp-inline-flex !sp-items-center !sp-gap-1 !sp-px-2 !sp-py-1 !sp-rounded-full !sp-border !sp-border-solid !sp-text-[9px] !sp-font-bold ' . ($badges[$status] ?? $badges['archived']) . '"><span class="!sp-w-1.5 !sp-h-1.5 !sp-rounded-full !sp-bg-current"></span>' . self::e($labels[$status] ?? $status) . '</span>'
         . (!empty($act['signed_at']) ? '<small class="' . $muted . '">Firmada ' . self::e(date('d/m/Y g:i a', (int) $act['signed_at'])) . '</small>' : '') . '</td>';
       $actions = '<button type="button" class="' . $ui::NAVY . ' !sp-whitespace-nowrap" data-scm-open-iframe data-iframe-url="' . self::e($url) . '" data-iframe-title="Acta de satisfacción #' . self::e($act['id']) . '" data-scm-compact-iframe>' . $ui::icon('eye', '!sp-w-3 !sp-h-3 !sp-text-service-yellow') . 'Ver</button>';
-      if (in_array($status, ['pending', 'signed'], true) && (int) ($act['active_slot'] ?? 1) === 1) {
+      if (in_array($status, ['pending', 'signed'], true)) {
         $actions .= '<a class="' . $ui::SECONDARY . ' !sp-text-[10px] !sp-whitespace-nowrap !sp-no-underline" href="' . self::e($service->editUrl($act)) . '">' . $ui::icon('edit', '!sp-w-3 !sp-h-3') . 'Editar</a>';
       }
       if (in_array($status, ['signed', 'superseded'], true)) {
@@ -406,7 +424,7 @@ final class CompletionView
       <?php if ($logoUrl !== ''): ?><span class="scm-acta-logo"><img src="<?= self::e($logoUrl) ?>" alt="SKC SuCasa Inmobiliaria" loading="eager" decoding="async"></span><?php endif; ?>
       <p class="scm-acta-thanks-kicker">Acta firmada</p>
       <h1>Gracias por tu firma</h1>
-      <p>Hemos registrado correctamente la firma del acta del caso #<?= self::e($payload['ticket_number']) ?>. El cierre del caso quedó guardado y puedes descargar la copia firmada cuando la necesites.</p>
+      <p>Hemos registrado correctamente la firma del acta del caso #<?= self::e($payload['ticket_number']) ?>. <?= ($act['_closes_case'] ?? true) ? 'El cierre del caso quedó guardado y puedes' : 'Puedes' ?> descargar la copia firmada cuando la necesites.</p>
       <div class="scm-acta-thanks-actions">
         <a class="scm-acta-button" href="ticket-acta.php?id=<?= (int) $act['id'] ?>&token=<?= self::e(rawurlencode($token)) ?>&format=pdf">Descargar acta firmada</a>
         <a class="scm-acta-button scm-acta-secondary" href="https://sucasainmobiliaria.com.co/" target="_blank" rel="noopener noreferrer">Conocer más productos SuCasa</a>
@@ -419,7 +437,7 @@ final class CompletionView
   {
     $options = '';
     foreach ($channels as $channel => $label) { $options .= '<option value="' . self::e($channel) . '">' . self::e($label) . '</option>'; }
-    return '<section><h2>Revisar y firmar</h2><p class="scm-acta-notice">Firma únicamente si estás conforme con los daños, las soluciones y las observaciones descritas. Si algo no corresponde, no firmes y contacta a la inmobiliaria. Esta firma cerrará el caso.</p>'
+    return '<section><h2>Revisar y firmar</h2><p class="scm-acta-notice">Firma únicamente si estás conforme con los daños, las soluciones y las observaciones descritas. Si algo no corresponde, no firmes y contacta a la inmobiliaria. ' . (($act['_closes_case'] ?? true) ? 'Esta firma cerrará el caso.' : 'Esta firma deja recibido a satisfacción este trabajo.') . '</p>'
       . ($error !== '' ? '<p role="alert" class="scm-acta-notice">' . self::e($error) . '</p>' : '')
       . '<noscript><p class="scm-acta-notice">Activa JavaScript para solicitar el código y registrar la firma.</p></noscript>'
       . '<div class="scm-acta-record"><h3>1. Solicita tu código de verificación</h3><label>Recibir código por<select data-acta-otp-channel>' . $options . '</select></label><button type="button" class="scm-acta-button scm-acta-secondary" data-acta-request-code' . (!$channels ? ' disabled' : '') . '>Solicitar código</button><p role="status" aria-live="polite" data-acta-otp-status></p><p class="scm-acta-help">Vence en 10 minutos. Máximo 5 solicitudes y 5 intentos incorrectos por hora.</p></div>'
@@ -432,7 +450,7 @@ final class CompletionView
       . '<p class="scm-acta-help">Escribe exactamente: <strong>' . self::e($payload['signer']['name']) . '</strong>. Ese nombre será tu firma electrónica.</p>'
       . '<label>Código de 6 dígitos *<input name="otp_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required></label>'
       . '<label class="scm-acta-check"><input type="checkbox" name="accepted" value="1" required><span>' . self::e(CompletionPolicy::TYPED_OTP_CONSENT) . '</span></label>'
-      . '<button type="submit" class="scm-acta-button">Firmar acta y cerrar caso</button><p role="alert" aria-live="assertive" data-acta-sign-status></p></form></section>';
+      . '<button type="submit" class="scm-acta-button">' . (($act['_closes_case'] ?? true) ? 'Firmar acta y cerrar caso' : 'Firmar acta') . '</button><p role="alert" aria-live="assertive" data-acta-sign-status></p></form></section>';
   }
 
   public static function signatureSvg(array $strokes): string

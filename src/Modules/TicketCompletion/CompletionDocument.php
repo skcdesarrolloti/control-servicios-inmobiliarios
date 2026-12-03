@@ -13,7 +13,7 @@ final class CompletionDocument
     $signature = $signed ? json_decode((string) $act['signed_json'], true, 16, JSON_THROW_ON_ERROR) : [];
     $actor = CompletionView::actor($payload);
     $logo = function_exists('system_image') ? \system_image('portal_logo_url', defined('SCM_DEFAULT_PORTAL_LOGO_URL') ? SCM_DEFAULT_PORTAL_LOGO_URL : '') : (defined('SCM_DEFAULT_PORTAL_LOGO_URL') ? SCM_DEFAULT_PORTAL_LOGO_URL : '');
-    $status = ['pending'=>'Pendiente de firma', 'signed'=>'Firmada · Caso cerrado', 'archived'=>'Archivada · No válida para firma', 'cancelled'=>'Anulada · No válida para firma'][$act['status']] ?? 'Sin firma';
+    $status = ['pending'=>'Pendiente de firma', 'signed'=>(!array_key_exists('case_closed', $signature) || !empty($signature['case_closed'])) ? 'Firmada · Caso cerrado' : 'Firmada', 'archived'=>'Archivada · No válida para firma', 'cancelled'=>'Anulada · No válida para firma'][$act['status']] ?? 'Sin firma';
     $rows = [
       'Fecha' => date('d/m/Y H:i', (int) $payload['created_at']) . ' (Colombia)',
       'Tipo de inmueble' => $payload['property_meta']['tipo_inmueble'] ?? '',

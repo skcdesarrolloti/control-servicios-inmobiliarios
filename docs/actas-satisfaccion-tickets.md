@@ -40,6 +40,19 @@ los siete días y no se aplica si cambió la versión del acta o sus datos de or
 Un error al generar el acta conserva el borrador; un guardado correcto lo elimina.
 El borrador no reemplaza el botón de guardar ni se comparte entre dispositivos.
 
+## Una acta por cotización
+
+Un caso puede tener varias actas vigentes (pendientes o firmadas) solo si cada una es de una cotización aprobada distinta. Pasa cuando el caso tiene una **cotización adicional** (ver `docs/edicion-ordenes-mantenimiento.md`).
+
+- Cada acta vigente ocupa su propia casilla `active_slot` (1, 2, 3…); `NULL` es anulada, archivada o reemplazada. La clave única `(ticket_pk, active_slot)` no cambia y no requiere migración.
+- Una cotización no puede tener dos actas vigentes. El acta de solución del caso (sin cotización) no convive con otras.
+- **El caso se cierra con la última acta.** Si al firmar quedan otras cotizaciones del caso en curso (sin desaprobar y sin acta firmada en `id_acta_satisfaccion`), la firma deja esa cotización con su acta, pero el caso conserva su estado. La firma registra `case_closed` en su evidencia y el historial nombra las cotizaciones pendientes.
+- Esto solo aplica si el caso tiene una cotización con categoría `Adicional`. En los demás casos, el acta cierra el caso como antes.
+- El formulario, la invitación, la página de firma, la copia firmada y el aviso interno dicen si la firma cierra el caso o no.
+- Archivar, anular o eliminar un acta no devuelve el caso a su estado anterior mientras quede otra acta vigente.
+
+Verificación: `php tests/ticket-completion-multi-quote-check.php` (tablas `TEMPORARY`, sin envíos reales).
+
 ## Aviso interno al firmar
 
 Después de registrar la firma y el cierre, se avisa por correo y WhatsApp al creador original

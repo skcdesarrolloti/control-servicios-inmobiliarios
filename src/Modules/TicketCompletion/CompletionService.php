@@ -668,7 +668,64 @@ final class CompletionService
     $act = $this->repo->act($id);
     $this->assertPublicAccess($act, $token);
     $this->payload($act);
+    $act['_closes_case'] = $this->closesCase($act);
     return $act;
+  }
+
+  /**
+   * Si la firma de esta acta cierra (o cerró) el caso. No lo cierra mientras quede otra cotización del caso en curso:
+   * cada cotización tiene su propia acta y el caso se cierra con la última.
+   */
+  public function closesCase(array $act): bool
+  {
+    try {
+      if (($act['status'] ?? '') === 'signed') {
+        $signature = json_decode((string) ($act['signed_json'] ?? ''), true);
+        return !is_array($signature) || !array_key_exists('case_closed', $signature) || !empty($signature['case_closed']);
+      }
+      $source = (array) ($this->payload($act)['source'] ?? []);
+      if (($source['flow'] ?? '') !== 'approved_quote') {
+        return true;
+      }
+      return $this->repo->quotesInCourse($this->repo->ticket((int) $act['ticket_pk']), (string) ($source['quote_id'] ?? '')) === [];
+    } catch (\Throwable) {
+      return true;
+    }
+  }
+
+  /** Cotización que cubre el acta, o '' si es el acta de solución del caso (sin cotización aprobada). */
+  private function sourceQuoteId(array $source): string
+  {
+    return ($source['flow'] ?? '') === 'approved_quote' ? trim((string) ($source['quote_id'] ?? '')) : '';
+  }
+
+  /**
+   * Casilla libre para una nueva acta vigente. Varias actas solo conviven si cada una es de una cotización distinta.
+   *
+   * @param array{flow?:string,quote_id?:string} $source
+   */
+  private function freeActSlot(int $ticketId, array $source): int
+  {
+    $quoteId = $this->sourceQuoteId($source);
+    $used = [];
+    foreach ($this->repo->activeActs($ticketId) as $other) {
+      $used[] = (int) $other['active_slot'];
+      $otherQuoteId = $this->sourceQuoteId((array) ($this->payload($other)['source'] ?? []));
+      if ($quoteId === '' || $otherQuoteId === '') {
+        throw new \DomainException('Este caso ya tiene un acta activa. Consúltala o anúlala antes de generar otra.');
+      }
+      preg_match_all('/\d+/', $quoteId, $mine);
+      preg_match_all('/\d+/', $otherQuoteId, $theirs);
+      if (array_intersect($mine[0], $theirs[0]) !== []) {
+        throw new \DomainException('La cotización #' . $quoteId . ' ya tiene el acta #' . (int) $other['id'] . ' activa. Consúltala o anúlala antes de generar otra.');
+      }
+    }
+    for ($slot = 1; $slot <= 255; $slot++) {
+      if (!in_array($slot, $used, true)) {
+        return $slot;
+      }
+    }
+    throw new \DomainException('Este caso ya tiene demasiadas actas activas.');
   }
 
   private function assertPublicAccess(array $act, string $token): void
@@ -683,20 +740,18 @@ final class CompletionService
   {
     $this->repo->requireSchema();
     $act = $this->repo->transaction($ticketId, function (array $ticket) use ($ticketId, $input, $actor): array {
-      if ($this->repo->active($ticketId)) {
-        throw new \DomainException('Este caso ya tiene un acta activa. Consúltala o anúlala antes de generar otra.');
-      }
+      $context = $this->context($ticketId);
+      $slot = $this->freeActSlot($ticketId, $this->sourceFromInput($input, $ticket, $context));
       if (in_array(mb_strtolower(trim((string) $ticket['estado'])), ['cerrado', 'finalizado', 'resuelto'], true)) {
         throw new \DomainException('No se puede crear un acta en un caso cerrado.');
       }
       $now = time();
-      $context = $this->context($ticketId);
       $payload = $this->payloadFromInput($ticketId, $ticket, $context, $input, $actor, null, $now);
       $payload['creator'] = $actor;
       $payload['items'] = $this->syncCorrectiveDamages($ticket, $payload['items'], $actor);
       $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
       $this->repo->db->insert($this->repo->table(), [
-        'ticket_pk' => $ticketId, 'payload_json' => $json,
+        'ticket_pk' => $ticketId, 'active_slot' => $slot, 'payload_json' => $json,
         'payload_hash' => hash('sha256', $json), 'token_nonce' => bin2hex(random_bytes(32)),
         'created_at' => $now, 'expires_at' => $now + 30 * 86400,
       ]);
@@ -718,8 +773,8 @@ final class CompletionService
   {
     $this->repo->requireSchema();
     $act = $this->repo->transaction($ticketId, function (array $ticket) use ($id, $ticketId, $input, $actor): array {
-      $active = $this->repo->active($ticketId);
-      if (!$active || (int) $active['id'] !== $id || !in_array($active['status'], ['pending', 'signed'], true)) {
+      $active = $this->repo->act($id);
+      if ((int) $active['ticket_pk'] !== $ticketId || $active['active_slot'] === null || !in_array($active['status'], ['pending', 'signed'], true)) {
         throw new \DomainException('Solo se puede editar el acta activa, pendiente o firmada, de este caso.');
       }
       $wasSigned = $active['status'] === 'signed';
@@ -1214,7 +1269,7 @@ final class CompletionService
       foreach ($recipients as $recipient) {
         $email = strtolower(trim((string) ($recipient['email'] ?? '')));
         $name = trim((string) ($recipient['name'] ?? '')) ?: 'Funcionario';
-        $body = '<p>Hola ' . EmailTemplate::e($name) . '.</p><p>El acta #' . (int) $act['id'] . ' del caso #' . EmailTemplate::e($payload['ticket_number']) . ' fue firmada por <strong>' . EmailTemplate::e($payload['signer']['name']) . '</strong> el ' . date('d/m/Y H:i', (int) $act['signed_at']) . '. El caso quedó cerrado.</p>'
+        $body = '<p>Hola ' . EmailTemplate::e($name) . '.</p><p>El acta #' . (int) $act['id'] . ' del caso #' . EmailTemplate::e($payload['ticket_number']) . ' fue firmada por <strong>' . EmailTemplate::e($payload['signer']['name']) . '</strong> el ' . date('d/m/Y H:i', (int) $act['signed_at']) . '. ' . ($this->closesCase($act) ? 'El caso quedó cerrado.' : 'El caso sigue abierto: tiene otras cotizaciones en curso.') . '</p>'
           . '<p>Contrato: <strong>' . EmailTemplate::e($payload['contract']) . '</strong> · Inmueble SIMI: <strong>' . EmailTemplate::e($payload['property'] ?? '') . '</strong></p>'
           . '<p><a href="' . EmailTemplate::e($url) . '">Consultar acta firmada y descargar PDF</a> (requiere iniciar sesión en el panel).</p>';
         $phone = CompletionPolicy::phone((string) ($recipient['phone'] ?? ''));
@@ -1225,7 +1280,7 @@ final class CompletionService
           $key = $channel === 'email' ? $destination : 'whatsapp:' . $destination;
           if (isset($results[$key])) { continue; }
           if (!empty($delivery['internal_signed_receipt'][$key]['queued'])) { $results[$key] = true; continue; }
-          $text = 'El acta #' . $act['id'] . ' del caso #' . $payload['ticket_number'] . ' fue firmada por ' . $payload['signer']['name'] . '. Caso cerrado. Consultar: ' . $url;
+          $text = 'El acta #' . $act['id'] . ' del caso #' . $payload['ticket_number'] . ' fue firmada por ' . $payload['signer']['name'] . '. ' . ($this->closesCase($act) ? 'Caso cerrado.' : 'El caso sigue abierto por otras cotizaciones en curso.') . ' Consultar: ' . $url;
           try {
             $result = ($this->enqueueInternal)($destination, $subject, EmailTemplate::render($subject, $body), [
               'channel' => $channel, 'source_module' => 'ticket-completion',
@@ -1262,7 +1317,8 @@ final class CompletionService
     $payload = $this->payload($act);
     $url = $this->viewUrl((int) $act['id']) . '&token=' . $this->token($act);
     $title = ($receipt ? 'Acta firmada' : 'Acta de satisfacción') . ' del caso #' . $payload['ticket_number'];
-    $description = $receipt ? 'Tu firma quedó registrada y el caso se cerró. Puedes consultar y descargar tu PDF firmado.' : 'Revisa los daños, soluciones, observaciones y evidencias. Solo firma si estás conforme: tu firma cerrará el caso. Necesitarás un código enviado a tu contacto registrado.';
+    $closesCase = $this->closesCase($act);
+    $description = $receipt ? 'Tu firma quedó registrada' . ($closesCase ? ' y el caso se cerró' : '') . '. Puedes consultar y descargar tu PDF firmado.' : 'Revisa los daños, soluciones, observaciones y evidencias. Solo firma si estás conforme: ' . ($closesCase ? 'tu firma cerrará el caso' : 'tu firma deja recibido a satisfacción este trabajo') . '. Necesitarás un código enviado a tu contacto registrado.';
     $linkLabel = $receipt ? 'Descargar PDF firmado' : 'Revisar y firmar acta';
     $target = $receipt ? $url . '&format=pdf' : $url;
     $body = '<p>Hola ' . EmailTemplate::e($payload['signer']['name']) . '.</p><p>' . $description . '</p><p><a href="' . EmailTemplate::e($target) . '">' . $linkLabel . '</a></p><p>Enlace personal válido hasta ' . date('d/m/Y', (int) $act['expires_at']) . '. No lo compartas.</p>';
@@ -1290,7 +1346,7 @@ final class CompletionService
     $all = !in_array(false, $results, true);
     $sent = true;
     foreach ($channels as $channel) $sent = $sent && !empty($delivery[$event][$channel]['sent']);
-    return ['act_id' => (int) $act['id'], 'queued' => $all, 'sent' => $sent, 'channels' => $results, 'message' => ($receipt ? 'Acta firmada y caso cerrado. ' : 'Acta guardada; el caso sigue abierto hasta la firma. ') . ($sent ? 'Mensajes enviados al proveedor por los canales seleccionados.' : ($all ? 'Se intentó el envío inmediato. Quedan mensajes pendientes de reintento automático.' : 'No se pudieron registrar todos los mensajes. Revisa el detalle y reintenta.'))];
+    return ['act_id' => (int) $act['id'], 'queued' => $all, 'sent' => $sent, 'channels' => $results, 'message' => ($receipt ? ($closesCase ? 'Acta firmada y caso cerrado. ' : 'Acta firmada. El caso sigue abierto por otras cotizaciones en curso. ') : 'Acta guardada; el caso sigue abierto hasta la firma. ') . ($sent ? 'Mensajes enviados al proveedor por los canales seleccionados.' : ($all ? 'Se intentó el envío inmediato. Quedan mensajes pendientes de reintento automático.' : 'No se pudieron registrar todos los mensajes. Revisa el detalle y reintenta.'))];
     });
   }
 
@@ -1388,8 +1444,8 @@ final class CompletionService
       }
       $legacyId = (int) ($act['legacy_act_id'] ?? 0);
       $reportId = (int) ($act['report_id'] ?? 0);
-      $current = $this->repo->active((int) $ticket['_ID']);
-      $isCurrent = $current && (int) $current['id'] === $id;
+      // Con otras actas vigentes (una por cotización) el caso no vuelve atrás por retirar esta.
+      $isCurrent = $act['active_slot'] !== null && count($this->repo->activeActs((int) $ticket['_ID'])) === 1;
       $ticketActIds = array_filter(array_map('trim', explode(',', (string) ($ticket['id_acta_satisfaccion'] ?? ''))));
       $restoreTicket = $isCurrent && ($status === 'pending' || ($status === 'signed' && in_array((string) $legacyId, $ticketActIds, true)));
       if ($legacyId > 0) {
@@ -1448,7 +1504,10 @@ final class CompletionService
       }
       $payload = $this->payload($act);
       $this->repo->db->update($this->repo->table(), ['status' => $status, 'active_slot' => null, 'cancelled_at' => time(), 'cancellation_reason' => $reason], ['id' => $id]);
-      $this->repo->updateTicket((int) $ticket['_ID'], ['estado' => 'En proceso', 'estado_administrativo' => $payload['previous']['estado_administrativo']] + $this->previousExecutorUpdate($payload));
+      // Con otras actas vigentes (una por cotización) el caso conserva su estado.
+      if ($this->repo->activeActs((int) $ticket['_ID']) === []) {
+        $this->repo->updateTicket((int) $ticket['_ID'], ['estado' => 'En proceso', 'estado_administrativo' => $payload['previous']['estado_administrativo']] + $this->previousExecutorUpdate($payload));
+      }
       $this->repo->audit((int) $ticket['_ID'], 'Acta #' . $id . ' ' . $statusLabel . ' sin cerrar el caso ni generar cobro. Motivo: ' . htmlspecialchars($reason, ENT_QUOTES, 'UTF-8'), $actor['name'], $actor['employee_id']);
     });
   }
@@ -1472,7 +1531,7 @@ final class CompletionService
       }
       // El acta activa se puede firmar aunque el caso se haya cerrado o cambiado de estado administrativo;
       // al firmar el caso queda cerrado con el acta. Solo un acta anulada, archivada o reemplazada se rechaza.
-      if ($act['status'] !== 'pending' || (int) $act['active_slot'] !== 1) {
+      if ($act['status'] !== 'pending' || $act['active_slot'] === null) {
         throw new \DomainException('El estado del caso cambió. Contacta a la inmobiliaria antes de firmar.');
       }
       if (!hash_equals((string) $act['payload_hash'], (string) ($input['document_hash'] ?? ''))) {
@@ -1485,10 +1544,14 @@ final class CompletionService
       $signature['user_agent'] = substr($userAgent, 0, 512);
       $signature['document_hash'] = $act['payload_hash'];
       $signature['token_fingerprint'] = hash('sha256', $token);
+      $isApprovedQuoteFlow = ($payload['source']['flow'] ?? '') === 'approved_quote';
+      // Una acta por cotización: el caso se cierra con la última; mientras quede otra en curso sigue abierto.
+      $openQuoteIds = $isApprovedQuoteFlow ? $this->repo->quotesInCourse($ticket, (string) ($payload['source']['quote_id'] ?? '')) : [];
+      $closesCase = $openQuoteIds === [];
+      $signature['case_closed'] = $closesCase;
       $signature['evidence_hmac'] = hash_hmac('sha256', json_encode($signature, JSON_THROW_ON_ERROR), $this->secret);
       $report = $payload['report'];
       $now = $signature['signed_at'];
-      $isApprovedQuoteFlow = ($payload['source']['flow'] ?? '') === 'approved_quote';
       $reportId = null;
       $legacyPhotoUrls = self::legacyPhotoUrls($payload);
       $legacyId = $this->repo->insertLegacy('jet_cct_actas_de_satisfaccion', [
@@ -1523,17 +1586,17 @@ final class CompletionService
       $quoteIds = $isApprovedQuoteFlow
         ? $this->repo->finalizeApprovedMaintenanceQuotes($ticket, (string) ($payload['source']['quote_id'] ?? ''), $legacyId, $now)
         : $this->repo->disapproveMaintenanceQuotes($ticket, $id, $now);
-      $ticketUpdate = [
+      $ticketUpdate = $closesCase ? [
         'estado' => 'Cerrado', 'estado_administrativo' => 'Finalizado', 'estado_acta_satisfaccion' => 'Si',
         'id_acta_satisfaccion' => $legacyId, 'final_trabajo' => $now,
-      ];
+      ] : [];
       if (!$isApprovedQuoteFlow && $quoteIds !== []) {
         $ticketUpdate['estado_cotizacion_mantenimiento'] = 'Desaprobada';
         $ticketUpdate['estado_respuesta_cotizacion_mantenimiento'] = 'Desaprobada';
         $ticketUpdate['fecha_respuesta_cotizacion_mantenimiento'] = $now;
       }
       $this->repo->updateTicket((int) $act['ticket_pk'], $ticketUpdate);
-      $this->insertSignedActPropertyHistory($act, $ticket, $payload, $signature, $reportId, $legacyId, $quoteIds, $isApprovedQuoteFlow, $now);
+      $this->insertSignedActPropertyHistory($act, $ticket, $payload, $signature, $reportId, $legacyId, $quoteIds, $isApprovedQuoteFlow, $now, $closesCase);
       $quoteAudit = $quoteIds === []
         ? ''
         : ($isApprovedQuoteFlow
@@ -1542,14 +1605,14 @@ final class CompletionService
       $reportAudit = $reportId
         ? ' Reporte administrativo #' . $reportId . ' registrado (no pagado, no exportado).'
         : ' Sin reporte administrativo nuevo; el cobro se gestiona desde la cotización de mantenimiento cuando aplique.';
-      $this->repo->audit((int) $act['ticket_pk'], 'Acta #' . $id . ' firmada por ' . htmlspecialchars($signature['name'], ENT_QUOTES, 'UTF-8') . '. Caso cerrado.' . $quoteAudit . $reportAudit . ' <a href="' . htmlspecialchars($this->viewUrl($id), ENT_QUOTES, 'UTF-8') . '">Ver acta firmada</a>.', $payload['actor']['name'], $payload['actor']['employee_id']);
+      $this->repo->audit((int) $act['ticket_pk'], 'Acta #' . $id . ' firmada por ' . htmlspecialchars($signature['name'], ENT_QUOTES, 'UTF-8') . '. ' . ($closesCase ? 'Caso cerrado.' : 'El caso sigue abierto: quedan en curso las cotizaciones #' . implode(', #', $openQuoteIds) . '.') . $quoteAudit . $reportAudit . ' <a href="' . htmlspecialchars($this->viewUrl($id), ENT_QUOTES, 'UTF-8') . '">Ver acta firmada</a>.', $payload['actor']['name'], $payload['actor']['employee_id']);
       return $this->repo->act($id);
       });
     });
     // Delivery failure cannot undo a valid signature. Staff can retry the receipt without a second charge.
     $this->tryNotifySignedStaff($signed);
     try { $signed['receipt'] = $this->notify($signed, true); }
-    catch (\Throwable) { $signed['receipt'] = ['queued' => false, 'message' => 'Acta firmada y caso cerrado; no se pudo encolar la copia. Solicita su reenvío a la inmobiliaria.']; }
+    catch (\Throwable) { $signed['receipt'] = ['queued' => false, 'message' => ($this->closesCase($signed) ? 'Acta firmada y caso cerrado' : 'Acta firmada') . '; no se pudo encolar la copia. Solicita su reenvío a la inmobiliaria.']; }
     return $signed;
   }
 
@@ -1560,7 +1623,7 @@ final class CompletionService
    * @param array<string,mixed> $signature
    * @param string[] $quoteIds
    */
-  private function insertSignedActPropertyHistory(array $act, array $ticket, array $payload, array $signature, ?int $reportId, int $legacyId, array $quoteIds, bool $isApprovedQuoteFlow, int $now): void
+  private function insertSignedActPropertyHistory(array $act, array $ticket, array $payload, array $signature, ?int $reportId, int $legacyId, array $quoteIds, bool $isApprovedQuoteFlow, int $now, bool $closesCase = true): void
   {
     $table = $this->repo->db->table('jet_cct_historial_del_inmueble');
     if (!$this->repo->schema->tableExists($table)) {
@@ -1595,7 +1658,7 @@ final class CompletionService
     $flowText = $isApprovedQuoteFlow
       ? 'El acta corresponde a la satisfacción del trabajo cotizado y aprobado.'
       : 'El acta corresponde al cierre directo del caso sin cotización aprobada.';
-    $detail = 'Acta de satisfacción #' . (int) $act['id'] . ' firmada por ' . ($signerName !== '' ? $signerName : 'destinatario') . '. Caso cerrado. ' . $flowText . $quoteText
+    $detail = 'Acta de satisfacción #' . (int) $act['id'] . ' firmada por ' . ($signerName !== '' ? $signerName : 'destinatario') . '. ' . ($closesCase ? 'Caso cerrado. ' : 'El caso sigue abierto por otras cotizaciones en curso. ') . $flowText . $quoteText
       . ($legacyId > 0 ? ' Registro de acta #' . $legacyId . '.' : '')
       . ($reportId ? ' Reporte administrativo #' . $reportId . ' registrado.' : ' Sin reporte administrativo nuevo por estar asociado a cotización aprobada.')
       . ' Ver acta: ' . $this->viewUrl((int) $act['id']);
