@@ -573,6 +573,15 @@ trait HandlesMaintenanceActions
       if ($category === '') {
         $category = 'Inicial';
       }
+      // Cotización adicional: convive con las activas del caso/revisión en vez de reemplazarlas (lo elige el funcionario).
+      $keptQuoteIds = [];
+      if ($mode === 'create' && strtolower(trim((string) ($_POST['previous_quotes'] ?? ''))) === 'keep') {
+        $keptQuoteIds = array_values(array_filter(array_map('intval', array_column(is_array($context['existing_quotes'] ?? null) ? $context['existing_quotes'] : [], 'id'))));
+      }
+      $keepPrevious = $keptQuoteIds !== [];
+      if ($keepPrevious) {
+        $category = 'Adicional';
+      }
 
       $idRevision = (int) ($context['revision_id'] ?? 0);
       $ticketId = trim((string) ($ticket['_ID'] ?? $ticketPk));
@@ -679,7 +688,7 @@ trait HandlesMaintenanceActions
         $warnPostSave('no se pudo marcar la revisión con cotización', $error);
       }
       try {
-        if ($mode === 'create') {
+        if ($mode === 'create' && !$keepPrevious) {
           $autoRejected = $this->maintenance_quote_disapprove_previous_quotes($schema, $quoteIdSaved, $quoteData, $employeeId, $nowSql);
         }
       } catch (\Throwable $error) {
@@ -699,7 +708,7 @@ trait HandlesMaintenanceActions
         $warnPostSave('no se pudo actualizar el caso', $error);
       }
       try {
-        $this->maintenance_quote_insert_histories($schema, $quoteIdSaved, $mode, $quoteData, $ticket, $actor, $employeeId, $now, $nowSql);
+        $this->maintenance_quote_insert_histories($schema, $quoteIdSaved, $mode, $quoteData, $ticket, $actor, $employeeId, $now, $nowSql, $keptQuoteIds);
       } catch (\Throwable $error) {
         $warnPostSave('no se pudo registrar el historial', $error);
       }
@@ -711,7 +720,7 @@ trait HandlesMaintenanceActions
       }
       $pdo->commit();
 
-      $message = ($mode === 'edit' ? 'Cotización actualizada.' : ($mode === 'note' ? 'Nota de cotización creada.' : 'Cotización creada.'))
+      $message = ($mode === 'edit' ? 'Cotización actualizada.' : ($mode === 'note' ? 'Nota de cotización creada.' : ($keepPrevious ? 'Cotización adicional creada; se conservan las anteriores (#' . implode(', #', $keptQuoteIds) . ').' : 'Cotización creada.')))
         . ($autoRejected > 0 ? ' Cotizaciones anteriores desaprobadas: ' . $autoRejected . '.' : '')
         . ($reportId > 0 ? ' Reporte administrativo #' . $reportId . ' creado.' : '')
         . ($queued > 0 ? ' Notificaciones en cola: ' . $queued . '.' : '');
@@ -1953,7 +1962,7 @@ trait HandlesMaintenanceActions
   }
 
   /** @param array<string,mixed> $quoteData @param array<string,mixed> $ticket @param array<string,mixed> $actor */
-  private function maintenance_quote_insert_histories(\SCM\Support\SchemaInspector $schema, int $quoteId, string $mode, array $quoteData, array $ticket, array $actor, string $employeeId, int $now, string $nowSql): void
+  private function maintenance_quote_insert_histories(\SCM\Support\SchemaInspector $schema, int $quoteId, string $mode, array $quoteData, array $ticket, array $actor, string $employeeId, int $now, string $nowSql, array $keptQuoteIds = []): void
   {
     $ticketRef = $this->maintenance_quote_first([$quoteData['id_ticket'] ?? '', $ticket['_ID'] ?? '']);
     $propertyRef = $this->maintenance_quote_first([$quoteData['id_inmueble'] ?? '', $quoteData['inmueble'] ?? '']);
@@ -1964,7 +1973,9 @@ trait HandlesMaintenanceActions
       'edit' => 'Se actualizó la cotización de mantenimiento #' . $quoteId . '.',
       'note' => 'Se agregó una nota de cotización de mantenimiento #' . $quoteId . '.',
       'reset' => 'Se reinició la cotización de mantenimiento #' . $quoteId . ' para pruebas: quedó enviada y esperando respuesta.',
-      default => 'Se ha elaborado la cotización de mantenimiento #' . $quoteId . '.',
+      default => $keptQuoteIds !== []
+        ? 'Se ha elaborado la cotización de mantenimiento adicional #' . $quoteId . '. Se conservan las cotizaciones anteriores: #' . implode(', #', $keptQuoteIds) . '.'
+        : 'Se ha elaborado la cotización de mantenimiento #' . $quoteId . '.',
     };
 
     $histTicketTable = $this->db->table('jet_cct_historial_del_ticket');

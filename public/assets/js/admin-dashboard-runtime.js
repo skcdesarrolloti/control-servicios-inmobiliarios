@@ -22986,7 +22986,10 @@
       var items = quotes.map(function (q) {
         return "#" + escHtml(q.id || "") + " (" + escHtml(q.estado || "Sin estado") + ")";
       }).join(", ");
-      return '<div class="scm-maint-quote-warning"><strong>Atención:</strong> este caso ya tiene cotización activa. Al crear una nueva, el sistema marcará como <b>Desaprobada</b> la anterior: ' + items + ".</div>";
+      if (context.previous_quotes_choice === "keep") {
+        return '<div class="scm-maint-quote-warning"><strong>Cotización adicional:</strong> se guardará aparte y no cambia las que ya tiene el caso: ' + items + ". Tendrá su propio envío, respuesta, órdenes y acta.</div>";
+      }
+      return '<div class="scm-maint-quote-warning"><strong>Atención:</strong> elegiste reemplazar. Al crear esta cotización, el sistema marcará como <b>Desaprobada</b> la anterior: ' + items + ".</div>";
     }
 
     function confirmMaintenanceQuoteReplacement(context) {
@@ -23000,19 +23003,26 @@
       return window.Swal.fire({
         icon: "warning",
         title: "Este caso ya tiene una cotización activa",
-        html: '<div class="scm-swal-text-left"><p>Si guardas una nueva cotización, la anterior quedará marcada como <strong>Desaprobada</strong>.</p><ul>' + items + '</ul><p>¿Deseas continuar?</p></div>',
+        html: '<div class="scm-swal-text-left"><ul>' + items + '</ul><p><strong>Agregar como adicional:</strong> la nueva cotización se guarda aparte y la anterior no cambia. Úsalo cuando la anterior ya fue aprobada, facturada o digitada en contabilidad y aparecieron otros daños o detalles.</p><p><strong>Reemplazar la anterior:</strong> la anterior quedará marcada como <strong>Desaprobada</strong>. Úsalo solo si la nueva la corrige o la sustituye.</p></div>',
         showCancelButton: true,
-        confirmButtonText: "Sí, crear nueva",
+        showDenyButton: true,
+        confirmButtonText: "Agregar como adicional",
+        denyButtonText: "Reemplazar la anterior",
         cancelButtonText: "Cancelar",
         buttonsStyling: false,
-        focusCancel: true,
+        focusConfirm: true,
         customClass: {
           popup: "scm-cotizacion-dialog",
+          actions: "scm-cotizacion-dialog-actions",
           confirmButton: "scm-cotizacion-dialog-confirm",
+          denyButton: "scm-cotizacion-dialog-cancel",
           cancelButton: "scm-cotizacion-dialog-cancel",
         },
       }).then(function (result) {
-        return !!(result && result.isConfirmed);
+        if (result && result.isConfirmed) context.previous_quotes_choice = "keep";
+        else if (result && result.isDenied) context.previous_quotes_choice = "replace";
+        else return false;
+        return true;
       });
     }
 
@@ -24310,7 +24320,7 @@
             width: "min(1080px, 96vw)",
             showCloseButton: true,
             showCancelButton: true,
-            confirmButtonText: context.mode === "edit" ? "Guardar cambios" : (context.mode === "note" ? "Crear nota" : "Crear cotización"),
+            confirmButtonText: context.mode === "edit" ? "Guardar cambios" : (context.mode === "note" ? "Crear nota" : (context.previous_quotes_choice === "keep" ? "Crear cotización adicional" : "Crear cotización")),
             cancelButtonText: "Cancelar",
             buttonsStyling: false,
             focusConfirm: false,
@@ -24365,6 +24375,7 @@
               if (generatedMaterialOffers.length) {
                 formData.set("materiales_oferta_image", JSON.stringify(generatedMaterialOffers));
               }
+              formData.set("previous_quotes", context.previous_quotes_choice || "");
               if (!String(formData.get("destinatario") || "").trim()) {
                 showMaintenanceQuoteStepByKey(form, "datos");
                 window.Swal.showValidationMessage("Completa el destinatario.");

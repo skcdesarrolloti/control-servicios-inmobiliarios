@@ -26,6 +26,17 @@ El aviso existente por guardar/editar la cotización se envía por correo al cre
 
 La regla existente conserva como comprometidas las órdenes desaprobadas. Esta edición no cambia esa regla ni devuelve automáticamente su saldo por desaprobarlas.
 
+## Cotización adicional o de reemplazo
+
+Si el caso ya tiene una cotización activa en la misma revisión, **Añadir nueva cotización** pregunta qué hacer con ella:
+
+- **Agregar como adicional**: la nueva se guarda con categoría `Adicional` y las anteriores no cambian (estado, órdenes, saldos y acta). Sirve cuando la anterior ya se aprobó, facturó o digitó en contabilidad y aparecieron otros daños o detalles. Cada cotización tiene su propio envío, respuesta, órdenes y acta desde **Gestionar cotizaciones**.
+- **Reemplazar la anterior**: las activas del mismo caso/revisión quedan **Desaprobada** con motivo "Reemplazada por cotización #N" (comportamiento anterior).
+
+El formulario envía la elección en `previous_quotes` (`keep` o `replace`); sin ese dato el servidor reemplaza. El historial del caso y del inmueble indica qué cotizaciones se conservaron.
+
+El caso sigue reflejando la cotización más reciente (`SCM\Support\CurrentQuote`): al crear la adicional vuelve a **Cotizado** y sus columnas de envío/respuesta siguen a la adicional.
+
 ## Verificación
 
 `php tests/maintenance-order-edit-check.php` ejecuta el guardado real con almacenamiento y colas aislados: disminución, aumento, cambio de categoría, creador, nueva aprobación, historial, destinatarios, nuevas claves de aviso, rechazo por exceso, versión anterior, otra cotización, falta de aprobación y creación después del acta.
