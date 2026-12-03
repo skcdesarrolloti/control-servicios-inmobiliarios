@@ -11440,24 +11440,21 @@
           var ubicLlavesHead = (btn.dataset.ubicacionLlaves || "").trim();
           var personaLlavesHead = (btn.dataset.personaLlaves || "").trim();
           var contactoLlavesHead = (btn.dataset.contactoLlaves || "").trim();
-          // Los estudios del panel comercial guardan en anexos_entrega su página de documentos (estudio.php?d=):
-          // «Ver asegurable» la abre en el PDF del asegurable. Los anteriores siguen en la página de WordPress.
+          // Un solo botón «Documentos para entrega»: los estudios del panel comercial guardan en anexos_entrega su página
+          // de documentos (estudio.php?d=), que ya trae el asegurable y los demás documentos; se abre con el asegurable a la
+          // vista. Los anteriores siguen en sus anexos o, sin anexos, en la página del estudio de WordPress.
           var documentosEstudioHead = /\/estudio\.php\?d=/.test(anexosHead);
-          if (tabKeyHead === "entrega" && (idEstudioHead || documentosEstudioHead)) {
-            var asegurableUrlHead = documentosEstudioHead
-              ? anexosHead + "&ver=asegurable"
-              : "https://sucasainmobiliaria.com.co/estudio-aseguradora/?id_estudio=" +
-                encodeURIComponent(idEstudioHead);
+          var documentosEntregaUrlHead = documentosEstudioHead
+            ? anexosHead + "&ver=asegurable"
+            : anexosHead ||
+              (idEstudioHead
+                ? "https://sucasainmobiliaria.com.co/estudio-aseguradora/?id_estudio=" + encodeURIComponent(idEstudioHead)
+                : "");
+          if (tabKeyHead === "entrega" && documentosEntregaUrlHead) {
             headActions.innerHTML +=
-              '<button type="button" class="scm-case-side-link" data-scm-open-iframe data-iframe-title="Estudio asegurable" data-iframe-url="' +
-              escHtml(asegurableUrlHead) +
-              '"><span class="material-symbols-outlined text-[16px]">verified</span> Ver asegurable</button>';
-          }
-          if (tabKeyHead === "entrega" && anexosHead) {
-            headActions.innerHTML +=
-              '<button type="button" class="scm-case-side-link" data-scm-open-iframe data-iframe-title="Documentos de entrega" data-iframe-url="' +
-              escHtml(anexosHead) +
-              '"><span class="material-symbols-outlined text-[16px]">folder</span> Ver documentos</button>';
+              '<button type="button" class="scm-case-side-link" data-scm-open-iframe data-iframe-title="Documentos para entrega" data-iframe-url="' +
+              escHtml(documentosEntregaUrlHead) +
+              '"><span class="material-symbols-outlined text-[16px]">folder</span> Documentos para entrega</button>';
           }
           if (
             tabKeyHead === "entrega" &&
