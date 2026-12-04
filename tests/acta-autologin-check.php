@@ -20,7 +20,7 @@ $check(!ActaAutologin::valid('', '1508', $token) && !ActaAutologin::valid($secre
 $link = ActaAutologin::link($secret, 'https://x.test/puente-funcionario.php?accion=crear_cotizacion&ticket_pk=10', '1508');
 $check($link === 'https://x.test/puente-funcionario.php?accion=crear_cotizacion&ticket_pk=10&id_empleado=1508&token=' . $token, 'El enlace agrega id_empleado y token firmado.');
 $check(!str_contains($link, $secret), 'El enlace generado nunca incluye el secreto.');
-foreach (['public/crear-acta.php', 'public/puente-funcionario.php'] as $page) {
+foreach (['public/crear-acta.php', 'public/puente-funcionario.php', 'public/index.php'] as $page) {
   $source = (string) file_get_contents(dirname(__DIR__) . '/' . $page);
   $check(str_contains($source, 'ActaAutologin::valid($secret, $employeeId, $token)'), $page . ' debe validar con ActaAutologin.');
 }

@@ -244,6 +244,13 @@ viajar por enlace; el autologin por token crea la sesión directamente con la
 identidad del funcionario activo. Trata este token como una contraseña maestra de
 este flujo y rótalo si se filtra.
 
+El panel principal (`public/index.php`) acepta el mismo `?id_empleado=…&token=…`
+con el token firmado (`ActaAutologin::tokenFor`). Lo usa el acceso «Dashboard
+administrativo» del menú de miembros del plugin «Diseño web» de WordPress: el
+plugin firma el enlace al hacer clic con este mismo secreto (guardado en Diseño web
+› Portada y menús › Dashboards) y el panel abre la sesión y redirige a la dirección
+sin `id_empleado` ni `token`. Si ya hay una sesión abierta, se conserva.
+
 La pantalla directa renueva la verificación de seguridad antes de guardar y mantiene
 un heartbeat cada 4 minutos mientras está visible. La sesión del panel queda por
 defecto en 8 horas de inactividad, con mínimo técnico de 4 horas aunque
