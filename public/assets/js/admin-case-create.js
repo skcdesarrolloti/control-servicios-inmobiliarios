@@ -42,8 +42,14 @@
     let selected = null;
     // Copropiedad elegida al buscar por copropiedad; el contrato (selected) es opcional en ese caso.
     let community = null;
-    const hasSelection = () => !!(selected || community);
-    const selectionKey = () => `${selected?._ID || ''}|${community?._ID || ''}`;
+    // Inmueble sin contrato: inmueble registrado (property), propietario con dirección a mano (owner) o todo a mano (manualCase).
+    let property = null;
+    let owner = null;
+    let manualCase = false;
+    const noContractScope = () => selected || community ? '' : property ? 'inmueble' : owner ? 'propietario' : manualCase ? 'manual' : '';
+    const hasSelection = () => !!(selected || community || noContractScope());
+    const selectionKey = () => `${selected?._ID || ''}|${community?._ID || ''}|${property?._ID || ''}|${owner?._ID || ''}|${manualCase ? 'manual' : ''}`;
+    const manualFieldNames = ['direccion_manual', 'barrio_manual', 'owner_nombre', 'owner_correo', 'owner_celular'];
     // Se asigna más abajo: completa título, descripción, departamento y adjuntos de un recibo.
     let applyReceiptDefaults = () => {};
     // fin_contrato llega como timestamp (segundos o milisegundos) o como fecha; el campo usa AAAA-MM-DD.
@@ -65,7 +71,7 @@
     dialog.setAttribute('aria-labelledby', 'scm-new-case-title');
     dialog.setAttribute('closedby', 'none');
     dialog.innerHTML = `<header class="scm-new-case-header">
-      <div><p class="text-xs font-semibold uppercase tracking-wider text-slate-500">SKC SuCasa Inmobiliaria</p><h2 id="scm-new-case-title" class="text-xl font-bold text-slate-900 mt-1">Crear nuevo caso</h2><p class="text-sm text-slate-500 mt-1">Vincula un contrato o una copropiedad y asigna la gestión a tu equipo.</p></div>
+      <div><p class="text-xs font-semibold uppercase tracking-wider text-slate-500">SKC SuCasa Inmobiliaria</p><h2 id="scm-new-case-title" class="text-xl font-bold text-slate-900 mt-1">Crear nuevo caso</h2><p class="text-sm text-slate-500 mt-1">Vincula un contrato, una copropiedad o un inmueble sin contrato y asigna la gestión a tu equipo.</p></div>
       <button type="button" data-close class="scm-new-case-icon" aria-label="Cerrar popup"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </header><div data-content class="p-6"><p role="status" class="text-sm text-slate-500">Cargando temas y funcionarios…</p></div>`;
     document.body.append(dialog);
@@ -98,7 +104,7 @@
         <div data-discard-confirm hidden class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-slate-700"><p>¿Descartar los datos y archivos de este borrador? Esta acción no se puede deshacer.</p><div class="mt-3 flex gap-2"><button type="button" data-confirm-discard class="scm-new-case-button">Sí, descartar</button><button type="button" data-keep-draft class="scm-new-case-button">Conservar borrador</button></div></div>
         <section class="flex flex-col gap-3"><h3 class="scm-new-case-section"><span>1</span> <strong data-search-title class="font-semibold">Encuentra el contrato</strong></h3>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <label class="scm-new-case-label">Buscar por<select data-search-by>${option('contrato', 'Contrato')}${option('inmueble', 'Inmueble SIMI')}${option('propietario', 'Propietario')}${option('arrendatario', 'Arrendatario')}${option('copropiedad', 'Copropiedad')}</select></label>
+            <label class="scm-new-case-label">Buscar por<select data-search-by>${option('contrato', 'Contrato')}${option('inmueble', 'Inmueble SIMI')}${option('inmueble_registrado', 'Inmueble sin contrato')}${option('propietario', 'Propietario')}${option('arrendatario', 'Arrendatario')}${option('copropiedad', 'Copropiedad')}</select></label>
             <label class="scm-new-case-label sm:col-span-2"><span data-search-label>Número del contrato</span><div class="flex gap-2"><input type="search" data-search maxlength="100" placeholder="Ej.: 1234" class="min-w-0 flex-1"><button type="button" data-search-button class="scm-new-case-button">Buscar</button></div></label>
           </div><p data-search-status role="status" aria-live="polite" class="text-xs text-slate-500">Busca y selecciona el contrato correspondiente.</p>
           <div data-results class="flex flex-col gap-2 max-h-56 overflow-y-auto"></div>
@@ -144,7 +150,7 @@
         <section data-notify-section class="flex flex-col gap-3"><h3 class="scm-new-case-section"><span>4</span> Notifica a los interesados</h3>
           <p class="text-sm text-slate-500">Opcional. Selecciona a quién avisar por correo y WhatsApp con el título, tema, contrato y responsable. El correo también incluye la descripción.</p>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">${[['propietario', 'Propietario'], ['arrendatario', 'Arrendatario'], ['copropiedad', 'Copropiedad']].map(([value, label]) => `<label class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 text-sm text-slate-700"><input type="checkbox" name="notify_roles[]" value="${value}" class="h-4 w-4">${label}</label>`).join('')}</div>
-          <p class="text-xs text-slate-500">Se usan los datos del contrato y su ficha (la copropiedad también desde su ficha). Deben tener correo y celular válidos. Sin contrato solo se puede avisar a la copropiedad.${config.whatsapp_enabled ? '' : ' WhatsApp está pendiente de activar; por ahora se encolará solo el correo.'}</p>
+          <p class="text-xs text-slate-500">Se usan los datos del contrato y su ficha (la copropiedad también desde su ficha). Deben tener correo y celular válidos. Sin contrato no hay arrendatario: en el caso general de una copropiedad se avisa a la copropiedad y en un inmueble sin contrato, al propietario.${config.whatsapp_enabled ? '' : ' WhatsApp está pendiente de activar; por ahora se encolará solo el correo.'}</p>
         </section>
         </div></fieldset></div></fieldset>
         <p data-error hidden role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700"></p>
@@ -174,6 +180,7 @@
         inmueble: ['Encuentra el contrato por inmueble', 'Código o nombre del inmueble SIMI', 'Ej.: código SIMI del inmueble', 'Busca el inmueble y selecciona su contrato.'],
         propietario: ['Encuentra el contrato por propietario', 'Nombre o documento del propietario', 'Ej.: Ana Pérez o 1045678901', 'Busca al propietario y selecciona el contrato.'],
         arrendatario: ['Encuentra el contrato por arrendatario', 'Nombre o documento del arrendatario', 'Ej.: Luis Gómez o 1045678901', 'Busca al arrendatario y selecciona el contrato.'],
+        inmueble_registrado: ['Encuentra el inmueble sin contrato', 'Código web, dirección o propietario', 'Ej.: 152990, Calle 5 o Ana Pérez', 'Para reparaciones antes del contrato. Busca el inmueble registrado o, si no lo está, a su propietario.'],
         copropiedad: ['Encuentra la copropiedad', 'Nombre o NIT de la copropiedad', 'Ej.: Torres del Mar o 900123456', 'Busca y selecciona la copropiedad. Luego eliges si el caso es general o de un contrato.'],
       };
       const syncSearchCopy = () => {
@@ -183,7 +190,7 @@
         searchInput.placeholder = placeholder;
         status.textContent = help;
       };
-      const invalidateSelection = () => { sequence++; resetAi(); assistantChoice = ''; selected = null; community = null; setAssistantChoice(''); summary.hidden = true; setContractStepsVisible(false); showError(''); results.replaceChildren(); syncSearchCopy(); };
+      const invalidateSelection = () => { sequence++; resetAi(); assistantChoice = ''; selected = null; community = null; property = null; owner = null; manualCase = false; setAssistantChoice(''); summary.hidden = true; setContractStepsVisible(false); showError(''); results.replaceChildren(); syncSearchCopy(); };
       // Copropiedad: caso general (sin contrato) o uno de sus contratos vinculados.
       const communityContract = () => community?.contracts?.find(item => String(item._ID) === String(summary.querySelector('[data-community-contract]')?.value || '')) || null;
       const selectCommunity = (item, contractId = '') => {
@@ -212,9 +219,53 @@
         current.querySelector('[data-assistant-choice="yes"]').focus();
         scheduleDraft();
       };
+      // Inmueble sin contrato: datos a mano del propietario y de la dirección dentro del resumen (forman parte del formulario).
+      const manualOwnerHtml = help => `<div class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3"><p class="sm:col-span-3 text-xs">${help}</p><label class="scm-new-case-label">Nombre del propietario<input name="owner_nombre" required maxlength="150" autocomplete="off"></label><label class="scm-new-case-label">Correo<input name="owner_correo" type="email" maxlength="150" autocomplete="off"></label><label class="scm-new-case-label">Celular<input name="owner_celular" inputmode="tel" maxlength="20" autocomplete="off" placeholder="Ej.: 3001234567"></label></div>`;
+      const manualAddressHtml = `<div class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3"><label class="scm-new-case-label sm:col-span-2">Dirección del inmueble<input name="direccion_manual" required minlength="5" maxlength="200" autocomplete="off"></label><label class="scm-new-case-label">Barrio<input name="barrio_manual" maxlength="100" autocomplete="off"></label></div>`;
+      const ownerLine = item => {
+        if (!item) return 'El inmueble no tiene propietario en su ficha.';
+        const contact = [item.correo, item.celular && `Cel. ${item.celular}`].filter(Boolean).join(' · ');
+        return `Propietario: ${escape(item.nombre || 'Sin nombre')}${item.documento ? ` · ${escape(item.documento)}` : ''} · ${contact ? escape(contact) : 'sin correo ni celular en su ficha'}`;
+      };
+      const linkLaterNote = what => `<p class="text-xs mt-3">Cuando ${what}, vincúlalo desde el caso con «Vincular inmueble o contrato»: el caso y sus revisiones, cotizaciones, órdenes y actas se completan con esos datos.</p>`;
+      const selectNoContract = (message, html) => {
+        selected = null; community = null;
+        results.replaceChildren();
+        summary.innerHTML = html;
+        summary.hidden = false; status.textContent = message;
+        syncReceiptTopic();
+        setContractStepsVisible(true);
+        current.querySelector('[data-assistant-choice="yes"]').focus();
+        scheduleDraft();
+      };
+      const selectProperty = item => {
+        property = item; owner = null; manualCase = false;
+        const contracts = Array.isArray(item.contracts) ? item.contracts : [];
+        selectNoContract('Inmueble seleccionado. Puedes cambiarlo realizando otra búsqueda.', `<strong>Inmueble código web ${escape(item.codigo)}${item.estado ? ` · ${escape(item.estado)}` : ''} · sin contrato</strong><p class="mt-1">${escape([item.direccion, item.barrio, item.ciudad].filter(Boolean).join(' · ') || 'Sin dirección registrada')}</p><p class="text-xs mt-1">${ownerLine(item.owner)}</p>`
+          + (contracts.length ? `<div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs"><p>Este inmueble ya tiene contrato. Si el caso es de ese contrato, créalo con él:</p><div class="mt-2 flex flex-wrap gap-2">${contracts.map((contract, index) => `<button type="button" data-use-contract="${index}" class="scm-new-case-button">Usar contrato ${escape(contract.contrato)}${contract.estado ? ` (${escape(contract.estado)})` : ''}</button>`).join('')}</div></div>` : '')
+          + (item.owner ? '' : manualOwnerHtml('Escribe los datos del propietario. Con correo y celular se le puede avisar y podrá firmar el acta.'))
+          + linkLaterNote('llegue el contrato'));
+        summary.querySelectorAll('[data-use-contract]').forEach(button => button.onclick = () => {
+          const contract = contracts[Number(button.dataset.useContract)];
+          if (!contract) return;
+          property = null; searchBy.value = 'contrato'; syncSearchCopy(); searchInput.value = String(contract.contrato || '');
+          selectContract(contract);
+        });
+      };
+      const selectOwner = item => {
+        property = null; owner = item; manualCase = false;
+        selectNoContract('Propietario seleccionado. Escribe la dirección del inmueble.', `<strong>Propietario ${escape(item.nombre || 'Sin nombre')} · inmueble no registrado</strong><p class="text-xs mt-1">${ownerLine(item)}</p>${manualAddressHtml}${linkLaterNote('el inmueble se registre o llegue el contrato')}`);
+        summary.querySelector('[name="direccion_manual"]').focus();
+      };
+      const selectManual = () => {
+        property = null; owner = null; manualCase = true;
+        selectNoContract('Escribe la dirección y los datos del propietario.', `<strong>Inmueble y propietario no registrados</strong>${manualAddressHtml}${manualOwnerHtml('Datos del propietario. Con correo y celular se le puede avisar y podrá firmar el acta.')}${linkLaterNote('el inmueble se registre o llegue el contrato')}`);
+        summary.querySelector('[name="direccion_manual"]').focus();
+      };
       const selectContract = contract => {
         selected = contract;
         community = null;
+        property = null; owner = null; manualCase = false;
         applyReceiptDefaults();
         const receiptDate = form.elements.fecha_entrega_recibo;
         if (receiptDate) {
@@ -240,11 +291,44 @@
         invalidateSelection();
         const run = ++sequence;
         const byCommunity = searchBy.value === 'copropiedad';
-        status.textContent = byCommunity ? 'Buscando copropiedades…' : 'Buscando contratos…';
+        const byProperty = searchBy.value === 'inmueble_registrado';
+        status.textContent = byCommunity ? 'Buscando copropiedades…' : byProperty ? 'Buscando inmuebles y propietarios…' : 'Buscando contratos…';
         const data = new FormData(); data.set('query', query); data.set('by', searchBy.value);
         try {
           const response = await api('scm_panel_case_search', data);
           if (!current.isConnected || run !== sequence) return;
+          if (byProperty) {
+            const properties = Array.isArray(response.properties) ? response.properties : [];
+            const owners = Array.isArray(response.owners) ? response.owners : [];
+            status.textContent = properties.length ? `${properties.length} inmueble(s). Selecciona uno.${properties.length === 30 ? ' Si no lo encuentras, precisa la búsqueda.' : ''}` : owners.length ? 'No hay inmuebles registrados con ese dato, pero sí propietarios.' : 'No se encontraron inmuebles ni propietarios. Puedes escribir los datos a mano.';
+            properties.forEach(item => {
+              const button = document.createElement('button');
+              button.type = 'button'; button.className = 'scm-new-case-result';
+              const contracts = Array.isArray(item.contracts) ? item.contracts : [];
+              button.innerHTML = `<strong>Código web ${escape(item.codigo)}${item.estado ? ` · ${escape(item.estado)}` : ''}</strong><span>${escape([item.direccion, item.barrio].filter(Boolean).join(' · ') || 'Sin dirección registrada')}</span><span>${item.owner ? `Propietario: ${escape(item.owner.nombre)}` : 'Sin propietario en la ficha'} · ${contracts.length ? `Contrato ${contracts.map(contract => escape(contract.contrato)).join(', ')}` : 'Sin contrato'}</span>`;
+              button.onclick = () => selectProperty(item);
+              results.append(button);
+            });
+            if (owners.length) {
+              const heading = document.createElement('p');
+              heading.className = 'text-xs font-semibold text-slate-600 mt-2';
+              heading.textContent = 'Propietarios encontrados: crea el caso con la dirección escrita a mano si el inmueble aún no está registrado.';
+              results.append(heading);
+              owners.forEach(item => {
+                const button = document.createElement('button');
+                button.type = 'button'; button.className = 'scm-new-case-result';
+                button.innerHTML = `<strong>${escape(item.nombre || 'Sin nombre')}${item.documento ? ` · ${escape(item.documento)}` : ''}</strong><span>${escape([item.correo, item.celular].filter(Boolean).join(' · ') || 'Sin correo ni celular en su ficha')}</span><span>Inmueble no registrado: escribir la dirección</span>`;
+                button.onclick = () => selectOwner(item);
+                results.append(button);
+              });
+            }
+            const manual = document.createElement('button');
+            manual.type = 'button'; manual.className = 'scm-new-case-button self-start mt-1';
+            manual.textContent = 'No está registrado: escribir propietario y dirección';
+            manual.onclick = selectManual;
+            results.append(manual);
+            return;
+          }
           if (byCommunity) {
             const communities = Array.isArray(response.communities) ? response.communities : [];
             status.textContent = communities.length ? `${communities.length} copropiedad(es). Selecciona una.` : 'No se encontraron copropiedades. Revisa el nombre o el NIT (sin dígito de verificación).';
@@ -371,6 +455,7 @@
         const run = ++aiSequence;
         const key = selectionKey();
         const data = new FormData(); data.set('contract_id', selected?._ID || ''); data.set('copropiedad_id', selected ? '' : (community?._ID || '')); data.set('source_text', aiText.value);
+        data.set('case_scope', noContractScope()); data.set('property_id', property?._ID || ''); data.set('direccion_manual', form.elements.direccion_manual?.value || '');
         aiSources.forEach(image => data.append('ai_images[]', image.file, image.file.name));
         aiController = new AbortController();
         aiInputs.disabled = true; aiAnalyze.textContent = 'Analizando…'; aiSection.setAttribute('aria-busy', 'true');
@@ -499,7 +584,9 @@
       let draftWrites = Promise.resolve();
       const snapshotDraft = () => ({
         version: 1, expires: Date.now() + 24 * 3600 * 1000, requestId,
-        selected, community: community ? {_ID: community._ID, copropiedad: community.copropiedad, nit: community.nit} : null, query: searchInput.value, by: searchBy.value, assistantChoice,
+        selected, community: community ? {_ID: community._ID, copropiedad: community.copropiedad, nit: community.nit} : null,
+        property: property ? {_ID: property._ID, codigo: property.codigo} : null, owner: owner ? {_ID: owner._ID, nombre: owner.nombre, documento: owner.documento} : null, manualCase,
+        manual: Object.fromEntries(manualFieldNames.map(key => [key, form.elements[key]?.value || ''])), query: searchInput.value, by: searchBy.value, assistantChoice,
         fields: Object.fromEntries(draftFields.map(key => [key, form.elements[key].value])),
         notifyRoles: [...form.querySelectorAll('[name="notify_roles[]"]:checked')].map(input => input.value),
         sourceText: aiText.value, sourceImages: aiSources.map(image => image.file),
@@ -548,7 +635,9 @@
           const tenant = input.value === 'arrendatario';
           if (isReceipt && tenant && !input.checked) { input.checked = true; receiptTenantAutoChecked = true; }
           if (!isReceipt && tenant && receiptTenantAutoChecked) { input.checked = false; receiptTenantAutoChecked = false; }
-          const needsContract = !selected && input.value !== 'copropiedad';
+          // Arrendatario solo con contrato; propietario con contrato o inmueble sin contrato; copropiedad con contrato o copropiedad.
+          const available = input.value === 'arrendatario' ? !!selected : input.value === 'propietario' ? !!(selected || noContractScope()) : !!(selected || community);
+          const needsContract = !available;
           if ((isReceipt && !tenant) || needsContract) input.checked = false;
           input.disabled = (isReceipt && !tenant) || needsContract;
           input.closest('label').classList.toggle('opacity-50', input.disabled);
@@ -581,13 +670,14 @@
         if (busy || !form.reportValidity()) return;
         if (!assistantChoice) { showError('Elige si quieres usar el asistente o completar el caso manualmente.'); return; }
         showError('');
-        if (!hasSelection()) { showError('Busca y selecciona un contrato o una copropiedad antes de crear el caso.'); searchInput.focus(); return; }
-        if (!selected && isReceiptTopic()) { showError('El recibo de inmuebles necesita un contrato. Elige uno de los contratos de la copropiedad.'); return; }
+        if (!hasSelection()) { showError('Busca y selecciona un contrato, una copropiedad o un inmueble antes de crear el caso.'); searchInput.focus(); return; }
+        if (!selected && isReceiptTopic()) { showError(community ? 'El recibo de inmuebles necesita un contrato. Elige uno de los contratos de la copropiedad.' : 'El recibo de inmuebles necesita un contrato. Busca el contrato del inmueble.'); return; }
         const attachments = files();
         if ((form.elements.has_attachments.value === 'Si' && !attachments.length) || attachments.length > 10 || attachments.some(f => f.size > config.max_file_bytes) || attachments.reduce((sum, f) => sum + f.size, 0) > 25 * 1024 * 1024) {
           showError('Revisa los adjuntos: agrega al menos uno si elegiste Sí, máximo 10 archivos y respeta los límites de tamaño.'); return;
         }
         const data = new FormData(form); data.set('contract_id', selected?._ID || ''); data.set('copropiedad_id', community?._ID || ''); data.set('request_id', requestId);
+        data.set('case_scope', noContractScope()); data.set('property_id', property?._ID || ''); data.set('owner_id', owner?._ID || '');
         pastedImages.forEach(image => data.append('imagenes[]', image.file, image.file.name));
         busy = true;
         const submit = form.querySelector('[type=submit]');
@@ -640,6 +730,20 @@
                 const item = (response.communities || []).find(candidate => String(candidate._ID) === String(saved.community._ID));
                 if (item) { searchBy.value = 'copropiedad'; syncSearchCopy(); selectCommunity(item, saved.selected?._ID || ''); }
               } catch (_) { /* Recover fields and files even when the community lookup must be retried. */ }
+            } else if (saved.property?._ID || saved.owner?._ID) {
+              const data = new FormData();
+              data.set('by', 'inmueble_registrado'); data.set('query', String(saved.property?.codigo || saved.owner?.documento || saved.owner?.nombre || saved.query || ''));
+              try {
+                const response = await api('scm_panel_case_search', data);
+                if (!current.isConnected) return;
+                searchBy.value = 'inmueble_registrado'; syncSearchCopy();
+                const item = saved.property?._ID
+                  ? (response.properties || []).find(candidate => String(candidate._ID) === String(saved.property._ID))
+                  : (response.owners || []).find(candidate => String(candidate._ID) === String(saved.owner._ID));
+                if (item) saved.property?._ID ? selectProperty(item) : selectOwner(item);
+              } catch (_) { /* Recover fields and files even when the property lookup must be retried. */ }
+            } else if (saved.manualCase) {
+              searchBy.value = 'inmueble_registrado'; syncSearchCopy(); selectManual();
             } else if (saved.selected?._ID) {
               const data = new FormData();
               const useNumber = String(saved.selected.contrato || '').length >= 2;
@@ -652,6 +756,7 @@
               } catch (_) { /* Recover fields and files even when contract revalidation must be retried. */ }
             }
             draftFields.forEach(key => { if (typeof saved.fields?.[key] === 'string') form.elements[key].value = saved.fields[key]; });
+            manualFieldNames.forEach(key => { if (form.elements[key] && typeof saved.manual?.[key] === 'string') form.elements[key].value = saved.manual[key]; });
             form.querySelectorAll('[name="notify_roles[]"]').forEach(input => { input.checked = (saved.notifyRoles || []).includes(input.value); });
             aiText.value = typeof saved.sourceText === 'string' ? saved.sourceText : '';
             (saved.sourceImages || []).filter(file => file instanceof File).forEach(file => aiSources.push({file, url: URL.createObjectURL(file)}));
@@ -661,7 +766,7 @@
             current.querySelector('[data-attachments]').hidden = form.elements.has_attachments.value !== 'Si';
             fileInputs.forEach(input => { input.disabled = form.elements.has_attachments.value !== 'Si'; });
             renderAiSources(); renderFiles(); form.elements.id_empleado.onchange();
-            draftStatus.textContent = hasSelection() ? 'Borrador recuperado, incluidos los archivos. Revisa los datos antes de crear el caso.' : 'Borrador recuperado. Selecciona nuevamente el contrato o la copropiedad para continuar.';
+            draftStatus.textContent = hasSelection() ? 'Borrador recuperado, incluidos los archivos. Revisa los datos antes de crear el caso.' : 'Borrador recuperado. Selecciona nuevamente el contrato, la copropiedad o el inmueble para continuar.';
           }
         } catch (_) { draftStatus.textContent = 'El autoguardado no está disponible en este navegador. Mantén abierto el formulario para conservarlo.'; }
         finally { searchInput.disabled = searchBy.disabled = current.querySelector('[data-search-button]').disabled = false; }

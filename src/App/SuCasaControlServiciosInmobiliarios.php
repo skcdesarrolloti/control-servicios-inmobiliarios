@@ -1031,6 +1031,7 @@ final class SuCasaControlServiciosInmobiliarios
           'inventory_manage' => 'Crear y editar inventarios (casos de entrega)',
           'inventory_delete' => 'Eliminar inventarios',
           'case_contacts_edit' => 'Editar datos de contacto de arrendatario y propietario',
+          'case_link_property' => 'Vincular inmueble o contrato a un caso creado sin contrato',
           'case_magnitude_calculate' => 'Calcular magnitud del daño (botón de los filtros)',
           'case_export_excel' => 'Exportar casos a Excel',
         ],

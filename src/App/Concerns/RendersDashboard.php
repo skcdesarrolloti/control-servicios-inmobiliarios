@@ -1477,6 +1477,7 @@ trait RendersDashboard
 
       <script src="<?php echo esc_url(rtrim((string) SCM_BASE_URL, '/') . '/assets/js/admin-dashboard-inline.js?v=' . SCM_VERSION); ?>" defer></script>
       <script src="<?php echo esc_url(rtrim((string) SCM_BASE_URL, '/') . '/assets/js/admin-case-create.js?v=' . SCM_VERSION); ?>" defer></script>
+      <script src="<?php echo esc_url(rtrim((string) SCM_BASE_URL, '/') . '/assets/js/admin-case-link.js?v=' . SCM_VERSION . '-' . (string) @filemtime(dirname(__DIR__, 3) . '/public/assets/js/admin-case-link.js')); ?>" defer></script>
       <script src="<?php echo esc_url(rtrim((string) SCM_BASE_URL, '/') . '/assets/js/property-history-report.js?v=' . SCM_VERSION); ?>" defer></script>
       <script src="<?php echo esc_url(rtrim((string) SCM_BASE_URL, '/') . '/assets/js/admin-contract-note.js?v=' . SCM_VERSION . '-' . (string) @filemtime(dirname(__DIR__, 3) . '/public/assets/js/admin-contract-note.js')); ?>" defer></script>
 

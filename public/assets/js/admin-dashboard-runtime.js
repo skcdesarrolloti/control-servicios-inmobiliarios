@@ -139,6 +139,7 @@
       if (!allowed || document.querySelector("style[data-scm-action-permissions]")) return;
       var selectors = {
         case_contacts_edit: "[data-scm-open-contacts]",
+        case_link_property: "[data-scm-open-case-link]",
         case_magnitude_calculate: ".scm-classify-magnitude",
         admin_case_create: "[data-scm-open-admin-ticket], [data-scm-dashboard-due-create-ticket]",
         admin_report_review: "[data-sra-action]",

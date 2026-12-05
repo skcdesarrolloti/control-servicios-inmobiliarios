@@ -256,12 +256,22 @@ trait PanelTicketCreationConcern
       $community = $this->panelCopropiedad($communityId);
       if (!$community) throw new \InvalidArgumentException('Selecciona una copropiedad existente.');
     }
-    if (!$contract && !$community) throw new \InvalidArgumentException('Selecciona un contrato o una copropiedad.');
     if ($contract && $community && !$this->contractBelongsToCopropiedad($contract, $community)) {
       throw new \InvalidArgumentException('El contrato seleccionado no pertenece a esa copropiedad.');
     }
+    // Sin contrato ni copropiedad: inmueble registrado, propietario con dirección a mano, o ambos a mano.
+    $noContract = $contract || $community ? null : $this->panelNoContractCase($input);
+    $notificationContract = $contract ?? [];
+    if ($noContract) {
+      $roles = is_array($input['notify_roles'] ?? null) ? $input['notify_roles'] : [];
+      if (array_intersect($roles, ['arrendatario', 'copropiedad']) !== []) {
+        throw new \InvalidArgumentException('Sin contrato solo se puede avisar al propietario.');
+      }
+      // Los avisos leen el propietario de estos datos (ficha o escritos a mano), sin buscar otra ficha por id.
+      $notificationContract = ['contrato' => $noContract['label']] + array_intersect_key($noContract['fields'], array_flip(['propietario', 'correo_propietario', 'celular_propietario', 'indicativo_propietario']));
+    }
     $notifications = new PanelCaseNotifications($this->db, $this->schema);
-    $notificationPlan = $notifications->prepare($contract ?? [], $assignee, $input, $community);
+    $notificationPlan = $notifications->prepare($notificationContract, $assignee, $input, $community);
     $attachments = new PanelCaseAttachments();
     $attachments->validate($input);
     $tickets = $this->db->table('jet_cct_tickets');
@@ -286,18 +296,23 @@ trait PanelTicketCreationConcern
       $data = $this->schema->filterTableData($tickets, [
         'imagenes' => implode(',', array_column($stored['images'], 'url')),
         'archivos' => serialize($stored['documents']),
-      ]);
+      ] + ($noContract['fields'] ?? []));
       if ($data !== []) $this->db->update($tickets, $data, ['_ID' => $id]);
       if ($contract) $this->insertPanelCaseHistory($id, $title, $creator, $assignee, $contract);
+      elseif ($noContract && isset($noContract['fields']['id_inmueble_data'])) $this->insertPanelCaseHistory($id, $title, $creator, $assignee, $noContract['fields']);
       $recipients = array_merge([$assignee['email']], InternalNotificationRecipients::emailsForAction($this->db, 'nuevo_caso_panel'));
       $recipients = array_values(array_unique(array_map('strtolower', $recipients)));
       $recipients = \SCM\Support\InternalEmailCopies::plan($recipients,InternalNotificationRecipients::emailsForAction($this->db,'nuevo_caso_panel'))['to'];
       $content = '<p>Se creó el caso <b>#' . $id . '</b> en SKC SuCasa Inmobiliaria.</p>';
       $details = ['Título' => $title, 'Tema' => $theme, 'Departamento' => $department, 'Responsable' => $assignee['name']];
       if ($community) $details['Copropiedad'] = trim((string) ($community['copropiedad'] ?? '')) . (trim((string) ($community['nit'] ?? '')) !== '' ? ' · NIT ' . trim((string) $community['nit']) : '');
-      $details += $contract
-        ? ['Contrato' => $contract['contrato'] ?? '', 'Inmueble SIMI' => $contract['inmueble'] ?? '', 'Dirección' => $contract['direccion'] ?? '']
-        : ['Contrato' => 'Caso general de la copropiedad (sin contrato)', 'Dirección' => $community['direccion'] ?? ''];
+      if ($contract) {
+        $details += ['Contrato' => $contract['contrato'] ?? '', 'Inmueble SIMI' => $contract['inmueble'] ?? '', 'Dirección' => $contract['direccion'] ?? ''];
+      } elseif ($noContract) {
+        $details += ['Contrato' => 'Sin contrato', 'Inmueble' => isset($noContract['fields']['id_inmueble']) ? 'Código web ' . $noContract['fields']['id_inmueble'] : 'No registrado', 'Dirección' => $noContract['fields']['direccion'] ?? '', 'Propietario' => $noContract['fields']['propietario'] ?? ''];
+      } else {
+        $details += ['Contrato' => 'Caso general de la copropiedad (sin contrato)', 'Dirección' => $community['direccion'] ?? ''];
+      }
       $details['Creado por'] = $creator['name'];
       foreach ($details as $label => $value) {
         $content .= '<p><b>' . EmailTemplate::e($label) . ':</b> ' . EmailTemplate::e((string) $value) . '</p>';
@@ -307,10 +322,10 @@ trait PanelTicketCreationConcern
       $queued = $this->emailQueue->enqueue($recipients, 'Nuevo caso #' . $id . ': ' . $title, EmailTemplate::render('Nuevo caso asignado', $content, ['ticket_url' => $url]), [
         'source_module' => 'nuevo_caso_panel', 'dedupe_key' => 'nuevo_caso_panel:' . $id,
         'internal_action'=>'nuevo_caso_panel',
-        'meta' => ['ticket_id' => $id, 'contract_id' => (int) ($contract['_ID'] ?? 0), 'copropiedad_id' => (int) ($community['_ID'] ?? 0), 'created_by_employee_id' => $creator['employee_id'], 'assigned_employee_id' => $assignee['employee_id']],
+        'meta' => ['ticket_id' => $id, 'contract_id' => (int) ($contract['_ID'] ?? 0), 'copropiedad_id' => (int) ($community['_ID'] ?? 0), 'property_id' => (int) ($noContract['fields']['id_inmueble_data'] ?? 0), 'created_by_employee_id' => $creator['employee_id'], 'assigned_employee_id' => $assignee['employee_id']],
       ]);
       if ($queued !== count($recipients)) throw new \RuntimeException('No se pudieron encolar todos los correos. El caso no se guardó; intenta nuevamente.');
-      $extra = $notifications->enqueue($notificationPlan, $id, $contract ?? [], $title, $description, $theme, $creator, $recipients);
+      $extra = $notifications->enqueue($notificationPlan, $id, $notificationContract, $title, $description, $theme, $creator, $recipients);
       $pdo->commit();
       $queued += $extra['email'];
       return ['ticket_id' => $id, 'queued' => $queued, 'whatsapp_queued' => $extra['whatsapp'], 'notification_details' => $extra['details'], 'message' => 'Caso #' . $id . ' creado. Correos encolados: ' . $queued . '. WhatsApp encolados: ' . $extra['whatsapp'] . '. ' . $extra['warning']];
@@ -319,6 +334,51 @@ trait PanelTicketCreationConcern
       $attachments->cleanup($stored);
       throw $e;
     }
+  }
+
+  public function panelCaseProperties(): \SCM\Support\PanelCaseProperties
+  {
+    return new \SCM\Support\PanelCaseProperties($this->db, $this->schema);
+  }
+
+  /**
+   * Inmuebles registrados (código web, dirección o propietario) y propietarios, para casos sin contrato.
+   * @return array{properties:list<array<string,mixed>>,owners:list<array<string,string>>}
+   */
+  public function searchPanelProperties(string $query): array
+  {
+    return $this->panelCaseProperties()->search($query);
+  }
+
+  /**
+   * Caso de inmueble sin contrato (`case_scope`):
+   * - inmueble: inmueble registrado (`property_id`) y el propietario de su ficha; si no tiene, propietario a mano.
+   * - propietario: ficha de propietario (`owner_id`) y dirección a mano.
+   * - manual: propietario y dirección a mano.
+   * @return array{fields:array<string,string>,label:string}
+   */
+  private function panelNoContractCase(array $input): array
+  {
+    $scope = trim((string) ($input['case_scope'] ?? ''));
+    $properties = $this->panelCaseProperties();
+    if ($scope === 'inmueble') {
+      $property = $properties->property((int) ($input['property_id'] ?? 0));
+      if (!$property) throw new \InvalidArgumentException('Selecciona un inmueble registrado.');
+      $owner = $properties->propertyOwner($property);
+      $fields = $properties->ticketFields($property, $owner, $owner ? null : \SCM\Support\PanelCaseProperties::manualOwner($input));
+      $code = trim((string) ($property['codigo'] ?? ''));
+      return ['fields' => $fields, 'label' => 'Sin contrato · inmueble ' . ($code !== '' ? $code : '#' . $property['_ID'])];
+    }
+    if ($scope === 'propietario') {
+      $owner = $properties->owner((int) ($input['owner_id'] ?? 0));
+      if (!$owner) throw new \InvalidArgumentException('Selecciona un propietario registrado.');
+      return ['fields' => $properties->ticketFields(null, $owner, null, \SCM\Support\PanelCaseProperties::manualAddress($input)), 'label' => 'Sin contrato · inmueble no registrado'];
+    }
+    if ($scope === 'manual') {
+      $fields = $properties->ticketFields(null, null, \SCM\Support\PanelCaseProperties::manualOwner($input), \SCM\Support\PanelCaseProperties::manualAddress($input));
+      return ['fields' => $fields, 'label' => 'Sin contrato · inmueble no registrado'];
+    }
+    throw new \InvalidArgumentException('Selecciona un contrato, una copropiedad, un inmueble o un propietario.');
   }
 
   private function insertPanelCaseHistory(int $id, string $title, array $creator, array $assignee, array $contract): void

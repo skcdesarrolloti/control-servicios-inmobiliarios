@@ -11335,6 +11335,23 @@
             "</div>";
           sidebarHtml += "</div>";
         }
+        // Caso sin contrato (reparaciones antes del contrato): vincular después el inmueble registrado o el contrato.
+        var linkContractText = String(btn.dataset.contrato || "")
+          .replace(/^#+/, "")
+          .trim();
+        if (
+          !isPublicPqr &&
+          btn.dataset.ticketPk &&
+          (!linkContractText || linkContractText === "-") &&
+          canUseDashboardAction("case_link_property")
+        ) {
+          sidebarHtml +=
+            '<div class="scm-stakeholder-item"><div class="scm-stakeholder-head"><span class="scm-stakeholder-role">Inmueble y contrato</span><span class="scm-chip scm-chip-muted text-[10px]">Sin contrato</span></div>' +
+            '<div class="scm-stakeholder-body"><div class="scm-stakeholder-details"><span class="scm-stakeholder-sub">Cuando el inmueble se registre o llegue el contrato, vincúlalo para completar el caso.</span></div></div>' +
+            '<div class="scm-stakeholder-actions"><button type="button" class="scm-stakeholder-btn" data-scm-open-case-link data-ticket-pk="' +
+            escHtml(btn.dataset.ticketPk) +
+            '"><span class="material-symbols-outlined text-[14px]">link</span> Vincular inmueble o contrato</button></div></div>';
+        }
         sidebarHtml += "</div>";
 
         // Entrega specifics

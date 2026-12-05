@@ -31,6 +31,53 @@ El mismo cambio aplica a **Guardian y al portal web** (`RequesterLookupConcern::
 
 Prueba: `php tests/panel-case-copropiedad-check.php`.
 
+### Casos de inmueble sin contrato
+
+Para reparaciones u otras gestiones antes de firmar el contrato, **Buscar por → Inmueble sin contrato** consulta `jet_cct_inmuebles` (`PanelCaseProperties::search`, máximo 30 resultados). Busca por código web (`codigo`), dirección o propietario (nombre o documento sin puntos, por su ficha en `jet_cct_propietarios`). **No filtra por estado**, porque un inmueble en reparación previa casi nunca está publicado.
+
+Cada resultado muestra:
+
+- el propietario de la ficha (`jet_cct_inmuebles.id_propietario` = `jet_cct_propietarios._ID`);
+- los contratos que apuntan al inmueble (`id_inmueble_data` = `_ID` o `id_inmueble` = código web). Si los hay, el resumen ofrece **Usar contrato …** para crear el caso con el contrato.
+
+Hay tres formas de crear el caso sin contrato (`case_scope`):
+
+| `case_scope` | Cuándo | Qué guarda el caso |
+| --- | --- | --- |
+| `inmueble` | Inmueble registrado (`property_id`). | `id_inmueble` (código web), `id_inmueble_data` (`_ID`), dirección, barrio, tipo de inmueble y el propietario de su ficha. Si el inmueble no tiene propietario en la ficha, se escribe a mano. Escribe historial del inmueble. |
+| `propietario` | El propietario existe pero el inmueble no está registrado (`owner_id`). | El propietario de la ficha y la dirección y el barrio escritos a mano. |
+| `manual` | Ni el inmueble ni el propietario están registrados. | Dirección, barrio y propietario (nombre, correo y celular) escritos a mano. |
+
+Reglas comunes:
+
+- **Sin `id_propietario`:** un propietario escrito a mano no guarda `id_propietario`, así **Editar datos** del caso nunca modifica la ficha de otra persona.
+- **Avisos:** sin contrato no hay arrendatario. En el paso 4 solo se puede avisar al **propietario**, con los datos de su ficha o los escritos a mano, y deben tener correo y celular válidos. El servidor rechaza los avisos a arrendatario o copropiedad.
+- **Etiqueta de los avisos:** el correo y el WhatsApp muestran `Sin contrato · inmueble <código>` o `Sin contrato · inmueble no registrado`.
+- **Estado administrativo:** se inicializa en `Nuevo`, igual que en cualquier caso del panel.
+- **Flujo del caso:** responder, revisión, cotización, orden y acta funcionan igual. Los datos de contrato y arrendatario quedan vacíos hasta vincularlos. Con correo y celular del propietario, la cotización se le puede enviar y él puede firmar el acta.
+- **Recibo de inmuebles:** sigue exigiendo contrato.
+
+El asistente recibe como contexto el código web (si está registrado) y la dirección. El borrador recupera el inmueble, el propietario o los datos escritos a mano.
+
+### Vincular inmueble o contrato después
+
+La ficha de un caso sin contrato muestra en **Interesados** el bloque **Inmueble y contrato**, con el botón **Vincular inmueble o contrato** (`admin-case-link.js`). La acción abre un popup interno y requiere el permiso **Vincular inmueble o contrato a un caso creado sin contrato** (`case_link_property`) en **Configuración → Permisos por cargo**. Los cargos ya configurados no lo tienen hasta que se les active.
+
+- **Vincular inmueble registrado** (solo si el caso no tiene inmueble):
+  - El caso toma el código web, el `_ID`, la dirección y el propietario de la ficha.
+  - Si el inmueble no tiene propietario en la ficha, conserva el que tenía.
+- **Vincular contrato:**
+  - El caso toma contrato, SIMI, inmueble, sucursal, propietario y arrendatario del contrato. Los campos que el contrato trae vacíos conservan el valor del caso.
+  - Si el caso ya tiene inmueble, el contrato debe ser de ese mismo inmueble, por `_ID` o por código web.
+  - Si el inmueble del caso tiene contratos, se ofrecen directamente.
+  - Un caso que ya tiene contrato no permite vincular otro.
+- **Registros del caso:** las revisiones (correctiva y preventiva), cotizaciones, órdenes y actas de satisfacción del caso (por `id_ticket`) se completan **solo en sus columnas vacías**. Las columnas son `id_contrato`, `contrato`, `id_inmueble`, `inmueble`, `direccion`, `id_propietario`, `id_arrendatario` y `sucursal`.
+- **Confirmación e historial:** pide confirmación antes de guardar. Deja una entrada en el historial del caso y en el del inmueble con el `id_empleado` real del funcionario. No cambia estados del caso.
+
+Endpoints: `scm_panel_case_link_state`, `scm_panel_case_link_search` y `scm_panel_case_link`.
+
+Pruebas: `php tests/panel-case-no-contract-check.php` y `node tests/panel-case-no-contract-ui-check.cjs`.
+
 Después de seleccionar un contrato se pregunta **¿Quieres preparar la información del caso con el asistente?**. **Sí, usar el asistente** muestra sus herramientas y el formulario; **No, completar manualmente** muestra el formulario habitual. Antes de responder, los demás pasos permanecen ocultos y deshabilitados. Si cambia la búsqueda, se requiere seleccionar nuevamente el contrato y responder la pregunta.
 
 ## Asistente después de seleccionar contrato
@@ -165,6 +212,8 @@ La activación, los nombres de plantillas y el idioma se administran internament
 php tests/panel-case-creation-check.php
 php tests/panel-case-history-check.php
 php tests/panel-case-login-check.php
+php tests/panel-case-no-contract-check.php
+node tests/panel-case-no-contract-ui-check.cjs
 node tests/panel-case-attachments-check.cjs
 node tests/panel-case-modal-check.cjs
 node tests/panel-case-draft-ui-check.cjs

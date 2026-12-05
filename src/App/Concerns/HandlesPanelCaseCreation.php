@@ -57,6 +57,7 @@ trait HandlesPanelCaseCreation
     try {
       $query = trim((string) ($_POST['query'] ?? ''));
       $by = (string) ($_POST['by'] ?? '');
+      if ($by === 'inmueble_registrado') $this->jsonOk($service->searchPanelProperties($query));
       $this->jsonOk($by === 'copropiedad'
         ? ['communities' => $service->searchPanelCopropiedades($query)]
         : ['contracts' => $service->searchPanelContracts($query, $by)]);
@@ -75,13 +76,21 @@ trait HandlesPanelCaseCreation
       $id = $_POST['contract_id'] ?? '';
       $communityId = $_POST['copropiedad_id'] ?? '';
       $text = $_POST['source_text'] ?? '';
+      $scope = (string) ($_POST['case_scope'] ?? '');
       $valid = static fn($value): bool => is_scalar($value) && ((string) $value === '' || ctype_digit((string) $value));
-      if (!$valid($id) || !$valid($communityId) || ((string) $id === '' && (string) $communityId === '') || !is_string($text)) {
-        throw new \InvalidArgumentException('Selecciona el contrato o la copropiedad y revisa el contenido para analizar.');
+      $noContract = (string) $id === '' && (string) $communityId === '' && in_array($scope, ['inmueble', 'propietario', 'manual'], true);
+      if (!$valid($id) || !$valid($communityId) || ((string) $id === '' && (string) $communityId === '' && !$noContract) || !is_string($text)) {
+        throw new \InvalidArgumentException('Selecciona el contrato, la copropiedad o el inmueble y revisa el contenido para analizar.');
       }
       if ((string) $id !== '') {
         $contract = $this->db->getRow('SELECT * FROM `' . $this->db->table('jet_cct_contratos_arrendamiento') . '` WHERE `_ID` = ? LIMIT 1', [(int) $id]);
         if (!$contract) throw new \InvalidArgumentException('Selecciona un contrato existente antes de analizar.');
+      } elseif ($noContract) {
+        // Inmueble sin contrato: el asistente recibe el código web (si está registrado) y la dirección.
+        $property = $scope === 'inmueble' ? $service->panelCaseProperties()->property((int) ($_POST['property_id'] ?? 0)) : null;
+        if ($scope === 'inmueble' && !$property) throw new \InvalidArgumentException('Selecciona un inmueble registrado antes de analizar.');
+        $address = $property ? trim((string) ($property['direccion'] ?? '')) : mb_substr(trim(strip_tags((string) ($_POST['direccion_manual'] ?? ''))), 0, 200);
+        $contract = ['_ID' => '', 'contrato' => 'Sin contrato', 'inmueble' => $property ? 'Código web ' . trim((string) ($property['codigo'] ?? '')) : 'No registrado', 'direccion' => $address];
       } else {
         // Caso general de la copropiedad: el asistente recibe su nombre y dirección como contexto.
         $community = $service->panelCopropiedad((int) $communityId);
@@ -146,6 +155,58 @@ trait HandlesPanelCaseCreation
       'notification_details' => array_values((array) ($result['whatsapp_details'] ?? [])),
       'message' => (string) $result['message'] . ' Se generó el aviso previo de revisión antes de la desocupación del inmueble.',
     ];
+  }
+
+  /** Vincular inmueble/contrato a un caso: permiso propio, sin depender de la pestaña de Métricas. */
+  private function panelCaseLinkService(): PublicTicketsService
+  {
+    $this->verifyCsrf();
+    if (!Auth::isLoggedIn()) $this->jsonFail('Inicia sesión para continuar.');
+    $this->requireDashboardAction('case_link_property', 'Tu cargo no tiene permiso para vincular inmuebles o contratos a los casos.');
+    return new PublicTicketsService($this->db, ['app_secret' => SCM_APP_SECRET]);
+  }
+
+  public function ajax_handler_panel_case_link_state(): void
+  {
+    $service = $this->panelCaseLinkService();
+    try {
+      $this->jsonOk(['state' => $service->panelCaseProperties()->linkState((int) ($_POST['ticket_pk'] ?? 0))]);
+    } catch (\InvalidArgumentException $e) {
+      $this->jsonFail($e->getMessage());
+    }
+  }
+
+  public function ajax_handler_panel_case_link_search(): void
+  {
+    $service = $this->panelCaseLinkService();
+    try {
+      $query = trim((string) ($_POST['query'] ?? ''));
+      $by = (string) ($_POST['by'] ?? '');
+      if ($by === 'inmueble_registrado') $this->jsonOk($service->searchPanelProperties($query));
+      if (!in_array($by, ['contrato', 'inmueble', 'propietario', 'documento'], true)) throw new \InvalidArgumentException('Selecciona el tipo de búsqueda.');
+      $this->jsonOk(['contracts' => $service->searchPanelContracts($query, $by)]);
+    } catch (\InvalidArgumentException $e) {
+      $this->jsonFail($e->getMessage());
+    }
+  }
+
+  public function ajax_handler_panel_case_link(): void
+  {
+    $service = $this->panelCaseLinkService();
+    $employees = array_column(\SCM\Support\FuncionarioOptions::activeFuncionarios($this->db, new \SCM\Support\SchemaInspector($this->db), 'employee', true), null, 'employee_id');
+    $actor = $employees[(string) Auth::employeeId()] ?? null;
+    if (!$actor) $this->jsonFail('Tu usuario debe ser un funcionario activo para vincular datos al caso.');
+    try {
+      $ticketPk = (int) ($_POST['ticket_pk'] ?? 0);
+      $result = $service->panelCaseProperties()->link($ticketPk, (string) ($_POST['mode'] ?? ''), (int) ($_POST['target_id'] ?? 0), $actor);
+    } catch (\InvalidArgumentException $e) {
+      $this->jsonFail($e->getMessage());
+    } catch (\PDOException $e) {
+      error_log('[panel_case_link] ' . $e->getMessage());
+      $this->jsonFail('No se pudo vincular. Intenta nuevamente.');
+    }
+    $this->clearDashboardPerformanceCache('dashboard-metrics-v2');
+    $this->jsonOk($result + ['ticket_pk' => $ticketPk]);
   }
 
   public function ajax_handler_panel_case_create(): void
