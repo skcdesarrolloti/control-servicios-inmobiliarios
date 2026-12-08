@@ -185,6 +185,18 @@ final class ClosingSheetService
     if ($ids['id_propietario'] === '') {
       $ids['id_propietario'] = $this->firstId([$mandate['id_propietario_nuevo_1'] ?? '', $mandate['id_propietario'] ?? '']);
     }
+    // El panel comercial abre la hoja solo con el mandato: el estudio sale del mandato o del inmueble (el aprobado con
+    // su contrato "No asignado" vivo). Una hoja guardada sin estudio lo recupera al editarla, si sigue en curso.
+    if ($ids['id_estudio_aseguradora'] === '' && !in_array(trim((string) ($closing['estado'] ?? '')), ['Realizada', ClosingSheetWorkflow::DESISTED], true)) {
+      $links = new ClosingContractLinks($this->db);
+      if ($ids['id_inmueble_data'] === '' && $ids['id_inmueble'] !== '' && $this->schema->columnExists($properties, 'codigo')) {
+        $ids['id_inmueble_data'] = $this->firstId([$this->db->getVar("SELECT `_ID` FROM `{$properties}` WHERE TRIM(COALESCE(`codigo`, '')) = ? ORDER BY `_ID` DESC LIMIT 1", [$ids['id_inmueble']])]);
+      }
+      $ids['id_estudio_aseguradora'] = $links->studyId('', $mandate, $ids['id_inmueble_data'], $ids['id_inmueble']);
+      if ($ids['id_inmueble_data'] === '') {
+        $ids['id_inmueble_data'] = $this->firstId([$this->row('jet_cct_estudios_aseguradoras', $ids['id_estudio_aseguradora'])['id_inmueble_data'] ?? '']);
+      }
+    }
     $values = $closing !== [] ? $this->editValues($closing, $ids) : $this->createValues($mandate, $ids);
     foreach ($this->fields() as $field) {
       if (isset($field['fixed'])) {
@@ -236,10 +248,10 @@ final class ClosingSheetService
     $building = $this->row('jet_cct_copropiedades', $ids['id_copropiedad']);
     $owner = $this->row('jet_cct_propietarios', $ids['id_propietario']);
     $tenant = $this->row('jet_cct_arrendatarios', $ids['id_arrendatario']);
-    $study = $this->row('jet_cct_estudios_aseguradoras', $ids['id_estudio_aseguradora']);
-    $ticketId = trim((string) ($study['id_ticket'] ?? ''));
-    $ticket = $this->row('jet_cct_tickets', $ticketId);
-    $p = static fn(string $key): string => trim((string) ($property[$key] ?? ''));
+    // Estudio, tarea comercial, contrato "No asignado" y medio (con sus respaldos: mandato, contrato, inmueble).
+    $links = (new ClosingContractLinks($this->db))->closingData($ids['id_estudio_aseguradora'], $mandate, $ids['id_inmueble_data']);
+    $ticketId = $links['id_ticket'];
+    $p =static fn(string $key): string => trim((string) ($property[$key] ?? ''));
     $m = static fn(string $key): string => trim((string) ($mandate[$key] ?? ''));
     $administration = $m('administracion');
     $values = [
@@ -291,17 +303,9 @@ final class ClosingSheetService
       'documento_arrendatario' => trim((string) ($tenant['documento'] ?? '')),
       'correo_arrendatario' => trim((string) ($tenant['correo'] ?? '')),
       'celular_arrendatario' => trim((string) ($tenant['celular'] ?? '')),
-      // Datos del estudio de aseguradora y del ticket que el formulario traía con consultas AJAX.
-      'numero_solicitud' => trim((string) ($study['num_solicitud'] ?? '')),
-      'aseguradora' => trim((string) ($study['aseguradora'] ?? '')),
-      'fecha_posible_entrega' => trim((string) ($study['fecha_posible_entrega'] ?? '')),
-      'ubicacion_llaves' => trim((string) ($study['ubicacion_llaves'] ?? '')),
-      'persona_llaves' => trim((string) ($study['persona_llaves'] ?? '')),
-      'contacto_llaves' => trim((string) ($study['contacto_llaves'] ?? '')),
-      // Un contrato ya desistido (por ejemplo, tras un cambio de inmueble) no se liga a la hoja nueva.
-      'id_contrato_arrendamiento' => $this->activeContractId(trim((string) ($study['id_contrato_mandato_arrendamiento'] ?? ''))),
-      'medio' => trim((string) ($ticket['medio'] ?? '')),
-    ];
+      // Datos del estudio de aseguradora y del ticket que el formulario traía con consultas AJAX. Un contrato ya
+      // desistido (por ejemplo, tras un cambio de inmueble) no se liga a la hoja nueva.
+    ] + array_diff_key($links, ['id_ticket' => true]);
     foreach (self::SCHEDULES as $column) {
       $values[$column] = $p($column);
     }
@@ -545,6 +549,16 @@ final class ClosingSheetService
         $closingId = $this->insert('jet_cct_cierres', $sender, $nowSql, $closingData);
       } else {
         $current = $this->row('jet_cct_cierres', $closingId);
+        // Una hoja en curso guardada sin estudio, contrato o medio los completa (nunca cambia los que ya tiene).
+        if (!in_array(trim((string) ($current['estado'] ?? '')), ['Realizada', ClosingSheetWorkflow::DESISTED], true)) {
+          $repair = ['id_estudio_aseguradora' => $ids['id_estudio_aseguradora'], 'id_inmueble_data' => $ids['id_inmueble_data']]
+            + (new ClosingContractLinks($this->db))->closingData($ids['id_estudio_aseguradora'], $mandate, $ids['id_inmueble_data']);
+          foreach ($repair as $column => $value) {
+            if (!array_key_exists($column, $closingData) && ClosingContractLinks::firstText([$current[$column] ?? '']) === '' && trim((string) $value) !== '') {
+              $closingData[$column] = (string) $value;
+            }
+          }
+        }
         $this->update('jet_cct_cierres', $closingId, $closingData + ['cct_modified' => $nowSql]);
         // Una hoja ya respondida (aprobada o no) que se edita vuelve a quedar por responder; la revisión se conserva.
         $resubmittedFrom = (new ClosingSheetWorkflow($this->db))->resubmitIfAnswered($current, $nowSql);
@@ -552,6 +566,12 @@ final class ClosingSheetService
 
       $synced = $this->syncMandate($mandate, $values, $owners, $creating ? $closingId : 0, $nowSql);
       $this->syncRecords($ids, $values, $creating ? $closingId : 0);
+      // El contrato "No asignado" apunta a su hoja (id_cierre) y hereda el medio: así "Crear contrato de
+      // arrendamiento" y el responsable del contrato encuentran la hoja.
+      $saved = $this->row('jet_cct_cierres', $closingId);
+      if (trim((string) ($saved['estado'] ?? '')) !== 'Realizada') {
+        (new ClosingContractLinks($this->db))->link($closingId, (int) ($saved['id_contrato_arrendamiento'] ?? 0), $nowSql);
+      }
 
       if ($creating) {
         $this->insert('jet_cct_historial_del_inmueble', $sender, $nowSql, [
@@ -613,13 +633,6 @@ final class ClosingSheetService
       return [];
     }
     return array_values(array_unique(array_map(static fn(array $row): string => (string) ($row['item'] ?? ''), $rows)));
-  }
-
-  /** El contrato del estudio, salvo que ya esté desistido. */
-  private function activeContractId(string $contractId): string
-  {
-    $contract = $this->row('jet_cct_contratos_arrendamiento', $contractId);
-    return $contract !== [] && strtolower(trim((string) ($contract['estado'] ?? ''))) === 'desistido' ? '' : $contractId;
   }
 
   /** Vista de la hoja en el panel (pide sesión; los avisos llevan el enlace firmado de cada funcionario). */

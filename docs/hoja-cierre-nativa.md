@@ -349,3 +349,21 @@ Los documentos de la lista de chequeo se suben en el panel, en su almacenamiento
 - **Permisos:** ver la carpeta: quien ve *Contratos de arrendamiento* o puede añadir, editar, revisar o responder hojas.
   Subir y eliminar en la hoja: quien puede añadirla o editarla. En la carpeta del contrato: el permiso nuevo *Subir y
   eliminar documentos en la carpeta del contrato* (todos los cargos hasta que se guarden los permisos).
+
+## Vínculos hoja ↔ estudio ↔ contrato ↔ medio (`ClosingContractLinks`)
+
+El panel comercial abre la hoja solo con el mandato (`hoja-cierre.php?id_contrato=`). Por eso la hoja no depende del
+enlace para ligarse:
+
+- **Estudio**: el del enlace, el del mandato (`id_estudio_aseguradora`) o el último estudio **Aprobado** del inmueble
+  cuyo contrato "No asignado" siga vivo.
+- **Contrato**: el del estudio (`id_contrato_mandato_arrendamiento`, salvo desistido) o el "No asignado" vivo del
+  estudio o del inmueble.
+- **Medio**: el de la tarea comercial; si está vacío, el del estudio y luego el del contrato.
+- Al guardar, el contrato "No asignado" queda con `id_cierre` = la hoja (y hereda medio y mandato). Una hoja en curso
+  guardada sin estos datos los recupera al editarla. Nunca se cambia un dato que ya tiene valor.
+- **Crear contrato de arrendamiento** busca la hoja por `id_cierre`, por la hoja que apunta al contrato, por la del
+  mismo estudio o por la del mismo mandato sin contrato; al crearlo deja la hoja apuntando al contrato. Una tarea o un
+  estudio con el medio vacío ya no borran el medio del contrato.
+- Datos viejos: `php bin/repair-closing-contract-links.php` (simulación) y luego `--apply`. Por mandato solo liga si el
+  mandato tiene una sola hoja viva y un solo contrato; lo ambiguo lo lista para revisarlo a mano.

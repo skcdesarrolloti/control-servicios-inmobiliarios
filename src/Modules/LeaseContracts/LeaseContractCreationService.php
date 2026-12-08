@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SCM\Modules\LeaseContracts;
 
 use SCM\Core\Database;
+use SCM\Modules\ClosingSheets\ClosingContractLinks;
 use SCM\Modules\ClosingSheets\ClosingSheetDocuments;
 use SCM\Modules\OwnerCredits\OwnerCreditPromissoryService;
 use SCM\Support\EmailQueue;
@@ -315,6 +316,7 @@ final class LeaseContractCreationService
     ];
     $pph = $this->row('jet_cct_club_pph', $ids['id_pph']);
     $study = $this->row('jet_cct_estudios_aseguradoras', $ids['id_estudio_aseguradora']);
+    $ids['id_ticket_cliente'] = $this->firstId([$ids['id_ticket_cliente'], $study['id_ticket'] ?? '']);
     $ticket = $this->row('jet_cct_tickets', $ids['id_ticket_cliente']);
     $staff = $this->annexes->staff();
     $context = array_merge($contract, $data, $ids, [
@@ -361,8 +363,10 @@ final class LeaseContractCreationService
           'num_codeudores' => $data['num_codeudores'], 'acuerdos_precontractuales' => $serialize($data['acuerdos_precontractuales']),
           'acta_administracion' => $actaAdministracion, 'acta_notificacion_arrendatario' => $actaNotificacion,
           'nombre_pph' => (string) ($pph['nombre'] ?? ''), 'tarjeta_pph' => (string) ($pph['tarjeta_bienvenida'] ?? ''), 'bandera' => $ids['id_pph'] !== '' ? 'No' : (string) ($contract['bandera'] ?? ''),
-          'medio' => trim((string) ($ticket['medio'] ?? $contract['medio'] ?? '')),
-          'numero_solicitud' => trim((string) ($study['num_solicitud'] ?? $contract['numero_solicitud'] ?? '')), 'aseguradora' => trim((string) ($study['aseguradora'] ?? $contract['aseguradora'] ?? '')),
+          // Primer valor que exista: una tarea o un estudio con el dato vacío ya no borran el del contrato o la hoja.
+          'medio' => ClosingContractLinks::firstText([$ticket['medio'] ?? '', $contract['medio'] ?? '', $closing['medio'] ?? '', $study['medio'] ?? '']),
+          'numero_solicitud' => ClosingContractLinks::firstText([$study['num_solicitud'] ?? '', $contract['numero_solicitud'] ?? '', $closing['numero_solicitud'] ?? '']),
+          'aseguradora' => ClosingContractLinks::firstText([$study['aseguradora'] ?? '', $contract['aseguradora'] ?? '', $closing['aseguradora'] ?? '']),
           'cct_modified' => $nowSql,
         ] + $ids + $coOwners['columns'];
         foreach (array_values(self::AGREEMENTS) as $field) {
@@ -412,8 +416,10 @@ final class LeaseContractCreationService
           ] + array_intersect_key($data, array_flip(self::SCHEDULES)));
         }
         if ($ids['id_cierre'] !== '') {
+          // La hoja queda apuntando a este contrato (aunque se encontrara por su estudio o su mandato) y con su medio.
           $this->update('jet_cct_cierres', (int) $ids['id_cierre'], ['estado' => 'Realizada', 'nombre_pph' => $contractData['nombre_pph'], 'tarjeta_pph' => $contractData['tarjeta_pph'],
             'acuerdos_precontractuales' => $contractData['acuerdos_precontractuales'], 'id_estudio_aseguradora' => $ids['id_estudio_aseguradora'],
+            'id_contrato_arrendamiento' => (string) $contractId, 'medio' => $contractData['medio'],
             'numero_solicitud' => $contractData['numero_solicitud'], 'aseguradora' => $contractData['aseguradora'], 'cct_modified' => $nowSql] + array_intersect_key($data, array_flip(array_values(self::AGREEMENTS))));
         }
         if ($ids['id_contrato_mandato'] !== '') {
@@ -1016,12 +1022,8 @@ final class LeaseContractCreationService
   /** @param array<string,mixed> $contract @return array<string,mixed> */
   public function closing(array $contract): array
   {
-    $table = $this->db->table('jet_cct_cierres');
-    $id = (string) ($contract['_ID'] ?? '');
-    if ($id === '' || !$this->schema->tableExists($table)) {
-      return [];
-    }
-    return $this->db->getRow("SELECT * FROM `{$table}` WHERE TRIM(COALESCE(`id_contrato_arrendamiento`, '')) = ? ORDER BY `_ID` DESC LIMIT 1", [$id]) ?? [];
+    // id_cierre, la hoja que apunta al contrato, la de su estudio o la de su mandato sin contrato (ClosingContractLinks).
+    return (new ClosingContractLinks($this->db))->closingFor($contract);
   }
 
   /** @return array<string,mixed> */

@@ -312,4 +312,27 @@ $check($fails(fn() => $service->save(['documento_arrendatario' => '11111111'] + 
 // Con el documento de Juan (764) lo encuentra; como su hoja se acaba de guardar, lo frena el control de duplicados.
 $check($fails(fn() => $service->save($noTenant, $sender), 'hace un momento') !== 'no falló', 'a new sheet without the tenant id finds the tenant by document');
 
+// Hoja abierta solo con el mandato (como la abre el panel comercial): toma el estudio aprobado del inmueble, su
+// contrato "No asignado" y el medio de la tarea, y el contrato queda apuntando a la hoja.
+foreach (['estado', 'id_inmueble', 'id_inmueble_data', 'medio'] as $column) $pdo->exec("ALTER TABLE wp_jet_cct_estudios_aseguradoras ADD COLUMN \"{$column}\" TEXT");
+$pdo->exec('CREATE TABLE wp_jet_cct_contratos_arrendamiento(_ID INTEGER PRIMARY KEY, contrato TEXT, estado TEXT, id_inmueble_data TEXT, id_estudio_aseguradora TEXT, id_cierre TEXT, id_contrato_mandato TEXT, id_ticket_cliente TEXT, medio TEXT, numero_solicitud TEXT, aseguradora TEXT, cct_modified TEXT)');
+$db->insert('wp_jet_cct_estudios_aseguradoras', ['_ID' => 650, 'estado' => 'Aprobado', 'id_inmueble' => '151187', 'id_inmueble_data' => '13037', 'id_ticket' => '10999', 'num_solicitud' => '13000001', 'aseguradora' => 'Sura', 'id_contrato_mandato_arrendamiento' => '881']);
+$db->insert('wp_jet_cct_contratos_arrendamiento', ['_ID' => 881, 'contrato' => 'No asignado', 'estado' => 'Por entregar', 'id_inmueble_data' => '13037', 'id_estudio_aseguradora' => '650', 'medio' => '']);
+$db->insert('wp_jet_cct_arrendatarios', ['_ID' => 900, 'nombre' => 'Laura Gómez', 'documento' => '22334455', 'correo' => 'laura@example.invalid', 'celular' => '3001112233', 'tipo_persona' => 'Natural', 'tipo_documento' => 'Cédula de Ciudadania']);
+$laura = ['id_estudio_aseguradora' => '', 'id_arrendatario' => '900', 'arrendatario' => 'Laura Gómez', 'documento_arrendatario' => '22334455', 'correo_arrendatario' => 'laura@example.invalid',
+  'celular_arrendatario' => '3001112233', 'tipo_persona_arrendatario' => 'Natural', 'tipo_documento_arrendatario' => 'Cédula de Ciudadania'];
+$check($service->context(['id_contrato' => '636', 'id_arrendatario' => '900'])['ids']['id_estudio_aseguradora'] === '650', 'a sheet opened with only the mandate finds the approved study of the property');
+$fromMandate = $service->save($laura + $input, $sender);
+$linkedClosing = $db->getRow('SELECT * FROM wp_jet_cct_cierres WHERE _ID = ?', [$fromMandate['id']]);
+$linkedContract = $db->getRow('SELECT * FROM wp_jet_cct_contratos_arrendamiento WHERE _ID = 881');
+$check($linkedClosing['id_estudio_aseguradora'] === '650' && $linkedClosing['id_contrato_arrendamiento'] === '881' && $linkedClosing['medio'] === 'Aviso' && $linkedClosing['numero_solicitud'] === '13000001', 'the sheet saves the study, its unassigned contract, the request number and the task medium');
+$check($linkedContract['id_cierre'] === (string) $fromMandate['id'] && $linkedContract['medio'] === 'Aviso' && $linkedContract['id_contrato_mandato'] === '636', 'the unassigned contract points to the sheet and gets the medium and the mandate');
+
+// Una hoja guardada antes sin estudio ni contrato los recupera al editarla.
+$db->update('wp_jet_cct_cierres', ['id_estudio_aseguradora' => '', 'id_contrato_arrendamiento' => '', 'medio' => ''], ['_ID' => $fromMandate['id']]);
+$db->update('wp_jet_cct_contratos_arrendamiento', ['id_cierre' => ''], ['_ID' => 881]);
+$service->save($laura + $input, $sender, (int) $fromMandate['id']);
+$repaired = $db->getRow('SELECT * FROM wp_jet_cct_cierres WHERE _ID = ?', [$fromMandate['id']]);
+$check($repaired['id_estudio_aseguradora'] === '650' && $repaired['id_contrato_arrendamiento'] === '881' && $repaired['medio'] === 'Aviso' && (string) $db->getVar('SELECT id_cierre FROM wp_jet_cct_contratos_arrendamiento WHERE _ID = 881') === (string) $fromMandate['id'], 'editing a sheet saved without study repairs its study, contract, medium and the contract link');
+
 echo "Closing sheet checks passed.\n";

@@ -70,11 +70,11 @@ $setup = static function (array $mandate, array $closing = [], bool $withCoOwner
   }
 
   $contractColumns = array_merge($cct, ['contrato', 'inmueble', 'direccion', 'registro_fotografico', 'fecha', 'estado', 'tipo', 'propietario', 'documento_propietario', 'correo_propietario', 'celular_propietario', 'arrendatario', 'documento_arrendatario', 'correo_arrendatario', 'celular_arrendatario',
-    'id_propietario', 'id_arrendatario', 'id_contrato_mandato', 'id_cierre', 'id_inmueble', 'valor_canon', 'link_documentos'], $withCoOwnerColumns ? $coOwnerColumns : []);
+    'id_propietario', 'id_arrendatario', 'id_contrato_mandato', 'id_cierre', 'id_inmueble', 'valor_canon', 'link_documentos', 'medio', 'id_estudio_aseguradora', 'id_ticket_cliente', 'numero_solicitud', 'aseguradora'], $withCoOwnerColumns ? $coOwnerColumns : []);
   $table('wp_jet_cct_contratos_arrendamiento', $contractColumns);
   $insert('wp_jet_cct_contratos_arrendamiento', array_intersect_key(['_ID' => 10, 'contrato' => 'No asignado', 'id_propietario' => '500', 'id_contrato_mandato' => '31', 'propietario' => 'Ana'] + $contract, array_flip(array_merge(['_ID'], $contractColumns))));
 
-  $closingColumns = array_merge($cct, ['estado', 'id_contrato', 'id_contrato_arrendamiento', 'id_propietario', 'id_arrendatario', 'propietario', 'documento_propietario', 'direccion'], $coOwnerColumns);
+  $closingColumns = array_merge($cct, ['estado', 'id_contrato', 'id_contrato_arrendamiento', 'id_propietario', 'id_arrendatario', 'propietario', 'documento_propietario', 'direccion', 'medio', 'id_estudio_aseguradora', 'id_ticket', 'numero_solicitud', 'aseguradora'], $coOwnerColumns);
   for ($i = 2; $i <= 6; $i++) array_push($closingColumns, 'propietario_' . $i, 'documento_propietario_' . $i);
   $table('wp_jet_cct_cierres', $closingColumns);
   $insert('wp_jet_cct_cierres', ['_ID' => 20, 'estado' => 'Aprobada', 'id_contrato' => '31', 'id_contrato_arrendamiento' => '10', 'id_propietario' => '500', 'propietario' => 'Ana', 'documento_propietario' => '111'] + $closing);
@@ -85,6 +85,9 @@ $setup = static function (array $mandate, array $closing = [], bool $withCoOwner
   $insert('wp_jet_cct_contrato_mandato', ['_ID' => 31, 'id_propietario' => '500'] + $mandate);
 
   $table('wp_jet_cct_propietarios', array_merge($cct, ['nombre', 'documento']));
+  $table('wp_jet_cct_inventario', array_merge($cct, ['id_contrato']));
+  $table('wp_jet_cct_tickets', array_merge($cct, ['medio']));
+  $table('wp_jet_cct_estudios_aseguradoras', array_merge($cct, ['id_ticket', 'num_solicitud', 'aseguradora', 'medio']));
   foreach ($profiles as $profile) $insert('wp_jet_cct_propietarios', $profile);
   return [$pdo, $db];
 };
@@ -175,5 +178,25 @@ $check(count($result['warnings']) === 1 && str_contains($result['warnings'][0], 
 $service = new LeaseContractCreationService($db);
 $co = $service->coOwners(['_ID' => 99], []);
 $check($co['owners'] === [] && $co['columns'] === [], 'without mandate nor closing sheet nothing is copied');
+
+// 9. Hoja guardada sin contrato (abierta desde el mandato): se encuentra por el mandato y queda ligada. La tarea con
+//    el medio vacío no borra el medio que el contrato traía del estudio.
+[$pdo, $db] = $setup(['propietarios' => '1', 'nombre_1' => 'Ana', 'documento_1' => '111'], ['id_contrato_arrendamiento' => '', 'id_ticket' => '40'], true, ['medio' => 'Aviso', 'id_estudio_aseguradora' => '629', 'numero_solicitud' => 'S-1']);
+$pdo->exec("UPDATE wp_jet_cct_cierres SET id_contrato_arrendamiento = '' WHERE _ID = 20");
+$pdo->exec("INSERT INTO wp_jet_cct_tickets(_ID, medio) VALUES (40, '')");
+$pdo->exec("INSERT INTO wp_jet_cct_estudios_aseguradoras(_ID, id_ticket, num_solicitud, aseguradora, medio) VALUES (629, '40', '', 'El Libertador', '')");
+$service = new LeaseContractCreationService($db);
+$check((string) ($service->closing(['_ID' => 10, 'id_contrato_mandato' => '31'])['_ID'] ?? '') === '20', 'a closing sheet without contract is found through the mandate');
+$service->create(10, $input, $sender);
+$row = $contractRow($pdo);
+$closingRow = $pdo->query('SELECT * FROM wp_jet_cct_cierres WHERE _ID = 20')->fetch(PDO::FETCH_ASSOC);
+$check($row['id_cierre'] === '20' && $row['medio'] === 'Aviso' && $row['numero_solicitud'] === 'S-1' && $row['aseguradora'] === 'El Libertador', 'the contract keeps its medium and request number and points to its closing sheet');
+$check($closingRow['estado'] === 'Realizada' && $closingRow['id_contrato_arrendamiento'] === '10' && $closingRow['medio'] === 'Aviso', 'the closing sheet now points to the contract and gets its medium');
+
+// 10. Por el estudio: una hoja de otro contrato no se toma; la del estudio sí, antes una activa que una desistida.
+[$pdo, $db] = $setup(['propietarios' => '1'], ['id_contrato_arrendamiento' => '5', 'id_estudio_aseguradora' => '700'], true, ['id_estudio_aseguradora' => '701']);
+$pdo->exec("UPDATE wp_jet_cct_cierres SET id_contrato_arrendamiento = '5', id_estudio_aseguradora = '700' WHERE _ID = 20");
+$pdo->exec("INSERT INTO wp_jet_cct_cierres(_ID, estado, id_contrato, id_contrato_arrendamiento, id_estudio_aseguradora) VALUES (21, 'Aprobada', '99', '', '701'), (22, 'Desistida', '31', '', '701')");
+$check((string) ((new LeaseContractCreationService($db))->closing(['_ID' => 10, 'id_contrato_mandato' => '31', 'id_estudio_aseguradora' => '701'])['_ID'] ?? '') === '21', 'the closing of the same study is found (an active one before a desisted one), never another contract\'s');
 
 echo "Lease contract creation checks passed.\n";
