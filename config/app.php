@@ -28,6 +28,9 @@ return [
   'commercial_url' => rtrim((string) $env('COMMERCIAL_URL', 'https://sucasainmobiliaria.com.co/dashboard-comercial/public'), '/'),
   'commercial_app_secret' => $env('COMMERCIAL_APP_SECRET', ''),
   'acta_autologin_secret' => $env('ACTA_AUTOLOGIN_SECRET', ''),
+  // Manual Digital SKC (guía de uso para funcionarios): el botón «Ver guía» del encabezado abre la guía de la pestaña
+  // actual y entra con ACTA_AUTOLOGIN_SECRET (el manual usa el mismo secreto).
+  'manual_url' => rtrim((string) $env('MANUAL_URL', 'https://sucasainmobiliaria.com.co/manual-digital-skc'), '/'),
   // Secreto compartido solo con el bot de WhatsApp para la API de créditos (public/owner-credit-bot.php).
   'owner_credit_bot_secret' => $env('OWNER_CREDIT_BOT_SECRET', ''),
 

@@ -28,4 +28,12 @@ $runtime = (string) file_get_contents(dirname(__DIR__) . '/public/assets/js/admi
 $check(!preg_match('/[0-9a-f]{64}/', $runtime), 'El JavaScript del panel no contiene secretos.');
 $check(str_contains($runtime, 'scm_autologin_link') && str_contains($runtime, 'runtime.dashboardPermissions.canManage'), 'El generador solo aparece para administradores de permisos.');
 
+// Botón «Ver guía» del encabezado: enlace al Manual Digital SKC con la pestaña actual y el mismo token.
+$manual = \SCM\Support\ManualLink::url('https://x.test/manual/', 'inmobiliario', 'cotizaciones_mantenimiento', '', '1508', $secret);
+$check($manual === 'https://x.test/manual/index.php?app=inmobiliario&tab=cotizaciones_mantenimiento&id_empleado=1508&token=' . $token, 'El enlace al manual lleva la pestaña, id_empleado y el token firmado.');
+$check(!str_contains(\SCM\Support\ManualLink::url('https://x.test/manual', 'inmobiliario', 'ini', '', '1508', ''), 'token='), 'Sin secreto el enlace al manual no lleva token.');
+$check(\SCM\Support\ManualLink::url('https://x.test/manual', 'inmobiliario', '../x') === 'https://x.test/manual/index.php?app=inmobiliario', 'Una pestaña inválida no pasa al manual.');
+$check(\SCM\Support\ManualLink::url('', 'inmobiliario', 'ini') === '', 'Sin MANUAL_URL no hay botón.');
+$check(str_contains((string) file_get_contents(dirname(__DIR__) . '/includes/header.php'), 'data-scm-manual-link'), 'El encabezado muestra el botón Ver guía.');
+
 echo "Acta autologin checks passed.\n";

@@ -144,3 +144,4 @@ require_once SCM_ROOT . '/src/Core/Helpers.php';
 
 define('SCM_BASE_URL', rtrim((string) $scmConfig['base_url'], '/'));
 define('SCM_UPLOAD_PATH', SCM_STORAGE_PATH . '/uploads');
+define('SCM_MANUAL_URL', (string) ($scmConfig['manual_url'] ?? ''));

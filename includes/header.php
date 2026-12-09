@@ -1250,6 +1250,45 @@ foreach ($rawNavItems as $k => $item) {
             <span class="scm-header-label">Solicitud de crédito</span>
           </button>
 
+          <?php
+            // «Ver guía»: abre en el Manual Digital SKC la guía de la pestaña actual, con el autologin del funcionario.
+            $scmManualUrl = \SCM\Support\ManualLink::url(
+              defined('SCM_MANUAL_URL') ? (string) SCM_MANUAL_URL : '',
+              'inmobiliario',
+              is_string($_GET['tab'] ?? null) ? (string) $_GET['tab'] : '',
+              is_string($_GET['subtab'] ?? null) ? (string) $_GET['subtab'] : '',
+              \SCM\Core\Auth::employeeId(),
+              defined('SCM_ACTA_AUTOLOGIN_SECRET') ? (string) SCM_ACTA_AUTOLOGIN_SECRET : ''
+            );
+          ?>
+          <?php if ($scmManualUrl !== ''): ?>
+            <a
+              href="<?php echo htmlspecialchars($scmManualUrl, ENT_QUOTES, 'UTF-8'); ?>"
+              target="_blank"
+              rel="noopener"
+              data-scm-manual-link
+              title="Ver la guía de uso de esta pantalla"
+              class="p-2 sm:px-3 sm:py-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-transparent hover:border-slate-200 transition-colors flex items-center gap-1 text-xs sm:text-sm font-medium"
+            >
+              <span class="material-symbols-outlined text-[20px]">menu_book</span>
+              <span class="scm-header-label">Ver guía</span>
+            </a>
+            <script>
+              // La pestaña cambia con la dirección: al hacer clic se toma la actual.
+              document.addEventListener('click', function (event) {
+                var link = event.target.closest('[data-scm-manual-link]');
+                if (!link) return;
+                var current = new URLSearchParams(window.location.search);
+                var url = new URL(link.href);
+                if (current.get('tab')) {
+                  url.searchParams.set('tab', current.get('tab'));
+                  if (current.get('subtab')) { url.searchParams.set('subtab', current.get('subtab')); } else { url.searchParams.delete('subtab'); }
+                }
+                link.href = url.toString();
+              });
+            </script>
+          <?php endif; ?>
+
           <!-- Menú Desplegable Configuración Operativa -->
           <div class="relative" id="global-config-menu-container">
             <button
