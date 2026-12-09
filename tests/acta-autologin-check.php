@@ -34,6 +34,7 @@ $check($manual === 'https://x.test/manual/index.php?app=inmobiliario&tab=cotizac
 $check(!str_contains(\SCM\Support\ManualLink::url('https://x.test/manual', 'inmobiliario', 'ini', '', '1508', ''), 'token='), 'Sin secreto el enlace al manual no lleva token.');
 $check(\SCM\Support\ManualLink::url('https://x.test/manual', 'inmobiliario', '../x') === 'https://x.test/manual/index.php?app=inmobiliario', 'Una pestaña inválida no pasa al manual.');
 $check(\SCM\Support\ManualLink::url('', 'inmobiliario', 'ini') === '', 'Sin MANUAL_URL no hay botón.');
+$check(\SCM\Support\ManualLink::url('https://x.test/index.php', 'inmobiliario', 'ini') === 'https://x.test/index.php?app=inmobiliario&tab=ini', 'MANUAL_URL con /index.php al final no se repite.');
 $check(str_contains((string) file_get_contents(dirname(__DIR__) . '/includes/header.php'), 'data-scm-manual-link'), 'El encabezado muestra el botón Ver guía.');
 
 echo "Acta autologin checks passed.\n";

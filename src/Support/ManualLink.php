@@ -15,7 +15,8 @@ final class ManualLink
 {
   public static function url(string $baseUrl, string $app, string $tab = '', string $subtab = '', string $employeeId = '', string $secret = ''): string
   {
-    $baseUrl = rtrim(trim($baseUrl), '/');
+    // MANUAL_URL puede venir con /index.php al final: se quita para no armar …/index.php/index.php.
+    $baseUrl = rtrim((string) preg_replace('#/index\.php$#i', '', rtrim(trim($baseUrl), '/')), '/');
     if ($baseUrl === '') {
       return '';
     }
