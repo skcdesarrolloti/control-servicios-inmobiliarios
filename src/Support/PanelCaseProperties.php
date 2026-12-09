@@ -52,10 +52,16 @@ final class PanelCaseProperties
     $like = '%' . $this->db->escapeLike($query) . '%';
     $where = [];
     $args = [];
-    foreach (['codigo', 'direccion', 'direccion_fisica', 'propietario'] as $column) {
+    if ($this->schema->columnExists($table, 'codigo')) {
+      $where[] = '`codigo` LIKE ?';
+      $args[] = $like;
+    }
+    // Dirección y nombre: cada palabra en cualquier orden («Andres Pretel» encuentra «Andres Felipe Pretel Cordoba»).
+    foreach (['direccion', 'direccion_fisica', 'propietario'] as $column) {
       if ($this->schema->columnExists($table, $column)) {
-        $where[] = "`{$column}` LIKE ?";
-        $args[] = $like;
+        [$sql, $wordArgs] = self::wordsLike($this->db, "`{$column}`", $query);
+        $where[] = $sql;
+        array_push($args, ...$wordArgs);
       }
     }
     $ownerIds = array_values(array_filter(array_map(static fn(array $owner): string => trim((string) ($owner['_ID'] ?? '')), $owners)));
@@ -405,8 +411,9 @@ final class PanelCaseProperties
     $args = [];
     foreach (['nombre', 'nombre_juridico'] as $column) {
       if ($this->schema->columnExists($table, $column)) {
-        $where[] = "`{$column}` LIKE ?";
-        $args[] = '%' . $this->db->escapeLike($query) . '%';
+        [$sql, $wordArgs] = self::wordsLike($this->db, "`{$column}`", $query);
+        $where[] = $sql;
+        array_push($args, ...$wordArgs);
       }
     }
     $document = preg_replace('/[\s.]+/', '', $query) ?? '';
@@ -485,6 +492,17 @@ final class PanelCaseProperties
       if ($this->schema->columnExists($table, $column)) $columns[] = $column;
     }
     return '`' . implode('`, `', $columns) . '`';
+  }
+
+  /**
+   * Condición SQL que exige cada palabra de la búsqueda en la columna, en cualquier orden (máximo 6 palabras).
+   * @return array{0:string,1:list<string>}
+   */
+  public static function wordsLike(Database $db, string $column, string $query): array
+  {
+    $words = array_slice(array_values(array_filter(preg_split('/\s+/u', trim($query)) ?: [], static fn(string $word): bool => $word !== '')), 0, 6);
+    if ($words === []) $words = [trim($query)];
+    return ['(' . implode(' AND ', array_fill(0, count($words), "{$column} LIKE ?")) . ')', array_map(static fn(string $word): string => '%' . $db->escapeLike($word) . '%', $words)];
   }
 
   private static function first(array $values): string

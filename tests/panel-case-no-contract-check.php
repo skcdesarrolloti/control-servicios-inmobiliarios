@@ -53,6 +53,9 @@ $byOwner = $service->searchPanelProperties('1045678901');
 $check(array_values(array_diff(array_column($byOwner['properties'], '_ID'), [])) == ['502', '501'] && ($byOwner['owners'][0]['_ID'] ?? '') === '71', 'finds every property of the owner by document without dots');
 $noProperty = $service->searchPanelProperties('Luis Sin');
 $check($noProperty['properties'] === [] && ($noProperty['owners'][0]['_ID'] ?? '') === '72', 'an owner without registered properties is still offered');
+$byWords = $service->searchPanelProperties('dueña ANA');
+$check(array_column($byWords['properties'], '_ID') === ['502', '501'] && ($byWords['owners'][0]['_ID'] ?? '') === '71', 'name search matches every word in any order');
+$check(array_map('strval', array_column($service->searchPanelContracts('dueña ana', 'propietario'), '_ID')) === ['852', '851'],'contract search by owner name also matches words in any order');
 try { $service->searchPanelProperties('a'); $check(false, 'short query'); } catch (InvalidArgumentException) { $check(true, 'rejects a query shorter than 2 characters'); }
 
 // Creación sin contrato.

@@ -45,10 +45,14 @@ const owner = {_ID: '72', nombre: 'Luis Sin Inmueble', documento: '73001002', co
     // 1. Buscar inmueble sin contrato: inmuebles, propietarios y la opción manual.
     await page.locator('#open').click();
     await page.locator('[data-case-form]').waitFor();
-    await page.locator('[data-search-by]').selectOption('inmueble_registrado');
-    assert.equal(await page.locator('[data-search-label]').textContent(), 'Código web, dirección o propietario');
+    // Buscar el contrato por propietario ofrece buscar el mismo dato como inmueble sin contrato.
+    await page.locator('[data-search-by]').selectOption('propietario');
     await page.locator('[data-search]').fill('Ana');
     await page.locator('[data-search]').press('Enter');
+    await page.locator('[data-search-no-contract]').click();
+    assert.equal(await page.locator('[data-search-by]').inputValue(), 'inmueble_registrado', 'the shortcut switches to the no-contract search');
+    assert.equal(await page.locator('[data-search-label]').textContent(), 'Código web, dirección o propietario');
+    assert.equal(calls.filter(c => c.action === 'scm_panel_case_search').map(c => c.by).join(), 'propietario,inmueble_registrado', 'the shortcut repeats the same query as no-contract search');
     await page.locator('[data-results] .scm-new-case-result').first().waitFor();
     assert.equal(await page.locator('[data-results] .scm-new-case-result').count(), 3, 'two properties and one owner are listed');
     assert(await page.locator('[data-results]').getByText('No está registrado: escribir propietario y dirección').isVisible(), 'manual option is offered');

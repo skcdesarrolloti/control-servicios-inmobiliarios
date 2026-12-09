@@ -49,10 +49,16 @@ trait PanelTicketCreationConcern
     $where = [];
     $args = [];
     foreach ($columnsByType[$by] as $column) {
-      if ($this->schema->columnExists($table, $column)) {
-        $where[] = "`{$column}` LIKE ?";
-        $args[] = '%' . $this->db->escapeLike(trim($query)) . '%';
+      if (!$this->schema->columnExists($table, $column)) continue;
+      if ($column === $by && in_array($by, ['propietario', 'arrendatario'], true)) {
+        // Nombre: cada palabra en cualquier orden («Andres Pretel» encuentra «Andres Felipe Pretel Cordoba»).
+        [$sql, $wordArgs] = \SCM\Support\PanelCaseProperties::wordsLike($this->db, "`{$column}`", $query);
+        $where[] = $sql;
+        array_push($args, ...$wordArgs);
+        continue;
       }
+      $where[] = "`{$column}` LIKE ?";
+      $args[] = '%' . $this->db->escapeLike(trim($query)) . '%';
     }
     if (in_array($by, ['propietario', 'arrendatario'], true)) {
       $personTable = $this->db->table('jet_cct_' . ($by === 'propietario' ? 'propietarios' : 'arrendatarios'));

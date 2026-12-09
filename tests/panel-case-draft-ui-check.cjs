@@ -32,7 +32,7 @@ const assert = require('node:assert/strict');
     };
     const open = async () => { await page.locator('#open').click(); await page.locator('[data-case-form]').waitFor(); await page.locator('[data-search]').waitFor(); await page.waitForFunction(() => !document.querySelector('[data-search]').disabled); };
     const close = async () => { await page.locator('[data-close]').click(); await page.locator('dialog').waitFor({state: 'detached'}); };
-    const select = async () => { await page.locator('[data-search]').fill('2000'); await page.locator('[data-search-button]').click(); await page.locator('[data-results] button').click(); };
+    const select = async () => { await page.locator('[data-search]').fill('2000'); await page.locator('[data-search-button]').click(); await page.locator('[data-results] .scm-new-case-result').click(); };
     const saved = async scope => page.evaluate(scope => new Promise((resolve, reject) => {
       const request = indexedDB.open('scm-panel-case-drafts', 1);
       request.onerror = reject;

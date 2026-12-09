@@ -349,6 +349,14 @@
             button.onclick = () => selectContract(contract);
             results.append(button);
           });
+          // Sin contrato (reparaciones antes de firmar): el mismo dato se busca como inmueble sin contrato.
+          if (['propietario', 'inmueble'].includes(searchBy.value)) {
+            const shortcut = document.createElement('button');
+            shortcut.type = 'button'; shortcut.className = 'scm-new-case-button self-start mt-1'; shortcut.dataset.searchNoContract = '';
+            shortcut.textContent = `${response.contracts.length ? '¿No es ninguno de estos? ' : '¿El inmueble no tiene contrato? '}Buscar «${query}» como inmueble sin contrato`;
+            shortcut.onclick = () => { searchBy.value = 'inmueble_registrado'; syncSearchCopy(); searchInput.value = query; search(); };
+            results.append(shortcut);
+          }
         } catch (e) { if (run === sequence && current.isConnected) status.textContent = e.message; }
       };
       current.querySelector('[data-search-button]').onclick = search;
