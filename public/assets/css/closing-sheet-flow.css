@@ -62,6 +62,10 @@
 .csf-respond textarea { margin: 6px 0 12px; }
 .csf-reject { color: #991b1b; border-color: #fca5a5; }
 .csf-approve { background: #15803d; }
+.csf-confirm-box { margin: 10px 0; padding: 12px 14px; border: 1px solid #fcd34d; border-radius: 10px; background: #fffbeb; color: var(--rp-ink); font-weight: 600; }
+.csf-confirm-box p { margin: 0 0 8px; }
+.csf-confirm-box[hidden] { display: none; }
+.csf-confirm-box .cs-primary.csf-reject { background: #b91c1c; color: #fff; border-color: #b91c1c; }
 
 .csf-intro p { margin: 0 0 8px; }
 .csf-actor, .csf-note { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--rp-muted); font-size: 13px; }
