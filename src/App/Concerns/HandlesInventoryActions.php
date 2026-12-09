@@ -81,18 +81,18 @@ trait HandlesInventoryActions
       $this->jsonFail('No tienes permiso para este caso.');
     }
     $inventoryId = max(0, (int) ($_POST['review_id'] ?? 0));
-    $user = hash('sha256', 'inventario|' . (string) Auth::userId());
     $store = new InventoryDraftStore($this->db);
     try {
+      $employee = $this->inventoryDraftEmployee();
       $operation = (string) ($_POST['operation'] ?? 'get');
       if ($operation === 'save') {
-        $this->jsonOk($store->save($user, $ticketId, $inventoryId, (string) ($_POST['payload'] ?? ''), (int) ($_POST['revision'] ?? 0)));
+        $this->jsonOk($store->save($employee, $ticketId, $inventoryId, (string) ($_POST['payload'] ?? ''), (int) ($_POST['revision'] ?? 0)));
       }
       if ($operation === 'delete') {
-        $store->delete($user, $ticketId, $inventoryId);
+        $store->delete($employee, $ticketId, $inventoryId);
         $this->jsonOk(['status' => 'deleted']);
       }
-      $this->jsonOk(['draft' => $store->get($user, $ticketId, $inventoryId)]);
+      $this->jsonOk(['draft' => $store->get($employee, $ticketId, $inventoryId, self::inventoryLegacyDraftUser())]);
     } catch (\DomainException $error) {
       $this->jsonFail($error->getMessage());
     }
@@ -308,6 +308,7 @@ trait HandlesInventoryActions
       throw new \DomainException('No fue posible guardar el inventario.');
     }
     $this->inventoryClearDraft($ticketId, 0);
+    $this->inventoryNotify('inventario_creado', $inventoryId, $insert + $data, $ticket, $actor, $reportNote);
     return ['message' => 'Inventario #' . $inventoryId . ' guardado.' . $reportNote, 'review_id' => (string) $inventoryId];
   }
 
@@ -489,6 +490,7 @@ trait HandlesInventoryActions
       throw new \DomainException('No fue posible actualizar el inventario.');
     }
     $this->inventoryClearDraft($ticketId, $inventoryId);
+    $this->inventoryNotify('inventario_actualizado', $inventoryId, ['cct_modified' => $nowSql] + $columns + $row, (array) $context['ticket'], $actor, $reportNote);
     return ['message' => 'Inventario #' . $inventoryId . ' actualizado.' . $reportNote, 'review_id' => (string) $inventoryId];
   }
 
@@ -569,7 +571,71 @@ trait HandlesInventoryActions
       throw new \DomainException('No fue posible eliminar el inventario.');
     }
     $this->inventoryClearDraft($ticketId, $inventoryId);
+    $this->inventoryNotify('inventario_eliminado', $inventoryId, $row, (array) $context['ticket'], $actor, $note);
     return ['message' => 'Inventario #' . $inventoryId . ' eliminado.' . $note];
+  }
+
+  /**
+   * Correos de Notificaciones internas → Entregas (inventario registrado, editado o eliminado). Solo a los funcionarios
+   * configurados en el evento; sin destinatarios no se envía nada. Un fallo aquí no deshace lo guardado.
+   *
+   * @param array<string,mixed> $inventory @param array<string,mixed> $ticket @param array<string,mixed> $actor
+   */
+  private function inventoryNotify(string $event, int $inventoryId, array $inventory, array $ticket, array $actor, string $note): int
+  {
+    try {
+      $configured = $this->correctiveReviewInternalEmailRecipients($event);
+      $recipients = $this->correctiveReviewUniqueEmailRecipients(array_map(static fn(array $item): array => $item + ['role' => 'funcionario_configurado'], $configured));
+      $copies = array_column($configured, 'email');
+      $recipients = \SCM\Support\InternalEmailCopies::recipients($recipients, $copies);
+      if ($recipients === []) {
+        return 0;
+      }
+      $labels = [
+        'inventario_creado' => ['registró', 'registrado'],
+        'inventario_actualizado' => ['editó', 'editado'],
+        'inventario_eliminado' => ['eliminó', 'eliminado'],
+      ];
+      [$verb, $participle] = $labels[$event] ?? ['actualizó', 'actualizado'];
+      $text = static fn(string $key): string => trim((string) ($inventory[$key] ?? ''));
+      $ticketLabel = trim((string) ($ticket['id_ticket'] ?? '')) ?: (string) ($ticket['_ID'] ?? '');
+      $contract = $text('contrato');
+      $address = $text('direccion');
+      $subject = 'Inventario ' . $participle . ($contract !== '' ? ' del contrato #' . $contract : '') . ($ticketLabel !== '' ? ' - caso #' . $ticketLabel : '');
+      $actorName = trim((string) ($actor['name'] ?? '')) ?: 'Un funcionario';
+      $e = static fn(string $value): string => \SCM\Support\EmailTemplate::e($value);
+      $details = '<p style="margin:0;line-height:1.65;"><b>Tipo:</b> ' . $e($text('tipo_inventario') ?: InventorySchema::NEW_TYPE)
+        . ($text('categoria_inventario') !== '' ? ' · <b>Categoría:</b> ' . $e($text('categoria_inventario')) : '')
+        . ($text('cantidad_pisos') !== '' ? ' · <b>Pisos:</b> ' . $e($text('cantidad_pisos')) : '')
+        . ($text('arrendatario') !== '' ? '<br><b>Arrendatario:</b> ' . $e($text('arrendatario')) : '')
+        . (trim($note) !== '' ? '<br><b>Cobro:</b> ' . $e(trim($note)) : '') . '</p>';
+      // Un inventario eliminado ya no abre: el correo va sin botón.
+      $url = $event === 'inventario_eliminado' ? '' : self::signedInventoryPublicUrl($inventoryId);
+      $queue = new \SCM\Support\EmailQueue($this->db);
+      $queued = 0;
+      foreach ($recipients as $recipient) {
+        $name = trim((string) ($recipient['name'] ?? '')) ?: 'Usuario';
+        $role = (string) ($recipient['role'] ?? 'destinatario');
+        $content = '<p style="margin:0 0 16px;font-weight:600;">Apreciado(a) ' . $e($name) . ':</p>'
+          . '<p style="margin:0 0 14px;line-height:1.65;"><b>' . $e($actorName) . '</b> ' . $verb . ' el inventario #' . $inventoryId
+          . ($contract !== '' ? ' del contrato <b>#' . $e($contract) . '</b>' : '') . ($address !== '' ? ', inmueble ubicado en <b>' . $e($address) . '</b>' : '') . '.</p>'
+          . $details;
+        $html = \SCM\Support\EmailTemplate::render($subject, $content, $url !== '' ? ['buttons' => [['url' => $url, 'label' => 'Ver inventario']]] : []);
+        $queued += $queue->enqueue((string) $recipient['email'], $subject, $html, [
+          'source_module' => 'inventario',
+          'internal_action' => $event,
+          'internal_cc' => $copies,
+          'destination_name' => $name,
+          'dedupe_key' => $event . ':' . $inventoryId . ':' . ($event === 'inventario_actualizado' ? $text('cct_modified') . ':' : '') . $role . ':' . strtolower((string) $recipient['email']),
+          'payload' => ['inventory_url' => $url, 'reply_to' => (string) ($actor['email'] ?? '')],
+          'meta' => ['event' => $event, 'role' => $role, 'id_inventario' => $inventoryId, 'id_ticket' => $ticketLabel, 'contrato' => $contract, 'actor' => $actorName],
+        ]);
+      }
+      return $queued;
+    } catch (\Throwable $error) {
+      error_log('[inventario] notificaciones ' . $event . ' #' . $inventoryId . ': ' . $error->getMessage());
+      return 0;
+    }
   }
 
   private function inventoryHistory(SchemaInspector $schema, int $ticketId, int $inventoryId, array $actor, string $employeeId, string $ticketMessage, string $propertyId, string $propertyMessage): void
@@ -601,10 +667,22 @@ trait HandlesInventoryActions
   private function inventoryClearDraft(int $ticketId, int $inventoryId): void
   {
     try {
-      (new InventoryDraftStore($this->db))->delete(hash('sha256', 'inventario|' . (string) Auth::userId()), $ticketId, $inventoryId);
+      (new InventoryDraftStore($this->db))->delete($this->inventoryDraftEmployee(), $ticketId, $inventoryId);
     } catch (\Throwable $error) {
       error_log('[inventario] borrador: ' . $error->getMessage());
     }
+  }
+
+  /** Dueño del borrador en `scm_form_drafts`: el id_empleado real del funcionario, como en el panel comercial. */
+  private function inventoryDraftEmployee(): string
+  {
+    return $this->correctiveReviewFirstText([$this->ticketCompletionActor()['employee_id'] ?? '', Auth::userId()]);
+  }
+
+  /** Clave con la que la tabla anterior (`scm_inventory_drafts`) guardaba los borradores, para traerlos una vez. */
+  private static function inventoryLegacyDraftUser(): string
+  {
+    return hash('sha256', 'inventario|' . (string) Auth::userId());
   }
 
   /** Elementos de otro inventario del mismo inmueble, para no empezar desde cero. @return array<string,mixed> */

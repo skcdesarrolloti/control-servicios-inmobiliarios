@@ -78,6 +78,8 @@ $app = new class($db, $inspector) {
   private function jsonOk(array $data): never { throw new JsonDone($data); }
   private function jsonFail(string $message): never { throw new DomainException($message); }
   public static function inventoryPublicUrl(int $id): string { return 'inventario.php?numero=' . $id; }
+  public array $notified = [];
+  private function correctiveReviewInternalEmailRecipients(string $event): array { $this->notified[] = $event; return []; }
   public function duplicate(): array { try { $this->ajax_handler_inventory_duplicate(); } catch (JsonDone $done) { return $done->data; } throw new RuntimeException('Sin respuesta.'); }
   public function create(int $ticket): array { return $this->inventoryCreate($ticket); }
   public function update(int $ticket, int $id): array { return $this->inventoryUpdate($ticket, $id); }
@@ -207,22 +209,30 @@ $assert($learned['sala']['furniture'] === [], 'Sin inventarios amoblados no hay 
 $assert($learnedSimilar['sala']['observations']['Sanitario'] === ['Funcionando y probado', 'Con 1 rejilla', 'Con 2 rejillas'], 'Une variantes con errores pero no cantidades distintas.');
 
 // Borrador: una fila, conflicto entre dispositivos y sin escritura si no cambió.
-$pdo->exec('CREATE TABLE wp_scm_inventory_drafts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_key TEXT, ticket_id INTEGER, inventory_id INTEGER, revision INTEGER DEFAULT 1, payload_hash TEXT, payload BLOB, backup_payload BLOB, backup_at INTEGER DEFAULT 0, updated_at INTEGER)');
+// Tabla compartida con el panel comercial (scm_form_drafts): la crea igual si no existe.
 $store = new InventoryDraftStore($db);
-(new ReflectionProperty($store, 'ready'))->setValue($store, true);
 $large = json_encode(['state' => array_fill(0, 2000, ['descripcion' => 'Puerta', 'material' => 'Madera', 'estado' => 'Bueno'])]);
-$one = $store->save('u', 1, 0, $large, 0);
+$one = $store->save('77', 1, 0, $large, 0);
 $assert($one['status'] === 'saved' && $one['revision'] === 1, 'Primer guardado.');
-$assert($store->save('u', 1, 0, $large, 1)['status'] === 'unchanged', 'Sin cambios no escribe.');
-$assert($store->save('u', 1, 0, json_encode(['otro' => 1]), 99)['status'] === 'conflict', 'Detecta otro dispositivo.');
-$two = $store->save('u', 1, 0, json_encode(['otro' => 2]), 1);
+$assert($store->save('77', 1, 0, $large, 1)['status'] === 'unchanged', 'Sin cambios no escribe.');
+$assert($store->save('77', 1, 0, json_encode(['otro' => 1]), 99)['status'] === 'conflict', 'Detecta otro dispositivo.');
+$two = $store->save('77', 1, 0, json_encode(['otro' => 2]), 1);
 $assert($two['status'] === 'saved' && $two['revision'] === 2, 'Segundo guardado.');
-$assert((int) $db->getVar('SELECT COUNT(*) FROM wp_scm_inventory_drafts') === 1, 'Siempre una sola fila.');
-$assert(strlen((string) $db->getVar('SELECT backup_payload FROM wp_scm_inventory_drafts')) < strlen($large) / 10, 'El borrador se guarda comprimido.');
-$assert($store->get('u', 1, 0)['payload'] === ['otro' => 2], 'Lectura del borrador.');
-$assert($store->get('otro', 1, 0) === null, 'Cada funcionario ve solo lo suyo.');
-$store->delete('u', 1, 0);
-$assert($store->get('u', 1, 0) === null, 'Borrado.');
+$assert((int) $db->getVar("SELECT COUNT(*) FROM wp_scm_form_drafts WHERE formulario = 'inventario'") === 1, 'Siempre una sola fila de borrador.');
+$assert($db->getVar("SELECT clave FROM wp_scm_form_drafts WHERE formulario = 'inventario'") === '1:0' && $db->getVar("SELECT id_empleado FROM wp_scm_form_drafts WHERE formulario = 'inventario'") === '77', 'Clave caso:inventario y id_empleado como en el panel comercial.');
+$assert(json_decode((string) $db->getVar("SELECT datos FROM wp_scm_form_drafts WHERE formulario = 'inventario_respaldo'"), true)['revision'] === 1, 'El respaldo conserva la versión anterior.');
+$assert($store->get('77', 1, 0)['payload'] === ['otro' => 2], 'Lectura del borrador.');
+$assert($store->get('78', 1, 0) === null, 'Cada funcionario ve solo lo suyo.');
+$store->delete('77', 1, 0);
+$assert($store->get('77', 1, 0) === null && (int) $db->getVar('SELECT COUNT(*) FROM wp_scm_form_drafts') === 0, 'Borrado, con su respaldo.');
+// Borrador que quedó en la tabla anterior: se trae una vez a la compartida.
+$pdo->exec('CREATE TABLE wp_scm_inventory_drafts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_key TEXT, ticket_id INTEGER, inventory_id INTEGER, revision INTEGER DEFAULT 1, payload_hash TEXT, payload BLOB, backup_payload BLOB, backup_at INTEGER DEFAULT 0, updated_at INTEGER)');
+$db->insert('wp_scm_inventory_drafts', ['user_key' => 'viejo', 'ticket_id' => 5, 'inventory_id' => 0, 'revision' => 4, 'payload_hash' => 'h', 'payload' => gzdeflate('{"antes":1}'), 'updated_at' => time()]);
+$legacyDraft = $store->get('77', 5, 0, 'viejo');
+$assert($legacyDraft['payload'] === ['antes' => 1] && $legacyDraft['revision'] === 4, 'Trae el borrador de la tabla anterior.');
+$assert((int) $db->getVar('SELECT COUNT(*) FROM wp_scm_inventory_drafts') === 0 && $store->save('77', 5, 0, '{"antes":2}', 4)['status'] === 'saved', 'Lo quita de la tabla anterior y sigue con su revisión.');
+$store->delete('77', 5, 0);
+$store->purgeExpired();
 
 // Duplicador: vista previa sin escribir, copia y contrato destino.
 $db->insert('wp_jet_cct_contratos_arrendamiento', ['contrato' => '901', 'inmueble' => '500', 'id_inmueble' => '600', 'arrendatario' => 'Nuevo Arrendatario', 'documento_arrendatario' => '123', 'direccion' => 'Destino', 'servicios_publicos' => serialize(['Agua'])]);
@@ -371,4 +381,5 @@ $position = array_search('Inventario del inmueble 2', $labels, true);
 $assert($position !== false && $labels[$position - 1] === 'Inventario del inmueble', 'Orden de los anexos: ' . implode(', ', $labels));
 $assert(str_contains($annexes[$position]['url'], 'inventario.php?numero=7&expires=') && str_contains($annexes[$position]['url'], '&sig='), 'El adicional va firmado.');
 
-echo "Inventory flow checks passed: fee, principal, second property, report cap, Anterior, edit, exported report, delete, validation, legacy, suggestions, drafts.\n";
+$assert(array_values(array_unique($app->notified)) === ["inventario_creado", "inventario_actualizado", "inventario_eliminado"], "Avisa al crear, editar y eliminar: " . json_encode($app->notified));
+echo "Inventory flow checks passed: fee, principal, second property, report cap, Anterior, edit, exported report, delete, validation, legacy, suggestions, drafts, notifications.\n";
