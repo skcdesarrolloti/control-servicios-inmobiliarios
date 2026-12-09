@@ -28,10 +28,12 @@ $runtime = (string) file_get_contents(dirname(__DIR__) . '/public/assets/js/admi
 $check(!preg_match('/[0-9a-f]{64}/', $runtime), 'El JavaScript del panel no contiene secretos.');
 $check(str_contains($runtime, 'scm_autologin_link') && str_contains($runtime, 'runtime.dashboardPermissions.canManage'), 'El generador solo aparece para administradores de permisos.');
 
-// Botón «Ver guía» del encabezado: enlace al Manual Digital SKC con la pestaña actual y el mismo token.
-$manual = \SCM\Support\ManualLink::url('https://x.test/manual/', 'inmobiliario', 'cotizaciones_mantenimiento', '', '1508', $secret);
-$check($manual === 'https://x.test/manual/index.php?app=inmobiliario&tab=cotizaciones_mantenimiento&id_empleado=1508&token=' . $token, 'El enlace al manual lleva la pestaña, id_empleado y el token firmado.');
-$check(!str_contains(\SCM\Support\ManualLink::url('https://x.test/manual', 'inmobiliario', 'ini', '', '1508', ''), 'token='), 'Sin secreto el enlace al manual no lleva token.');
+// Botón «Ver guía» del encabezado: enlace al Manual Digital SKC con la pestaña actual, firmado con MANUAL_TOKEN.
+$manualToken = 'token-de-prueba-del-manual';
+$manual = \SCM\Support\ManualLink::url('https://x.test/manual/', 'inmobiliario', 'cotizaciones_mantenimiento', '', '1508', $manualToken, 'Ana Prueba', 1000);
+$firma = hash_hmac('sha256', 'manual|1508|Ana Prueba|44200', $manualToken);
+$check($manual === 'https://x.test/manual/index.php?app=inmobiliario&tab=cotizaciones_mantenimiento&id_empleado=1508&nombre=Ana%20Prueba&exp=44200&firma=' . $firma, 'El enlace al manual lleva la pestaña, el funcionario y la firma.');
+$check(!str_contains(\SCM\Support\ManualLink::url('https://x.test/manual', 'inmobiliario', 'ini', '', '1508', ''), 'firma='), 'Sin MANUAL_TOKEN el enlace al manual no lleva firma.');
 $check(\SCM\Support\ManualLink::url('https://x.test/manual', 'inmobiliario', '../x') === 'https://x.test/manual/index.php?app=inmobiliario', 'Una pestaña inválida no pasa al manual.');
 $check(\SCM\Support\ManualLink::url('', 'inmobiliario', 'ini') === '', 'Sin MANUAL_URL no hay botón.');
 $check(\SCM\Support\ManualLink::url('https://x.test/index.php', 'inmobiliario', 'ini') === 'https://x.test/index.php?app=inmobiliario&tab=ini', 'MANUAL_URL con /index.php al final no se repite.');

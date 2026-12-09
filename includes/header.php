@@ -1258,7 +1258,8 @@ foreach ($rawNavItems as $k => $item) {
               is_string($_GET['tab'] ?? null) ? (string) $_GET['tab'] : '',
               is_string($_GET['subtab'] ?? null) ? (string) $_GET['subtab'] : '',
               \SCM\Core\Auth::employeeId(),
-              defined('SCM_ACTA_AUTOLOGIN_SECRET') ? (string) SCM_ACTA_AUTOLOGIN_SECRET : ''
+              defined('SCM_MANUAL_TOKEN') ? (string) SCM_MANUAL_TOKEN : '',
+              \SCM\Core\Auth::user()
             );
           ?>
           <?php if ($scmManualUrl !== ''): ?>

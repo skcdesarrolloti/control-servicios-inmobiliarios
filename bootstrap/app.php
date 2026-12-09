@@ -145,3 +145,5 @@ require_once SCM_ROOT . '/src/Core/Helpers.php';
 define('SCM_BASE_URL', rtrim((string) $scmConfig['base_url'], '/'));
 define('SCM_UPLOAD_PATH', SCM_STORAGE_PATH . '/uploads');
 define('SCM_MANUAL_URL', (string) ($scmConfig['manual_url'] ?? ''));
+// MANUAL_TOKEN: el mismo valor en el .env del manual y del panel comercial; firma el autologin del botón «Ver guía».
+define('SCM_MANUAL_TOKEN', trim((string) ($scmConfig['manual_token'] ?? '')));
