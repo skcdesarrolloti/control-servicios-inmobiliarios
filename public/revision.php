@@ -103,6 +103,6 @@ echo (new \SCM\Views\ReviewPageView())->render([
   'assets' => [
     'drafts' => $asset('assets/js/ticket-completion-form-state.js'),
     'css' => array_map($asset, ['assets/css/tailwind-admin.css', 'assets/css/scm-admin.css', 'assets/css/preventive-review.css', 'assets/css/delivery-review.css', 'assets/css/scm-damage-magnitude.css', 'assets/css/review-page.css']),
-    'js' => array_map($asset, ['assets/js/scm-admin.js', 'assets/js/scm-damage-magnitude.js', 'assets/js/review-page.js']),
+    'js' => array_map($asset, ['assets/js/server-drafts.js', 'assets/js/scm-admin.js', 'assets/js/scm-damage-magnitude.js', 'assets/js/review-page.js']),
   ],
 ]);

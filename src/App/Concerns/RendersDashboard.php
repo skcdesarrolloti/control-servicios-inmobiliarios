@@ -1476,6 +1476,7 @@ trait RendersDashboard
       </div>
 
       <script src="<?php echo esc_url(rtrim((string) SCM_BASE_URL, '/') . '/assets/js/admin-dashboard-inline.js?v=' . SCM_VERSION); ?>" defer></script>
+      <script src="<?php echo esc_url(rtrim((string) SCM_BASE_URL, '/') . '/assets/js/server-drafts.js?v=' . SCM_VERSION . '-' . (string) @filemtime(dirname(__DIR__, 3) . '/public/assets/js/server-drafts.js')); ?>" defer></script>
       <script src="<?php echo esc_url(rtrim((string) SCM_BASE_URL, '/') . '/assets/js/admin-case-create.js?v=' . SCM_VERSION . '-' . (string) @filemtime(dirname(__DIR__, 3) . '/public/assets/js/admin-case-create.js')); ?>" defer></script>
       <script src="<?php echo esc_url(rtrim((string) SCM_BASE_URL, '/') . '/assets/js/admin-case-link.js?v=' . SCM_VERSION . '-' . (string) @filemtime(dirname(__DIR__, 3) . '/public/assets/js/admin-case-link.js')); ?>" defer></script>
       <script src="<?php echo esc_url(rtrim((string) SCM_BASE_URL, '/') . '/assets/js/property-history-report.js?v=' . SCM_VERSION); ?>" defer></script>
@@ -1655,6 +1656,7 @@ trait RendersDashboard
       </div>
     </div>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/scm-photo-compress.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/scm-photo-compress.js'))); ?>" defer></script>
+    <script src="<?php echo self::h($assetBaseUrl . 'assets/js/server-drafts.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/server-drafts.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/ticket-completion-form-state.js?v=' . SCM_VERSION); ?>" data-scm-draft-user="<?php echo self::h((string) \SCM\Core\Auth::userId()); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-inventory-form.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-inventory-form.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/quote-financing-preview.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/quote-financing-preview.js'))); ?>" defer></script>

@@ -676,7 +676,7 @@ trait HandlesInventoryActions
   /** Dueño del borrador en `scm_form_drafts`: el id_empleado real del funcionario, como en el panel comercial. */
   private function inventoryDraftEmployee(): string
   {
-    return $this->correctiveReviewFirstText([$this->ticketCompletionActor()['employee_id'] ?? '', Auth::userId()]);
+    return $this->correctiveReviewFirstText([Auth::employeeId(), Auth::userId()]);
   }
 
   /** Clave con la que la tabla anterior (`scm_inventory_drafts`) guardaba los borradores, para traerlos una vez. */

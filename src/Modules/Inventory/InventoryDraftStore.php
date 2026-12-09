@@ -34,15 +34,10 @@ final class InventoryDraftStore
     return $this->db->table('scm_form_drafts');
   }
 
-  /** Misma definición que CommercialFormDrafts::install() del panel comercial: si ya existe, no se toca. */
   private function ensure(): void
   {
     if ($this->ready) return;
-    $mysql = $this->db->pdo()->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql';
-    $key = $mysql ? 'BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
-    $text = $mysql ? 'MEDIUMTEXT' : 'TEXT';
-    $this->db->pdo()->exec('CREATE TABLE IF NOT EXISTS `' . $this->table() . "` (id {$key}, formulario VARCHAR(40) NOT NULL, clave VARCHAR(120) NOT NULL, id_empleado VARCHAR(40) NOT NULL, datos {$text} NOT NULL, updated_at VARCHAR(19) NOT NULL"
-      . ($mysql ? ', UNIQUE KEY scm_form_drafts_owner (formulario, clave, id_empleado), KEY scm_form_drafts_updated (updated_at)) DEFAULT CHARSET=utf8mb4' : ', UNIQUE (formulario, clave, id_empleado))'));
+    \SCM\Support\FormDraftStore::install($this->db);
     $this->ready = true;
   }
 

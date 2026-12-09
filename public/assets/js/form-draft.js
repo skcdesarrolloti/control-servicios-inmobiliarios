@@ -71,6 +71,9 @@
     var timer = null;
     var noop = { clear: function () {}, markSaved: function () {}, keep: function () {} };
     if (!form || !key) return noop;
+    // Copia en el servidor (server-drafts.js), si la página la cargó y hay sesión del panel.
+    var server = function () { return window.ScmServerDrafts || null; };
+    var onServer = false;
 
     function read() {
       if (!store) return null;
@@ -91,7 +94,17 @@
       timer = null;
       var current = JSON.stringify(snapshot(form));
       dirty = current !== initial;
-      if (!store || paused) return;
+      if (paused) return;
+      if (server()) {
+        if (dirty) {
+          server().put(fullKey, { time: Date.now(), fields: JSON.parse(current) });
+          onServer = true;
+        } else if (onServer) {
+          server().remove(fullKey);
+          onServer = false;
+        }
+      }
+      if (!store) return;
       try {
         if (dirty) {
           store.setItem(fullKey, JSON.stringify({ time: Date.now(), fields: JSON.parse(current) }));
@@ -112,6 +125,10 @@
       dirty = false;
       if (timer) window.clearTimeout(timer);
       timer = null;
+      if (server()) {
+        server().remove(fullKey);
+        onServer = false;
+      }
       if (!store) return;
       try {
         store.removeItem(fullKey);
@@ -120,24 +137,23 @@
       }
     }
 
-    var draft = read();
-    if (draft && JSON.stringify(draft.fields) !== initial) {
+    function offer(found, fromServer) {
       // Mientras no se elija, lo nuevo no reemplaza el borrador anterior.
       paused = true;
       var banner = document.createElement("div");
       banner.className = "scm-draft-banner";
       banner.setAttribute("role", "status");
       banner.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">history</span>'
-        + '<p><strong>' + ("Hay un borrador sin guardar" + (when(draft.time) ? " del " + when(draft.time) : "")).replace(/\.$/, "") + ".</strong> "
+        + '<p><strong>' + ("Hay un borrador sin guardar" + (when(found.time) ? " del " + when(found.time) : "")).replace(/\.$/, "") + (fromServer ? ", guardado en otro equipo" : "") + ".</strong> "
         + "Recupéralo para seguir donde ibas. Mientras no elijas, lo que escribas ahora no se guarda como borrador.</p>"
         + '<div><button type="button" class="cs-primary" data-draft-restore>Recuperar</button>'
         + '<button type="button" class="cs-secondary" data-draft-discard>Descartar</button></div>';
       form.insertBefore(banner, form.firstElementChild);
       banner.addEventListener("click", function (event) {
         if (event.target.closest("[data-draft-restore]")) {
-          if (options.beforeRestore) options.beforeRestore(draft.fields);
-          apply(form, draft.fields);
-          if (options.afterRestore) options.afterRestore(draft.fields);
+          if (options.beforeRestore) options.beforeRestore(found.fields);
+          apply(form, found.fields);
+          if (options.afterRestore) options.afterRestore(found.fields);
         } else if (!event.target.closest("[data-draft-discard]")) {
           return;
         }
@@ -145,8 +161,23 @@
         paused = false;
         save();
       });
-    } else if (draft) {
-      clear();
+    }
+
+    var draft = read();
+    if (draft && JSON.stringify(draft.fields) !== initial) {
+      offer(draft, false);
+    } else if (draft && store) {
+      // Solo la copia local: la del servidor puede venir de otro equipo y se revisa abajo.
+      try { store.removeItem(fullKey); } catch (error) { /* nada que limpiar */ }
+    }
+    // Copia del servidor (scm_form_drafts): se ofrece si es más reciente que la local y aún no se ha escrito nada.
+    if (!paused && server()) {
+      server().get(fullKey).then(function (found) {
+        if (!found || !found.fields || !found.time || paused || dirty || !form.isConnected) return;
+        if (Date.now() - found.time > DAYS * 86400000 || (draft && found.time <= draft.time)) return;
+        if (JSON.stringify(found.fields) === JSON.stringify(snapshot(form))) return;
+        offer(found, true);
+      });
     }
 
     form.addEventListener("input", schedule);

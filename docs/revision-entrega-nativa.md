@@ -18,7 +18,7 @@ Los enlaces de la app (historial del caso, línea de tiempo de Entrega, document
 
 ## Formulario
 
-Asistente por pasos con autoguardado en el navegador (también las filas agregadas): **Inmueble → Linderos → Espacios →
+Asistente por pasos con autoguardado (también las filas agregadas) en el navegador y en el servidor, para seguir en otro equipo (ver `docs/borradores-servidor.md`): **Inmueble → Linderos → Espacios →
 Servicios → Resumen**.
 
 - Inmueble: **cantidad de pisos** (columna `piso`, numérica 1–10) y **habitaciones y baños por piso** (al crear salen
