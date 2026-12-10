@@ -186,6 +186,9 @@ trait RendersDashboard
       'metricas_crecimiento' => 'scm-panel-metricas-crecimiento',
       'crecimiento' => 'scm-panel-metricas-crecimiento',
       'scm-panel-metricas-crecimiento' => 'scm-panel-metricas-crecimiento',
+      'metricas_api_contratos' => 'scm-panel-metricas-api-contratos',
+      'api_contratos' => 'scm-panel-metricas-api-contratos',
+      'scm-panel-metricas-api-contratos' => 'scm-panel-metricas-api-contratos',
       'mis_presupuestos' => 'scm-panel-mis-presupuestos',
       'scm-panel-mis-presupuestos' => 'scm-panel-mis-presupuestos',
       'presupuestos_funcionarios' => 'scm-panel-presupuestos-funcionarios',
@@ -413,7 +416,7 @@ trait RendersDashboard
     $canAccessAdministrativeCalendar = in_array('calendario_actividades', $dashboardAllowedTabs, true);
     $canAccessContractActivities = in_array('actividades_contractuales', $dashboardAllowedTabs, true);
     $firstMetricsPanel = 'scm-panel-metricas-casos';
-    foreach (['metricas_casos' => 'scm-panel-metricas-casos', 'metricas_cotizaciones' => 'scm-panel-metricas-cotizaciones', 'metricas_preventivas' => 'scm-panel-metricas-preventivas', 'metricas_costo_entrega_recibo' => 'scm-panel-metricas-costo-entrega-recibo', 'metricas_costo_beneficio' => 'scm-panel-metricas-costo-beneficio', 'metricas_servicios_publicos' => 'scm-panel-metricas-servicios-publicos', 'metricas_contratos' => 'scm-panel-movimientos-contratos', 'metricas_crecimiento' => 'scm-panel-metricas-crecimiento'] as $metricTab => $metricPanel) {
+    foreach (['metricas_casos' => 'scm-panel-metricas-casos', 'metricas_cotizaciones' => 'scm-panel-metricas-cotizaciones', 'metricas_preventivas' => 'scm-panel-metricas-preventivas', 'metricas_costo_entrega_recibo' => 'scm-panel-metricas-costo-entrega-recibo', 'metricas_costo_beneficio' => 'scm-panel-metricas-costo-beneficio', 'metricas_servicios_publicos' => 'scm-panel-metricas-servicios-publicos', 'metricas_contratos' => 'scm-panel-movimientos-contratos', 'metricas_crecimiento' => 'scm-panel-metricas-crecimiento', 'metricas_api_contratos' => 'scm-panel-metricas-api-contratos'] as $metricTab => $metricPanel) {
       if (in_array($metricTab, $dashboardAllowedTabs, true)) {
         $firstMetricsPanel = $metricPanel;
         break;
@@ -460,6 +463,7 @@ trait RendersDashboard
       'scm-panel-metricas-costo-beneficio' => 'metricas_costo_beneficio',
       'scm-panel-metricas-servicios-publicos' => 'metricas_servicios_publicos',
       'scm-panel-metricas-crecimiento' => 'metricas_crecimiento',
+      'scm-panel-metricas-api-contratos' => 'metricas_api_contratos',
       'scm-panel-mis-presupuestos' => 'mis_presupuestos',
       'scm-panel-presupuestos-funcionarios' => 'presupuestos_funcionarios',
       'scm-panel-credito-propietario' => 'credito_propietario',
@@ -811,6 +815,7 @@ trait RendersDashboard
     <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/delivery-review.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/delivery-review.css'))); ?>" media="all">
     <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/inventory-form.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/inventory-form.css'))); ?>" media="all">
     <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/contract-movements.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/contract-movements.css'))); ?>" media="all">
+    <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/api-docs.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/api-docs.css'))); ?>" media="all">
     <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/contract-ownership.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/contract-ownership.css'))); ?>" media="all">
     <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/legal-cases.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/legal-cases.css'))); ?>" media="all">
     <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/organization-manager.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/organization-manager.css'))); ?>" media="all">
@@ -904,6 +909,7 @@ trait RendersDashboard
             if ($panelId === 'scm-panel-metricas-preventivas') $tabLabel = 'Métricas de revisión preventiva';
             if ($panelId === 'scm-panel-metricas-servicios-publicos') $tabLabel = 'Métricas de servicios públicos';
             if ($panelId === 'scm-panel-metricas-crecimiento') $tabLabel = 'Crecimiento de la empresa';
+            if ($panelId === 'scm-panel-metricas-api-contratos') $tabLabel = 'API de contratos';
             if ($panelId === 'scm-panel-credito-propietario') $tabLabel = 'Créditos a propietarios';
             if ($panelId === 'scm-panel-funcionario-contratos') $tabLabel = 'Funcionario de contratos';
             if ($panelId === 'scm-panel-casos-juridicos') $tabLabel = 'Casos jurídicos';
@@ -1569,6 +1575,15 @@ trait RendersDashboard
           <?php echo $maintenanceMetricsView->shell('crecimiento'); ?>
         </div>
         <?php endif; ?>
+        <?php if (in_array('metricas_api_contratos', $dashboardAllowedTabs, true)): ?>
+        <div class="scm-tab-panel<?php echo $initialTab === 'scm-panel-metricas-api-contratos' ? ' active' : ''; ?>" id="scm-panel-metricas-api-contratos" data-permission-tab="metricas_api_contratos" data-scm-loaded="1">
+          <?php echo (new \SCM\Modules\Metrics\MetricsApiDocsView())->render(
+            rtrim((string) SCM_BASE_URL, '/') . '/metrics-api.php',
+            \SCM\Modules\Metrics\MetricsApi::activeTokenCount((string) ($GLOBALS['scmConfig']['metrics_api_tokens'] ?? '')),
+            array_map(static fn(array $e): array => ['id' => (string) $e['id'], 'name' => (string) $e['name']], \SCM\Support\FuncionarioOptions::panelFuncionarios($this->db))
+          ); ?>
+        </div>
+        <?php endif; ?>
       <?php endif; ?>
 
       <?php // Herramientas: cada panel depende solo de su propio permiso, no de tener Métricas. ?>
@@ -1672,6 +1687,7 @@ trait RendersDashboard
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-delivery-process.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-delivery-process.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-closing-sheets.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-closing-sheets.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-contract-movements.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-contract-movements.js'))); ?>" defer></script>
+    <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-api-docs.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-api-docs.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-case-metrics.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-case-metrics.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-quote-metrics.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-quote-metrics.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-quote-quality.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-quote-quality.js'))); ?>" defer></script>
@@ -2096,6 +2112,7 @@ trait RendersDashboard
         'metricas_desocupaciones' => '',
         'metricas_ocupaciones_vs' => '',
         'metricas_crecimiento' => '',
+        'metricas_api_contratos' => 'Documentación de la API de contratos para Excel, Power BI u otras apps',
         'mis_presupuestos' => '',
         'presupuestos_funcionarios' => 'Permite consultar las metas de los funcionarios configurados en filtros',
       ]],

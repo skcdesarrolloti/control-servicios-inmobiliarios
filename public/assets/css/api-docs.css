@@ -1,0 +1,183 @@
+/* Métricas › Contratos › API de contratos (MetricsApiDocsView). Usa el encabezado .scm-cm-* de contract-movements.css. */
+#scm-app .scm-apidoc { gap: 18px; }
+
+#scm-app .scm-apidoc-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+#scm-app .scm-apidoc-status .material-symbols-outlined { font-size: 18px; }
+#scm-app .scm-apidoc-status.is-on { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+#scm-app .scm-apidoc-status.is-off { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
+
+#scm-app .scm-apidoc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+#scm-app .scm-apidoc-card {
+  min-width: 0;
+  padding: 20px 22px;
+  border: 1px solid var(--cm-line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 30, 54, 0.04);
+}
+#scm-app .scm-apidoc-card h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+#scm-app .scm-apidoc-card h2 .material-symbols-outlined {
+  padding: 6px;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: var(--cm-navy);
+  font-size: 18px;
+}
+#scm-app .scm-apidoc-card h2 small {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--cm-muted);
+}
+
+#scm-app .scm-apidoc code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #0f1e36;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  word-break: break-word;
+}
+
+#scm-app .scm-apidoc-facts { display: grid; gap: 10px; margin: 0; }
+#scm-app .scm-apidoc-facts > div {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+#scm-app .scm-apidoc-facts dt { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cm-muted); }
+#scm-app .scm-apidoc-facts dd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
+#scm-app .scm-apidoc-facts small { color: var(--cm-muted); font-size: 11px; }
+
+#scm-app .scm-apidoc-copy {
+  display: inline-flex;
+  padding: 4px;
+  border: 1px solid var(--cm-line);
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+#scm-app .scm-apidoc-copy .material-symbols-outlined { font-size: 16px; color: var(--cm-muted); }
+#scm-app .scm-apidoc-copy:hover { background: var(--cm-soft); }
+#scm-app .is-copied .material-symbols-outlined { color: #047857; }
+
+#scm-app .scm-apidoc-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--cm-soft);
+  font-size: 12px;
+  color: #475569;
+}
+#scm-app .scm-apidoc-note .material-symbols-outlined { font-size: 18px; color: var(--cm-muted); }
+#scm-app .scm-apidoc-note.is-warn { background: #fff7ed; color: #9a3412; }
+#scm-app .scm-apidoc-note.is-warn .material-symbols-outlined { color: #c2410c; }
+
+#scm-app .scm-apidoc-defs { display: grid; gap: 10px; margin: 0; padding-left: 18px; font-size: 13px; color: #334155; }
+#scm-app .scm-apidoc-lead { margin: -6px 0 14px; font-size: 13px; color: var(--cm-muted); }
+#scm-app .scm-apidoc-hint { margin: 12px 0 0; font-size: 12px; color: var(--cm-muted); }
+#scm-app .scm-apidoc-muted { color: #cbd5e1; }
+
+#scm-app .scm-apidoc-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+#scm-app .scm-apidoc-form label[hidden] { display: none; }
+#scm-app .scm-apidoc-form label > span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+}
+#scm-app .scm-apidoc-form select,
+#scm-app .scm-apidoc-form input[type="text"],
+#scm-app .scm-apidoc-form input[type="month"] {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--cm-line);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 13px;
+  color: #0f172a;
+}
+#scm-app .scm-apidoc-form .scm-apidoc-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: #334155;
+}
+#scm-app .scm-apidoc-form .scm-apidoc-check > span { display: inline; margin: 0; font-size: 13px; font-weight: 500; }
+
+#scm-app .scm-apidoc-output { display: grid; gap: 8px; margin-top: 18px; }
+#scm-app .scm-apidoc-output-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #334155; }
+#scm-app .scm-apidoc-code {
+  margin: 0 0 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #0f1e36;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+#scm-app .scm-apidoc-table-wrap { overflow-x: auto; border: 1px solid var(--cm-line); border-radius: 12px; }
+#scm-app .scm-apidoc-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+#scm-app .scm-apidoc-table th {
+  padding: 9px 12px;
+  background: var(--cm-soft);
+  border-bottom: 1px solid var(--cm-line);
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  white-space: nowrap;
+}
+#scm-app .scm-apidoc-table td { padding: 9px 12px; border-bottom: 1px solid #f1f5f9; vertical-align: top; color: #334155; }
+#scm-app .scm-apidoc-table tbody tr:last-child td { border-bottom: 0; }
+#scm-app .scm-apidoc-table tbody tr:hover td { background: #fafcff; }
+
+#scm-app .scm-apidoc-http { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+#scm-app .scm-apidoc-http.is-4xx { background: #fff7ed; color: #c2410c; }
+#scm-app .scm-apidoc-http.is-5xx { background: #fef2f2; color: #b91c1c; }
+
+#scm-app .scm-apidoc-steps { display: grid; gap: 10px; margin: 0; padding-left: 20px; font-size: 13px; color: #334155; }
+
+@media (max-width: 960px) {
+  #scm-app .scm-apidoc-grid { grid-template-columns: minmax(0, 1fr); }
+}

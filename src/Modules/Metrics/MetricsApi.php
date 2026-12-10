@@ -48,8 +48,20 @@ final class MetricsApi
   {
     $this->timezone = new DateTimeZone('America/Bogota');
     $this->today = ($today ?? new DateTimeImmutable('now', $this->timezone))->setTimezone($this->timezone)->setTime(0, 0);
+    $this->tokens = self::validTokens($tokens);
+  }
+
+  /** Cuántos tokens válidos hay configurados: la vista de documentación solo muestra este número. */
+  public static function activeTokenCount(array|string $tokens): int
+  {
+    return count(self::validTokens($tokens));
+  }
+
+  /** @return list<string> */
+  private static function validTokens(array|string $tokens): array
+  {
     $list = is_array($tokens) ? $tokens : explode(',', $tokens);
-    $this->tokens = array_values(array_filter(array_map('trim', $list), static fn(string $token): bool => strlen($token) >= 32));
+    return array_values(array_filter(array_map('trim', $list), static fn(string $token): bool => strlen($token) >= 32));
   }
 
   /**

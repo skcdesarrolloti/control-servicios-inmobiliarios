@@ -5,6 +5,7 @@ API de **solo lectura** para que otras aplicaciones (Power BI, Excel, Google She
 - **URL:** `https://sucasainmobiliaria.com.co/control-servicios-inmobiliarios/public/metrics-api.php`
 - **Método:** `GET`
 - **Formato:** JSON (UTF-8). Fechas `YYYY-MM-DD`, valores en pesos colombianos enteros, sin IVA donde se indica.
+- **Dentro del panel:** Métricas › Contratos › **API de contratos** (permiso `metricas_api_contratos`, se habilita por cargo) muestra esta documentación del reporte `contratos` con un armador de consultas para copiar la URL. Vista: `src/Modules/Metrics/MetricsApiDocsView.php`, `public/assets/css/api-docs.css`, `public/assets/js/admin-api-docs.js`. Nunca muestra los tokens, solo cuántos hay activos.
 - **Código:** `public/metrics-api.php` → `src/Modules/Metrics/MetricsApi.php`. Usa las mismas clases que el panel, así que las cifras coinciden con lo que se ve en pantalla.
 
 ## Autenticación

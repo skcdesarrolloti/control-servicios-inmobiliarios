@@ -326,6 +326,8 @@ if (empty($current_page) || $current_page === 'tickets') {
     $current_page = 'presupuestos_funcionarios';
   } elseif (in_array($tabParam, ['metricas_crecimiento', 'crecimiento', 'scm-panel-metricas-crecimiento'], true)) {
     $current_page = 'metricas_crecimiento';
+  } elseif (in_array($tabParam, ['metricas_api_contratos', 'api_contratos', 'scm-panel-metricas-api-contratos'], true)) {
+    $current_page = 'metricas_api_contratos';
   } elseif (in_array($tabParam, ['credito_propietario', 'metricas_creditos', 'creditos', 'scm-panel-credito-propietario'], true)) {
     $current_page = 'credito_propietario';
   } elseif (in_array($tabParam, ['herramienta_pse', 'generar_pse', 'pse', 'scm-panel-herramienta-pse'], true)) {
@@ -980,6 +982,17 @@ $rawNavItems = [
         'url' => $baseUrl . '/index.php?tab=metricas_costo_entrega_recibo',
         'icon' => 'key',
         'perms' => ['metricas_costo_entrega_recibo'],
+      ],
+      'metricas_api_contratos' => [
+        'key' => 'metricas_api_contratos',
+        'group' => 'Contratos',
+        'group_icon' => 'contract',
+        'label' => 'API de contratos',
+        'description' => 'Consulta los contratos desde Excel, Power BI u otra app',
+        'panel_id' => 'scm-panel-metricas-api-contratos',
+        'url' => $baseUrl . '/index.php?tab=metricas_api_contratos',
+        'icon' => 'api',
+        'perms' => ['metricas_api_contratos'],
       ],
       'mis_presupuestos' => [
         'key' => 'mis_presupuestos',

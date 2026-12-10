@@ -27442,6 +27442,7 @@
         activePanel.id !== "scm-panel-metricas-costo-beneficio" &&
         activePanel.id !== "scm-panel-metricas-servicios-publicos" &&
         activePanel.id !== "scm-panel-metricas-crecimiento" &&
+        activePanel.id !== "scm-panel-metricas-api-contratos" &&
         activePanel.id !== "scm-panel-mis-presupuestos" &&
         activePanel.id !== "scm-panel-presupuestos-funcionarios" &&
         activePanel.id !== "scm-panel-credito-propietario" &&
