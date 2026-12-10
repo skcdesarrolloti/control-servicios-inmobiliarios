@@ -50,7 +50,7 @@ El periodo nunca termina después de hoy. Cada respuesta incluye `periodo.desde`
 | `revision_preventiva` | Mantenimiento › Revisión preventiva | |
 | `costo_beneficio_mantenimiento` | Mantenimiento › Costo-beneficio | |
 | `servicios_publicos` | Servicios públicos › Revisiones | |
-| `contratos` | Contratos › Ocupaciones, Desocupaciones y comparativo | `funcionario`, `tipo`, `destinacion` |
+| `contratos` | Contratos › Ocupaciones, Desocupaciones y comparativo | `funcionario`, `tipo`, `destinacion`, `estado` (`entregado`, `por_recibir`, `recibido`; solo ocupaciones), `auditoria_simi` (`correcto`, `incorrecto`, `pendiente`), `arrendatario`, `inmueble` (código o dirección), `contrato` |
 | `crecimiento` | Contratos › Crecimiento de la empresa | |
 | `costo_entrega_recibo` | Contratos › Costo entrega y recibo | |
 | `funcionarios` | Funcionarios del panel (id, nombre, cargo) | |
@@ -62,7 +62,7 @@ El periodo nunca termina después de hoy. Cada respuesta incluye `periodo.desde`
 - **cotizaciones** — `resumen.creadas` y `sin_enviar` (por fecha de la cotización) y `aprobadas` con `administracion_ganada` (por fecha de respuesta). También por estado, por categoría y `mensual`.
 - **revision_preventiva** — pendientes y colas actuales (sin cita, cita sin realizar, sin enviar), revisiones del periodo (enviadas, con daños, con cotización), cotizaciones derivadas, funcionarios y tendencia mensual (`trend`), y el cumplimiento del mes según Reportes (`stats`).
 - **servicios_publicos** — pendientes y vencidos, antigüedad, contratos más atrasados (`late`), revisiones del periodo por estado de pago (al día, 30, 60 días, crítico) y servicio, deuda encontrada, casos críticos, funcionarios y tendencia.
-- **contratos** — ocupaciones y desocupaciones (cantidad, canon total y promedio), balance, índice de reposición, canon neto, inventario arrendado al cierre, contratos por desocupar hoy, por destinación y `mensual` con el inventario al cierre de cada mes.
+- **contratos** — ocupaciones y desocupaciones (cantidad, canon total y promedio), balance, índice de reposición, canon neto, inventario arrendado al cierre, contratos por desocupar hoy, por destinación y `mensual` con el inventario al cierre de cada mes. Los filtros de texto buscan "contiene" sin mayúsculas ni tildes, como en el panel; `estado` solo filtra ocupaciones y `auditoria_simi` mueve ocupaciones y desocupaciones, pero ninguno cambia el inventario. Con `detalle=1`, cada fila trae las columnas de la tabla del panel: fechas (entrega, inicio, recibo, fin), `duracion_meses`, `dias_gracia` y su fuente, `porcentaje_derechos`, `porcentaje_administracion`, `canon`, `admin`, `total`, `estado_simi` y `observaciones_simi`, además de tipo, destinación, funcionario, dirección, arrendatario e inmueble.
 - **crecimiento** — cartas de aumento de canon y administración del periodo: incremento en pesos, valores antes/después, top de aumentos y cartera actual (`portfolio`).
 - **costo_beneficio_mantenimiento** / **costo_entrega_recibo** — ingresos, gastos (servicio, transporte y por estado de pago), beneficio neto y relación ingreso/gasto, con desglose mensual.
 - **presupuesto** — metas y ejecución de cada actividad del funcionario (mes y acumulado) más el cumplimiento de su cargo; sale de Reportes gerenciales, solo año en curso y anterior. Puede tardar unos segundos.
@@ -107,7 +107,7 @@ Respuesta correcta (recortada):
 
 | HTTP | `error_code` | Causa |
 |---|---|---|
-| 400 | `invalid_period`, `missing_employee` | Parámetro mal escrito o faltante |
+| 400 | `invalid_period`, `invalid_filter`, `missing_employee` | Parámetro mal escrito o faltante |
 | 401 | `unauthorized` | Token ausente o inválido |
 | 404 | `unknown_report`, `unknown_employee` | Reporte o funcionario inexistente |
 | 405 | `method_not_allowed` | Solo se acepta `GET` |

@@ -87,13 +87,17 @@ final class MetricsApi
       return self::fail(400, $exception->getMessage(), 'invalid_period');
     }
     $detail = in_array(strtolower((string) ($query['detalle'] ?? '')), ['1', 'si', 'sí', 'true'], true);
-    $data = match (true) {
-      $report === 'casos' => $this->cases($period, $query, $detail),
-      $report === 'cotizaciones' => $this->quotes($period, $query, $detail),
-      $report === 'contratos' => $this->contracts($period, $query, $detail),
-      isset(self::COST[$report]) => $this->costBenefit(self::COST[$report], $period, $detail),
-      default => ($this->sources['mantenimiento'])(self::MAINTENANCE[$report], $period['from_ts'], $period['to_ts'], $period['hasta']),
-    };
+    try {
+      $data = match (true) {
+        $report === 'casos' => $this->cases($period, $query, $detail),
+        $report === 'cotizaciones' => $this->quotes($period, $query, $detail),
+        $report === 'contratos' => $this->contracts($period, $query, $detail),
+        isset(self::COST[$report]) => $this->costBenefit(self::COST[$report], $period, $detail),
+        default => ($this->sources['mantenimiento'])(self::MAINTENANCE[$report], $period['from_ts'], $period['to_ts'], $period['hasta']),
+      };
+    } catch (\InvalidArgumentException $exception) {
+      return self::fail(400, $exception->getMessage(), 'invalid_filter');
+    }
     return self::ok(['reporte' => $report, 'periodo' => ['desde' => $period['desde'], 'hasta' => $period['hasta']]] + $data);
   }
 
@@ -304,16 +308,33 @@ final class MetricsApi
   {
     $snapshot = ($this->sources['contratos'])();
     $rows = self::objects($snapshot);
-    $filters = ['funcionario' => trim((string) ($query['funcionario'] ?? '')), 'tipo' => trim((string) ($query['tipo'] ?? '')), 'destinacion' => trim((string) ($query['destinacion'] ?? ''))];
-    $rows = array_values(array_filter($rows, static function (array $r) use ($filters): bool {
+    $text = static fn(string $key): string => trim((string) ($query[$key] ?? ''));
+    $filters = ['funcionario' => $text('funcionario'), 'tipo' => $text('tipo'), 'destinacion' => $text('destinacion')];
+    // Texto libre como en el panel: contiene, sin mayúsculas ni tildes; el inmueble busca también en la dirección.
+    $search = ['arrendatario' => self::fold($text('arrendatario')), 'inmueble' => self::fold($text('inmueble')), 'contrato' => self::fold($text('contrato'))];
+    $rows = array_values(array_filter($rows, static function (array $r) use ($filters, $search): bool {
       foreach ($filters as $key => $value) {
         if ($value !== '' && (string) $r[$key] !== $value) return false;
       }
-      return true;
+      if ($search['arrendatario'] !== '' && !str_contains(self::fold((string) $r['arrendatario']), $search['arrendatario'])) return false;
+      if ($search['inmueble'] !== '' && !str_contains(self::fold((string) $r['inmueble']), $search['inmueble']) && !str_contains(self::fold((string) $r['direccion']), $search['inmueble'])) return false;
+      return $search['contrato'] === '' || str_contains(self::fold((string) $r['contrato']), $search['contrato']);
     }));
+    // Igual que en el panel: el estado actual solo filtra ocupaciones y la auditoría SIMI mueve ocupaciones y
+    // desocupaciones; el inventario arrendado no depende de ninguno de los dos.
+    $state = str_replace(' ', '_', self::fold($text('estado')));
+    if ($state !== '' && !in_array($state, ['entregado', 'por_recibir', 'recibido'], true)) {
+      throw new \InvalidArgumentException('El filtro estado acepta entregado, por_recibir o recibido.');
+    }
+    $simi = self::fold($text('auditoria_simi'));
+    $simiStates = ['correcto' => 'Correcto', 'incorrecto' => 'Incorrecto', 'pendiente' => ''];
+    if ($simi !== '' && !isset($simiStates[$simi])) {
+      throw new \InvalidArgumentException('El filtro auditoria_simi acepta correcto, incorrecto o pendiente.');
+    }
+    $simiOk = static fn(array $r): bool => $simi === '' || (string) ($r['estado_simi'] ?? '') === $simiStates[$simi];
     $in = fn($date): bool => is_string($date) && $date >= $period['desde'] && $date <= $period['hasta'];
-    $occupied = array_values(array_filter($rows, fn(array $r): bool => $in($r['ingreso'])));
-    $vacated = array_values(array_filter($rows, fn(array $r): bool => $r['estado'] === 'recibido' && $in($r['egreso'])));
+    $occupied = array_values(array_filter($rows, fn(array $r): bool => $in($r['ingreso']) && ($state === '' || $r['estado'] === $state) && $simiOk($r)));
+    $vacated = array_values(array_filter($rows, fn(array $r): bool => $r['estado'] === 'recibido' && $in($r['egreso']) && $simiOk($r)));
     $sum = static fn(array $list): array => ['cantidad' => count($list), 'canon' => $canon = array_sum(array_map(static fn(array $r): int => (int) $r['canon'], $list)), 'canon_promedio' => $list ? (int) round($canon / count($list)) : 0];
     $stock = static fn(string $iso): int => count(array_filter($rows, static fn(array $r): bool => $r['ingreso'] && $r['ingreso'] <= $iso && !($r['estado'] === 'recibido' && (!$r['egreso'] || $r['egreso'] <= $iso))));
     $byDestination = static function (array $list) use ($sum): array {
@@ -332,7 +353,7 @@ final class MetricsApi
     $so = $sum($occupied);
     $sd = $sum($vacated);
     $out = [
-      'filtros' => array_filter($filters),
+      'filtros' => array_filter($filters + ['estado' => $state, 'auditoria_simi' => $simi, 'arrendatario' => $text('arrendatario'), 'inmueble' => $text('inmueble'), 'contrato' => $text('contrato')]),
       'resumen' => [
         'ocupaciones' => $so,
         'desocupaciones' => $sd,
@@ -349,8 +370,37 @@ final class MetricsApi
     ];
     if ($detail) {
       $names = (array) ($snapshot['funcionarios'] ?? []);
-      $keep = ['id', 'contrato', 'estado', 'ingreso', 'egreso', 'fin', 'canon', 'admin', 'tipo', 'destinacion', 'gestion', 'funcionario', 'direccion', 'arrendatario', 'inmueble'];
-      $map = static fn(string $kind): \Closure => static fn(array $r): array => ['movimiento' => $kind] + array_intersect_key($r, array_flip($keep)) + ['nombre_funcionario' => (string) ($names[$r['funcionario']] ?? '')];
+      // Mismas columnas del detalle de Ocupaciones/Desocupaciones del panel.
+      $map = static fn(string $kind): \Closure => static fn(array $r): array => [
+        'movimiento' => $kind,
+        'id' => $r['id'],
+        'contrato' => $r['contrato'],
+        'estado' => $r['estado'],
+        'ingreso' => $r['ingreso'],
+        'egreso' => $r['egreso'],
+        'fecha_entrega' => $r['entrega'] ?? null,
+        'inicio_contrato' => $r['inicio'] ?? null,
+        'fecha_recibo' => $r['recibo'] ?? null,
+        'fin' => $r['fin'],
+        'duracion_meses' => $r['meses'] ?? null,
+        'dias_gracia' => $r['dias_gracia'] ?? null,
+        'dias_gracia_fuente' => (string) ($r['dias_gracia_fuente'] ?? ''),
+        'porcentaje_derechos' => $r['derechos'] ?? null,
+        'porcentaje_administracion' => $r['tasa_admin'] ?? null,
+        'canon' => (int) $r['canon'],
+        'admin' => (int) $r['admin'],
+        'total' => (int) $r['canon'] + (int) $r['admin'],
+        'tipo' => $r['tipo'],
+        'destinacion' => $r['destinacion'],
+        'gestion' => $r['gestion'],
+        'funcionario' => $r['funcionario'],
+        'nombre_funcionario' => (string) ($names[$r['funcionario']] ?? ''),
+        'direccion' => $r['direccion'],
+        'arrendatario' => $r['arrendatario'],
+        'inmueble' => $r['inmueble'],
+        'estado_simi' => (string) ($r['estado_simi'] ?? '') ?: 'Sin auditar',
+        'observaciones_simi' => (string) ($r['obs_simi'] ?? ''),
+      ];
       $out['detalle'] = array_merge(array_map($map('ocupacion'), $occupied), array_map($map('desocupacion'), $vacated));
     }
     return $out;
@@ -447,6 +497,12 @@ final class MetricsApi
     $cut = ($lastDay > $this->today ? $this->today : $lastDay)->format('Y-m-d');
     $report = ($this->sources['presupuesto'])($id, (string) ($employee['id_cargo'] ?? ''), $year, $month, $cut);
     return self::ok(['reporte' => 'presupuesto', 'funcionario' => ['id' => $id, 'nombre' => (string) $employee['name']], 'anio' => $year, 'mes' => $month, 'fecha_corte' => $cut] + $report);
+  }
+
+  /** Minúsculas sin tildes, como `fold()` de admin-contract-movements.js (sin iconv: translitera distinto en cada servidor). */
+  private static function fold(string $value): string
+  {
+    return trim(strtr(mb_strtolower($value, 'UTF-8'), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']));
   }
 
   /** @return list<string> meses YYYY-MM del periodo */

@@ -38,11 +38,11 @@ $sources = [
     ],
   ],
   'contratos' => static fn(): array => [
-    'columns' => ['id', 'contrato', 'estado', 'ingreso', 'egreso', 'fin', 'canon', 'tipo', 'destinacion', 'gestion', 'funcionario', 'direccion', 'arrendatario', 'inmueble', 'admin'],
+    'columns' => ['id', 'contrato', 'estado', 'ingreso', 'egreso', 'fin', 'canon', 'tipo', 'destinacion', 'gestion', 'funcionario', 'direccion', 'arrendatario', 'inmueble', 'admin', 'meses', 'dias_gracia', 'dias_gracia_fuente', 'estado_simi', 'obs_simi', 'derechos', 'tasa_admin'],
     'rows' => [
-      [1, 'A', 'entregado', '2026-03-01', null, null, 2000000, 'Apartamento', 'Vivienda', '', '10', '', '', '', 0],
-      [2, 'B', 'recibido', '2025-01-01', '2026-03-08', null, 1500000, 'Local', 'Comercio', '', '10', '', '', '', 0],
-      [3, 'C', 'por_recibir', '2025-06-01', null, null, 1000000, 'Casa', 'Vivienda', '', '20', '', '', '', 0],
+      [1, '873', 'entregado', '2026-03-01', null, null, 2000000, 'Apartamento', 'Vivienda', '', '10', 'Torres de San José C 32', 'Ricardo José Vásquez', '10680', 220000, 12, 0, 'contrato', 'Correcto', '', 20.0, 10.0],
+      [2, 'B', 'recibido', '2025-01-01', '2026-03-08', null, 1500000, 'Local', 'Comercio', '', '10', '', 'Otra Persona', '', 0, null, null, '', '', '', null, null],
+      [3, 'C', 'por_recibir', '2025-06-01', null, null, 1000000, 'Casa', 'Vivienda', '', '20', '', '', '', 0, null, null, '', '', '', null, null],
     ],
     'funcionarios' => ['10' => 'Ana'],
   ],
@@ -97,6 +97,18 @@ $check($quotes['aprobadas']['cantidad'] === 1 && $quotes['aprobadas']['administr
 $contracts = $api->handle('GET', ['reporte' => 'contratos'], $auth)['body']['data'];
 $check($contracts['resumen']['ocupaciones']['cantidad'] === 1 && $contracts['resumen']['desocupaciones']['canon'] === 1500000, 'contratos: ocupaciones y desocupaciones');
 $check($contracts['resumen']['inventario_arrendado_al_cierre'] === 2 && $contracts['resumen']['por_desocupar_hoy'] === 1, 'contratos: inventario y por desocupar');
+
+$contracts = $api->handle('GET', ['reporte' => 'contratos', 'detalle' => '1', 'arrendatario' => 'vasquez'], $auth)['body']['data'];
+$row = $contracts['detalle'][0] ?? [];
+$check(count($contracts['detalle']) === 1 && $row['contrato'] === '873', 'contratos: arrendatario sin tildes ni mayúsculas');
+$check($row['total'] === 2220000 && $row['duracion_meses'] === 12 && $row['dias_gracia'] === 0 && $row['porcentaje_derechos'] === 20.0 && $row['porcentaje_administracion'] === 10.0 && $row['estado_simi'] === 'Correcto', 'contratos: detalle con las columnas del panel');
+$check(count($api->handle('GET', ['reporte' => 'contratos', 'detalle' => '1', 'inmueble' => 'san jose'], $auth)['body']['data']['detalle']) === 1, 'contratos: inmueble busca también en la dirección');
+$check(count($api->handle('GET', ['reporte' => 'contratos', 'detalle' => '1', 'contrato' => '87'], $auth)['body']['data']['detalle']) === 1, 'contratos: número de contrato parcial');
+$byState = $api->handle('GET', ['reporte' => 'contratos', 'estado' => 'Por recibir'], $auth)['body']['data']['resumen'];
+$check($byState['ocupaciones']['cantidad'] === 0 && $byState['desocupaciones']['cantidad'] === 1 && $byState['inventario_arrendado_al_cierre'] === 2, 'contratos: el estado solo filtra ocupaciones, como en el panel');
+$bySimi = $api->handle('GET', ['reporte' => 'contratos', 'auditoria_simi' => 'pendiente'], $auth)['body']['data']['resumen'];
+$check($bySimi['ocupaciones']['cantidad'] === 0 && $bySimi['desocupaciones']['cantidad'] === 1, 'contratos: auditoría SIMI pendiente');
+$check($api->handle('GET', ['reporte' => 'contratos', 'estado' => 'vendido'], $auth)['status'] === 400, 'contratos: estado desconocido responde 400');
 
 $cost = $api->handle('GET', ['reporte' => 'costo_entrega_recibo'], $auth)['body']['data']['resumen'];
 $check($cost['comision'] === 200000 && $cost['derechos'] === 100000 && $cost['beneficio_neto'] === 260000, 'costo entrega y recibo: comisión + derechos menos gastos');
