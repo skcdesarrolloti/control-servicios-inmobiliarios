@@ -265,6 +265,75 @@ final class MetricsApiDocsView
   }
 
   /**
+   * Documento para el PDF (HtmlPdfRenderer + api-docs-document.css): todos los apartados o solo uno.
+   * Las URL de ejemplo usan el año en curso; nunca incluye tokens.
+   */
+  public static function documentHtml(string $endpoint, ?string $group, string $generatedBy, ?\DateTimeImmutable $now = null): string
+  {
+    $e = static fn($value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+    $now = ($now ?? new \DateTimeImmutable('now'))->setTimezone(new \DateTimeZone('America/Bogota'));
+    $groups = $group !== null && isset(self::GROUPS[$group]) ? [$group => self::GROUPS[$group]] : self::GROUPS;
+    $year = $now->format('Y');
+    $example = static function (string $report, array $config) use ($endpoint, $year): string {
+      $query = ['reporte' => $report];
+      if ($config['period'] === 'standard') $query['anio'] = $year;
+      if ($config['period'] === 'budget') $query += ['anio' => $year, 'mes' => '1', 'funcionario' => 'ID'];
+      foreach ($config['filters'] as [$param, $type]) {
+        if ($type === 'check') $query[$param] = '1';
+      }
+      return $endpoint . '?' . http_build_query($query);
+    };
+    $table = static function (array $head, array $rows) use ($e): string {
+      $html = '<table class="apd-table"><thead><tr>';
+      foreach ($head as $cell) $html .= '<th>' . $e($cell) . '</th>';
+      $html .= '</tr></thead><tbody>';
+      foreach ($rows as $row) {
+        $html .= '<tr><td><code>' . $e($row[0]) . '</code></td>';
+        foreach (array_slice($row, 1) as $cell) $html .= '<td>' . $e($cell) . '</td>';
+        $html .= '</tr>';
+      }
+      return $html . '</tbody></table>';
+    };
+    $scope = count($groups) === 1 ? (string) reset($groups)[0] : 'Todos los apartados';
+
+    $html = '<header class="apd-cover"><p class="apd-brand">SKC SuCasa Inmobiliaria</p><h1>Documentación API externas</h1>'
+      . '<p class="apd-sub">' . $e($scope) . ' · Generado el ' . $e($now->format('d/m/Y H:i')) . ' por ' . $e($generatedBy) . '</p></header>';
+    $html .= '<section class="apd-block"><h2>Acceso</h2><table class="apd-facts"><tbody>'
+      . '<tr><th>URL</th><td><code>' . $e($endpoint) . '</code></td></tr>'
+      . '<tr><th>Método</th><td><code>GET</code>; el reporte va en <code>reporte=</code></td></tr>'
+      . '<tr><th>Cabecera</th><td><code>X-Api-Key: &lt;token&gt;</code> o <code>Authorization: Bearer &lt;token&gt;</code></td></tr>'
+      . '<tr><th>Periodo</th><td><code>mes=AAAA-MM</code>, <code>anio=AAAA</code> o <code>desde</code>/<code>hasta</code> (AAAA-MM o AAAA-MM-DD). Sin periodo: mes en curso hasta hoy.</td></tr>'
+      . '<tr><th>Formato</th><td>JSON UTF-8; fechas AAAA-MM-DD; valores en pesos enteros.</td></tr>'
+      . '</tbody></table><p class="apd-note">El token lo entrega Desarrollo TI por un canal privado: no va en la URL ni en este documento. Cada aplicación tiene el suyo.</p>'
+      . '<h3>Excel y Power BI</h3><ol class="apd-steps">'
+      . '<li>Excel: Datos › Obtener datos › De otras fuentes › De la web. Power BI: Obtener datos › Web.</li>'
+      . '<li>Elegir Avanzado y pegar la URL del reporte.</li>'
+      . '<li>En Parámetros de encabezado de solicitud HTTP escribir <code>X-Api-Key</code> y, al lado, el token.</li>'
+      . '<li>En Power Query abrir <code>data</code> y la lista que se necesite (<code>mensual</code>, <code>detalle</code>…) y elegir A la tabla.</li>'
+      . '<li>Expandir las columnas y Cerrar y cargar. Con Actualizar se traen los datos del día.</li></ol></section>';
+
+    foreach ($groups as [$title, $subtitle, , $reports]) {
+      $html .= '<section class="apd-group"><h2 class="apd-group-title">' . $e($title) . ' <small>' . $e($subtitle) . '</small></h2>';
+      foreach ($reports as $report) {
+        $config = self::REPORTS[$report];
+        $html .= '<article class="apd-report"><h3>' . $e($config['title']) . ' <code>reporte=' . $e($report) . '</code></h3>'
+          . '<p class="apd-lead">' . $e($config['lead']) . '</p><ul class="apd-rules">';
+        foreach ($config['rules'] as $rule) $html .= '<li>' . $e($rule) . '</li>';
+        $html .= '</ul><p class="apd-label">Ejemplo</p><pre class="apd-code">' . $e($example($report, $config)) . '</pre>';
+        if ($config['filters'] !== []) {
+          $html .= '<p class="apd-label">Filtros</p>' . $table(['Filtro', 'Uso'], array_map(static fn(array $f): array => [$f[0], $f[4]], $config['filters']));
+        }
+        $html .= '<p class="apd-label">Qué devuelve (dentro de data)</p>' . $table(['Campo', 'Significado'], $config['fields']) . '</article>';
+      }
+      $html .= '</section>';
+    }
+
+    $html .= '<section class="apd-block apd-errors"><h2>Errores</h2><p class="apd-lead">Si algo falla, la respuesta trae "success": false, un message en español y un error_code.</p>'
+      . $table(['HTTP', 'error_code', 'Causa'], self::ERRORS) . '</section>';
+    return $html;
+  }
+
+  /**
    * @param string $endpoint URL completa de metrics-api.php
    * @param int $activeTokens tokens válidos en METRICS_API_TOKENS (nunca los tokens mismos)
    * @param list<array{id:string,name:string}> $employees funcionarios del panel para los filtros
@@ -291,8 +360,26 @@ final class MetricsApiDocsView
           <?php else: ?>
             <span class="scm-apidoc-status is-off"><?= $icon('error') ?>Sin token configurado</span>
           <?php endif; ?>
+          <button type="button" class="scm-cm-btn" data-scm-api-docs-pdf><?= $icon('picture_as_pdf') ?><span>Exportar PDF</span></button>
         </div>
       </header>
+
+      <div class="scm-apidoc-modal" data-scm-api-docs-modal hidden>
+        <div class="scm-apidoc-modal-box" role="dialog" aria-modal="true" aria-labelledby="scm-apidoc-modal-title">
+          <header class="scm-apidoc-modal-head">
+            <h2 id="scm-apidoc-modal-title"><?= $icon('picture_as_pdf') ?>Exportar PDF</h2>
+            <label class="scm-apidoc-modal-scope"><span>Contenido</span>
+              <select data-scm-api-docs-pdf-scope>
+                <option value="">Todos los apartados</option>
+                <?php foreach (self::GROUPS as $key => [$title]): ?><option value="<?= $e($key) ?>">Solo <?= $e($title) ?></option><?php endforeach; ?>
+              </select>
+            </label>
+            <a class="scm-cm-btn" data-scm-api-docs-pdf-download hidden><?= $icon('download') ?><span>Descargar</span></a>
+            <button type="button" class="scm-apidoc-modal-close" data-scm-api-docs-pdf-close aria-label="Cerrar"><?= $icon('close') ?></button>
+          </header>
+          <div class="scm-apidoc-modal-body" data-scm-api-docs-pdf-body></div>
+        </div>
+      </div>
 
       <nav class="scm-apidoc-tabs" role="tablist" aria-label="Apartados de la API">
         <?php foreach (self::GROUPS as $key => [$title, $subtitle, $groupIcon]): ?>

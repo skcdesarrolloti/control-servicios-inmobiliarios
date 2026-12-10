@@ -5,7 +5,7 @@ API de **solo lectura** para que otras aplicaciones (Power BI, Excel, Google She
 - **URL:** `https://sucasainmobiliaria.com.co/control-servicios-inmobiliarios/public/metrics-api.php`
 - **Método:** `GET`
 - **Formato:** JSON (UTF-8). Fechas `YYYY-MM-DD`, valores en pesos colombianos enteros, sin IVA donde se indica.
-- **Dentro del panel:** Métricas › **Documentación API externas** (permiso `metricas_api_docs`, se habilita por cargo) tiene un apartado por grupo del menú (Casos, Mantenimiento, Servicios públicos, Contratos, Presupuesto y ejecución) con las reglas, los campos y un armador de consultas para copiar la URL de cada reporte. Vista: `src/Modules/Metrics/MetricsApiDocsView.php`, `public/assets/css/api-docs.css`, `public/assets/js/admin-api-docs.js`. Nunca muestra los tokens, solo cuántos hay activos.
+- **Dentro del panel:** Métricas › **Documentación API externas** (permiso `metricas_api_docs`, se habilita por cargo) tiene un apartado por grupo del menú (Casos, Mantenimiento, Servicios públicos, Contratos, Presupuesto y ejecución) con las reglas, los campos y un armador de consultas para copiar la URL de cada reporte. Vista: `src/Modules/Metrics/MetricsApiDocsView.php`, `public/assets/css/api-docs.css`, `public/assets/js/admin-api-docs.js`. Nunca muestra los tokens, solo cuántos hay activos. «Exportar PDF» genera en el servidor (acción `scm_metrics_api_docs_pdf`, `HtmlPdfRenderer` + `public/assets/css/api-docs-document.css`) la documentación completa o de un apartado y la muestra en un popup con Descargar.
 - **Código:** `public/metrics-api.php` → `src/Modules/Metrics/MetricsApi.php`. Usa las mismas clases que el panel, así que las cifras coinciden con lo que se ve en pantalla.
 
 ## Autenticación

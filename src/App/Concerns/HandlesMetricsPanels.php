@@ -90,6 +90,34 @@ trait HandlesMetricsPanels
     return $metrics->preventive($fromTs, $toTs, (array) ($payload['items'] ?? []), $queues) + $this->reviewCompliance($to);
   }
 
+  /** PDF de Métricas › Documentación API externas: todos los apartados o solo `apartado`. */
+  public function ajax_handler_metrics_api_docs_pdf(): void
+  {
+    $this->verifyCsrf();
+    if (!$this->canAccessDashboardTab('metricas_api_docs')) {
+      $this->jsonFail('No tienes permiso para ver la documentación de la API.');
+    }
+    $group = sanitize_key((string) ($_POST['apartado'] ?? ''));
+    $group = isset(\SCM\Modules\Metrics\MetricsApiDocsView::GROUPS[$group]) ? $group : null;
+    $html = \SCM\Modules\Metrics\MetricsApiDocsView::documentHtml(rtrim((string) SCM_BASE_URL, '/') . '/metrics-api.php', $group, (string) \SCM\Core\Auth::user());
+    $root = dirname(__DIR__, 3);
+    $bytes = \SCM\Support\HtmlPdfRenderer::render($html, 'Documentación API externas', [
+      'stylesheets' => [$root . '/public/assets/css/api-docs-document.css'], 'external_fonts' => false,
+      'body_class' => 'apd-page', 'wrapper_class' => 'apd-root', 'container_class' => 'apd-container', 'allow_fallback' => false,
+    ]);
+    if ($bytes === null) {
+      $this->jsonFail('No se pudo generar el PDF. Verifica el servicio de PDF e intenta nuevamente.');
+    }
+    if (ob_get_level() > 0) ob_end_clean();
+    header_remove('Content-Type');
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: inline; filename="documentacion-api-' . ($group ?? 'completa') . '.pdf"');
+    header('Content-Length: ' . (string) strlen($bytes));
+    header('Cache-Control: private, max-age=0, must-revalidate');
+    echo $bytes;
+    exit;
+  }
+
   /** Cumplimiento del mes en que termina el periodo. @return array{stats:?array,statsYear:int,statsMonth:int} */
   private function reviewCompliance(string $to): array
   {

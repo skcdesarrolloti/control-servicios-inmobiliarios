@@ -109,7 +109,73 @@
       }
     }
 
+    // Exportar PDF: lo genera el servidor (scm_metrics_api_docs_pdf) y se ve en un popup del panel con Descargar.
+    var modal = root.querySelector("[data-scm-api-docs-modal]");
+    var modalBody = root.querySelector("[data-scm-api-docs-pdf-body]");
+    var scope = root.querySelector("[data-scm-api-docs-pdf-scope]");
+    var download = root.querySelector("[data-scm-api-docs-pdf-download]");
+    var pdfUrl = "";
+    var pdfRequest = 0;
+    function message(text, isError) {
+      modalBody.innerHTML = "";
+      var p = document.createElement("p");
+      p.className = "scm-apidoc-modal-msg" + (isError ? " is-error" : "");
+      p.textContent = text;
+      modalBody.appendChild(p);
+    }
+    function loadPdf() {
+      var app = document.getElementById("scm-app");
+      var core = window.SCMAdminCore;
+      var runtime = core && app ? core.parseRuntime(app) : null;
+      if (pdfUrl) { URL.revokeObjectURL(pdfUrl); pdfUrl = ""; }
+      download.hidden = true;
+      if (!runtime) { message("No se pudo leer la configuración del panel. Recarga la página.", true); return; }
+      var request = ++pdfRequest;
+      message("Generando el PDF…", false);
+      var body = new FormData();
+      body.append("action", "scm_metrics_api_docs_pdf");
+      body.append("nonce", runtime.nonce || "");
+      body.append("apartado", scope.value);
+      fetch(runtime.ajaxUrl || "", { method: "POST", body: body, credentials: "same-origin" }).then(function (response) {
+        if ((response.headers.get("Content-Type") || "").indexOf("application/pdf") === 0) return response.blob();
+        return response.json().then(function (json) {
+          throw new Error((json && json.data && json.data.message) || "No se pudo generar el PDF.");
+        }, function () { throw new Error("No se pudo generar el PDF."); });
+      }).then(function (blob) {
+        if (request !== pdfRequest) return;
+        pdfUrl = URL.createObjectURL(blob);
+        modalBody.innerHTML = "";
+        var frame = document.createElement("iframe");
+        frame.title = "Documentación API externas";
+        frame.src = pdfUrl;
+        modalBody.appendChild(frame);
+        download.href = pdfUrl;
+        download.download = "documentacion-api-" + (scope.value || "completa") + ".pdf";
+        download.hidden = false;
+      }).catch(function (error) {
+        if (request === pdfRequest) message(error.message, true);
+      });
+    }
+    function closeModal() {
+      modal.hidden = true;
+      pdfRequest++;
+      modalBody.innerHTML = "";
+      if (pdfUrl) { URL.revokeObjectURL(pdfUrl); pdfUrl = ""; }
+    }
+    scope.addEventListener("change", loadPdf);
+    modal.addEventListener("click", function (event) {
+      if (event.target === modal || event.target.closest("[data-scm-api-docs-pdf-close]")) closeModal();
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !modal.hidden) closeModal();
+    });
+
     root.addEventListener("click", function (event) {
+      if (event.target.closest("[data-scm-api-docs-pdf]")) {
+        modal.hidden = false;
+        loadPdf();
+        return;
+      }
       var tab = event.target.closest("[data-scm-api-docs-view]");
       if (tab) {
         show(tab.getAttribute("data-scm-api-docs-view"), true);

@@ -242,6 +242,53 @@
 #scm-app .scm-apidoc-split .scm-apidoc-output { margin: 16px 0; }
 #scm-app .scm-apidoc-split .scm-apidoc-form { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 
+/* El panel quita las viñetas de las listas: aquí se devuelven. */
+#scm-app .scm-apidoc ul.scm-apidoc-defs { list-style: disc; }
+#scm-app .scm-apidoc ol.scm-apidoc-steps { list-style: decimal; }
+#scm-app .scm-apidoc-defs li, #scm-app .scm-apidoc-steps li { display: list-item; }
+
+#scm-app .scm-apidoc-modal[hidden] { display: none; }
+#scm-app .scm-apidoc-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 30, 54, 0.55);
+}
+#scm-app .scm-apidoc-modal-box {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, 100%);
+  height: min(92vh, 1000px);
+  overflow: hidden;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(15, 30, 54, 0.3);
+}
+#scm-app .scm-apidoc-modal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--cm-line);
+}
+#scm-app .scm-apidoc-modal-head h2 { display: flex; align-items: center; gap: 8px; margin: 0 auto 0 0; font-size: 15px; font-weight: 700; color: #0f172a; }
+#scm-app .scm-apidoc-modal-head h2 .material-symbols-outlined { color: #b91c1c; }
+#scm-app .scm-apidoc-modal-scope { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #475569; }
+#scm-app .scm-apidoc-modal-scope select { height: 36px; padding: 0 10px; border: 1px solid var(--cm-line); border-radius: 10px; background: #fff; font-size: 13px; }
+#scm-app .scm-apidoc-modal-head a[hidden] { display: none; }
+#scm-app .scm-apidoc-modal-head a { text-decoration: none; }
+#scm-app .scm-apidoc-modal-close { display: inline-flex; padding: 6px; border: 0; border-radius: 10px; background: transparent; cursor: pointer; }
+#scm-app .scm-apidoc-modal-close:hover { background: var(--cm-soft); }
+#scm-app .scm-apidoc-modal-body { flex: 1; min-height: 0; background: #f1f5f9; }
+#scm-app .scm-apidoc-modal-body iframe { width: 100%; height: 100%; border: 0; }
+#scm-app .scm-apidoc-modal-msg { margin: 0; padding: 40px; text-align: center; font-size: 13px; color: #475569; }
+#scm-app .scm-apidoc-modal-msg.is-error { color: #b91c1c; }
+
 @media (max-width: 1100px) {
   #scm-app .scm-apidoc-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #scm-app .scm-apidoc-split { grid-template-columns: minmax(0, 1fr); }

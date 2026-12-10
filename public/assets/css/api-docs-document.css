@@ -1,0 +1,40 @@
+/* PDF de Métricas › Documentación API externas (MetricsApiDocsView::documentHtml + HtmlPdfRenderer). */
+@page { size: letter; margin: 14mm 13mm 16mm; }
+* { box-sizing: border-box; }
+body.apd-page { margin: 0; color: #0f172a; font-family: "Helvetica Neue", Arial, sans-serif; font-size: 9.5pt; line-height: 1.45; }
+.apd-root, .apd-container { width: 100%; }
+
+.apd-cover { margin-bottom: 14px; padding-bottom: 10px; border-bottom: 2px solid #0f1e36; }
+.apd-brand { margin: 0; font-size: 8pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; }
+.apd-cover h1 { margin: 2px 0 4px; font-size: 19pt; color: #0f1e36; }
+.apd-sub { margin: 0; font-size: 8.5pt; color: #64748b; }
+
+h2 { margin: 0 0 8px; font-size: 13pt; color: #0f1e36; }
+h3 { margin: 12px 0 6px; font-size: 10.5pt; color: #0f1e36; }
+.apd-block { margin-bottom: 14px; break-inside: avoid; page-break-inside: avoid; }
+.apd-group { margin-top: 16px; }
+.apd-group-title { padding: 7px 10px; border-radius: 6px; background: #0f1e36; color: #fff; break-after: avoid; page-break-after: avoid; }
+.apd-group-title small { font-size: 8.5pt; font-weight: 400; color: #cbd5e1; }
+
+.apd-report { margin: 10px 0 14px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px; }
+.apd-report h3 { margin-top: 0; }
+.apd-report h3, .apd-label { break-after: avoid; page-break-after: avoid; }
+.apd-lead { margin: 0 0 6px; color: #475569; }
+.apd-rules, .apd-steps { margin: 0 0 8px; padding-left: 16px; }
+.apd-rules { list-style: disc; }
+.apd-steps { list-style: decimal; }
+.apd-rules li, .apd-steps li { margin-bottom: 2px; }
+.apd-label { margin: 8px 0 4px; font-size: 8pt; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #64748b; }
+.apd-note { margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; background: #f8fafc; color: #475569; font-size: 8.5pt; }
+
+code { padding: 0 3px; border-radius: 3px; background: #f1f5f9; color: #0f1e36; font-family: "Courier New", monospace; font-size: 8.5pt; }
+.apd-code { margin: 0; padding: 6px 8px; border-radius: 6px; background: #0f1e36; color: #e2e8f0; font-family: "Courier New", monospace; font-size: 8pt; white-space: pre-wrap; word-break: break-all; }
+
+.apd-table, .apd-facts { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+.apd-table th { padding: 4px 6px; border-bottom: 1px solid #cbd5e1; background: #f8fafc; text-align: left; font-size: 7.5pt; color: #475569; }
+.apd-table td { padding: 4px 6px; border-bottom: 1px solid #eef2f7; vertical-align: top; }
+.apd-table td:first-child { width: 34%; }
+.apd-table tr, .apd-facts tr { break-inside: avoid; page-break-inside: avoid; }
+.apd-facts th { width: 18%; padding: 4px 6px; text-align: left; font-size: 7.5pt; text-transform: uppercase; color: #64748b; vertical-align: top; }
+.apd-facts td { padding: 4px 6px; }
+.apd-errors .apd-table td:first-child { width: 8%; }
