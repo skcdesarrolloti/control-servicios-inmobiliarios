@@ -401,8 +401,20 @@
                 setStatus(createStatus, 'ok', '');
               });
             }
-            document.getElementById('create-clear').addEventListener('click', function() {
-              if (!window.confirm('¿Estás seguro de que deseas borrar los datos del formulario?')) return;
+            // Confirmación en el mismo botón (dos toques): window.confirm no se muestra en el navegador interno de
+            // WhatsApp y devuelve false, así que el botón no hacía nada.
+            var clearBtn = document.getElementById('create-clear');
+            var clearLabel = clearBtn.textContent;
+            var clearTimer = null;
+            clearBtn.addEventListener('click', function() {
+              if (!clearTimer) {
+                clearBtn.textContent = '¿Borrar todo? Toca otra vez';
+                clearTimer = window.setTimeout(function() { clearTimer = null; clearBtn.textContent = clearLabel; }, 4000);
+                return;
+              }
+              window.clearTimeout(clearTimer);
+              clearTimer = null;
+              clearBtn.textContent = clearLabel;
               resetCreateForm();
             });
 

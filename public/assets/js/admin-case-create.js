@@ -6,7 +6,20 @@
   const mediaIcon = kind => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">${kind === 'image' ? '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/>' : kind === 'paste' ? '<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/>' : '<path d="M8 3h7l5 5v13H4V3h4Zm6 0v6h6M8 13h8M8 17h6"/>'}</svg>`;
   const pickMedia = (target, label, kind) => `<button type="button" data-pick-media="${target}" class="scm-case-media-button">${mediaIcon(kind)}${label}</button>`;
   let draftDatabase;
+  // Copia local (IndexedDB, con archivos) y copia en el servidor sin archivos (server-drafts.js → scm_form_drafts).
+  // Al leer gana la más reciente según su vencimiento (24 h desde el último guardado); en empate, la local.
   const draftStore = async (scope, value) => {
+    const server = window.ScmServerDrafts;
+    if (!server) return localDraftStore(scope, value);
+    const key = `crear-caso:${scope}`;
+    if (value === null) { server.remove(key); return localDraftStore(scope, null); }
+    if (value !== undefined) { server.put(key, value); return localDraftStore(scope, value); }
+    const [local, remote] = await Promise.all([localDraftStore(scope).then(v => ({ok: true, v}), () => ({ok: false, v: null})), server.get(key)]);
+    const chosen = server.pick(local.v, remote, saved => saved.expires);
+    if (!local.ok && !chosen.value) throw new Error("No se pudo abrir el autoguardado.");
+    return chosen.fromServer && chosen.value ? {...chosen.value, fromServer: true} : chosen.value;
+  };
+  const localDraftStore = async (scope, value) => {
     if (!draftDatabase) draftDatabase = new Promise((resolve, reject) => {
       const request = indexedDB.open('scm-panel-case-drafts', 1);
       request.onupgradeneeded = () => request.result.createObjectStore('drafts', {keyPath: 'scope'});
@@ -607,7 +620,7 @@
         const hasContent = hasSelection() || snapshot.query || snapshot.sourceText || snapshot.images.length || snapshot.documents.length || snapshot.sourceImages.length || Object.values(snapshot.fields).some(Boolean);
         draftStatus.textContent = 'Guardando borrador…';
         draftWrites = draftWrites.then(() => draftStore(draftScope, hasContent ? snapshot : null)).then(() => {
-          if (current.isConnected && !draftFinished) draftStatus.textContent = hasContent ? 'Borrador guardado en este navegador. Se puede recuperar durante 24 horas, incluidos los archivos.' : 'El borrador se guardará en este navegador durante 24 horas.';
+          if (current.isConnected && !draftFinished) draftStatus.textContent = hasContent ? 'Borrador guardado: los archivos en este navegador y lo escrito también en el servidor. Se puede recuperar durante 24 horas.' : 'El borrador se guardará en este navegador durante 24 horas.';
           return true;
         }).catch(() => { if (current.isConnected) draftStatus.textContent = 'No se pudo autoguardar. Mantén este formulario abierto para conservar los datos y archivos.'; return false; });
         return await draftWrites;
@@ -774,7 +787,7 @@
             current.querySelector('[data-attachments]').hidden = form.elements.has_attachments.value !== 'Si';
             fileInputs.forEach(input => { input.disabled = form.elements.has_attachments.value !== 'Si'; });
             renderAiSources(); renderFiles(); form.elements.id_empleado.onchange();
-            draftStatus.textContent = hasSelection() ? 'Borrador recuperado, incluidos los archivos. Revisa los datos antes de crear el caso.' : 'Borrador recuperado. Selecciona nuevamente el contrato, la copropiedad o el inmueble para continuar.';
+            draftStatus.textContent = (saved.fromServer ? 'Borrador recuperado del servidor (guardado en otro equipo). Los archivos no viajan entre equipos: agrégalos de nuevo. ' : hasSelection() ? 'Borrador recuperado, incluidos los archivos. ' : 'Borrador recuperado. ') + (hasSelection() ? 'Revisa los datos antes de crear el caso.' : 'Selecciona nuevamente el contrato, la copropiedad o el inmueble para continuar.');
           }
         } catch (_) { draftStatus.textContent = 'El autoguardado no está disponible en este navegador. Mantén abierto el formulario para conservarlo.'; }
         finally { searchInput.disabled = searchBy.disabled = current.querySelector('[data-search-button]').disabled = false; }

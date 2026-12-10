@@ -4953,7 +4953,7 @@
             },
           );
           message(
-            "Restauré el borrador de este caso, incluidas las fotos de la " + cfg.lower + ".",
+            payload._fromServer ? "Restauré el borrador de este caso guardado en otro equipo. Las fotos no viajan entre equipos: agrégalas de nuevo." : "Restauré el borrador de este caso, incluidas las fotos de la " + cfg.lower + ".",
             false,
           );
           if (typeof form._scmAfterDraftRestore === "function") form._scmAfterDraftRestore();

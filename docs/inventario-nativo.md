@@ -36,11 +36,23 @@ Solo en inventarios tipo Nuevo, máximo 2 reportes por caso, categoría `Revisio
 
 ## Autoguardado
 
-`wp_scm_inventory_drafts`: una fila comprimida por funcionario, caso e inventario, más un respaldo. Guardar reemplaza la fila,
-por eso no crece como `wp_skc_inventory_draft_versions` del plugin. Si ya hay borrador, el autoguardado se pausa hasta elegir
-Recuperar o Empezar de nuevo. Si otro dispositivo guardó después, se pausa en lugar de sobrescribir.
+En la tabla compartida `wp_scm_form_drafts`, la misma del panel comercial (ingreso del inmueble y mandato): una fila con
+`formulario = inventario`, `clave = <caso>:<inventario>` (0 si es nuevo) e `id_empleado` real del funcionario, así que se
+recupera en cualquier equipo. `datos` guarda `{revision, hash, payload}`; la copia de respaldo va en otra fila
+(`inventario_respaldo`) y se renueva cada media hora. Guardar reemplaza la fila, por eso no crece como
+`wp_skc_inventory_draft_versions` del plugin. Se borra al guardar el inventario y vence a los 30 días. El navegador guarda
+además una copia local por si se cae la conexión.
+
+Si ya hay borrador, el autoguardado se pausa hasta elegir Recuperar o Empezar de nuevo. Si otro dispositivo guardó después,
+se pausa en lugar de sobrescribir. Los borradores que quedaron en la tabla anterior (`wp_scm_inventory_drafts`) se pasan
+a la compartida la primera vez que se abren; cuando esa tabla quede vacía se puede eliminar.
 
 El estado viaja como un solo JSON: un inventario amoblado supera `max_input_vars`.
+
+## Notificaciones
+
+**Configuración → Notificaciones internas → Entregas de inmuebles**: *Inventario registrado* (con el cobro generado),
+*Inventario editado* e *Inventario eliminado*. Solo a los funcionarios configurados, en cola; sin destinatarios no se envía nada.
 
 ## Formulario
 

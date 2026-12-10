@@ -124,6 +124,7 @@ try {
   <link rel="stylesheet" href="assets/css/ticket-completion.css?v=<?= $escape(SCM_VERSION) ?>">
   <link rel="stylesheet" href="assets/css/review-page.css?v=<?= $escape(SCM_VERSION . '-' . (string) @filemtime(__DIR__ . '/assets/css/review-page.css')) ?>">
   <script defer src="assets/js/scm-photo-compress.js?v=<?= $escape(SCM_VERSION . '-' . (string) @filemtime(__DIR__ . '/assets/js/scm-photo-compress.js')) ?>"></script>
+  <script defer src="assets/js/server-drafts.js?v=<?= $escape(SCM_VERSION . '-' . (string) @filemtime(__DIR__ . '/assets/js/server-drafts.js')) ?>"></script>
   <script defer src="assets/js/ticket-completion-form-state.js?v=<?= $escape(SCM_VERSION) ?>"></script>
   <script defer src="assets/js/ticket-completion-create.js?v=<?= $escape(SCM_VERSION) ?>"></script>
 </head>

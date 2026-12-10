@@ -30,7 +30,22 @@
       req.onsuccess=function() { resolve(req.result); }; req.onerror=function() { reject(req.error); };
     });
   }
+  // Copia local (IndexedDB, con fotos) y copia en el servidor sin fotos (server-drafts.js → scm_form_drafts) para
+  // seguir en otro equipo. Al leer gana la más reciente; en empate la local, que trae las fotos.
   function storage(action,key,value) {
+    var server=window.ScmServerDrafts;
+    if(!server)return indexedStore(action,key,value);
+    if(action==='put'){server.put(key,value);return indexedStore(action,key,value);}
+    if(action==='delete'){server.remove(key);return indexedStore(action,key,value);}
+    var local=indexedStore('get',key).then(function(v){return {ok:true,value:v};},function(){return {ok:false,value:null};});
+    return Promise.all([local,server.get(key)]).then(function(results){
+      var chosen=server.pick(results[0].value,results[1],function(v){return v.savedAt;});
+      if(!results[0].ok&&!chosen.value)throw new Error('Borrador local no disponible');
+      if(chosen.fromServer&&chosen.value)chosen.value._fromServer=true;
+      return chosen.value;
+    });
+  }
+  function indexedStore(action,key,value) {
     return database().then(function(db) { return new Promise(function(resolve,reject) {
       var tx=db.transaction('drafts',action==='get'?'readonly':'readwrite'), store=tx.objectStore('drafts');
       var req=action==='get'?store.get(key):action==='put'?store.put(value,key):store.delete(key);
@@ -70,7 +85,7 @@
         return cache.get(file).then(function(compressed){return {blob:compressed,name:compressed.name,lastModified:compressed.lastModified};});
       })).then(function(saved){group.files=saved;});}));})).then(function(){
         if(cleared||current!==generation)return;
-        return storage('put',key,data).then(function(){if(current===generation)message('Borrador guardado en este navegador, incluidas las fotos. '+new Date(data.savedAt).toLocaleTimeString('es-CO'));});
+        return storage('put',key,data).then(function(){if(current===generation)message('Borrador guardado: las fotos en este navegador y lo escrito también en el servidor. '+new Date(data.savedAt).toLocaleTimeString('es-CO'));});
       }).catch(function(){message('No se pudo guardar el borrador local. Conserva abierta esta página para no perder lo escrito ni las fotos.');});
       chain=chain.then(function(){return task;}); return chain;
     }
@@ -105,7 +120,7 @@
         restored.push(item);
       });
       if(restored.length)wrap.replaceChildren.apply(wrap,restored);
-      restoreFields(form,data.fields,false); refresh(); message('Borrador recuperado de este navegador, incluidas las fotos y los cambios pendientes.');
+      restoreFields(form,data.fields,false); refresh(); message(data._fromServer?'Borrador recuperado del servidor (guardado en otro equipo). Las fotos no viajan entre equipos: agrégalas de nuevo.':'Borrador recuperado de este navegador, incluidas las fotos y los cambios pendientes.');
     }
     form._actaState={save:save,clear:function(){cleared=true;++generation;clearTimeout(timer);return chain.then(function(){return storage('delete',key);}).catch(function(){message('El acta se guardó, pero no se pudo borrar el borrador local.');});}};
     function add(input,incoming){
@@ -166,14 +181,14 @@
         if(loading||cleared)return chain;
         var payload=options.snapshot();payload.savedAt=Date.now();payload.revision=options.revision||'';
         hint.textContent='Guardando borrador y fotos en este navegador…';
-        chain=chain.catch(function(){}).then(function(){if(!cleared)return storage('put',key,payload);}).then(function(){if(!cleared)hint.textContent='Borrador del caso guardado en este navegador, incluidas las fotos.';}).catch(function(){hint.textContent='No se pudo guardar el borrador. Conserva abierto el formulario para no perder lo escrito ni las fotos.';});
+        chain=chain.catch(function(){}).then(function(){if(!cleared)return storage('put',key,payload);}).then(function(){if(!cleared)hint.textContent='Borrador guardado: las fotos en este navegador y lo escrito también en el servidor.';}).catch(function(){hint.textContent='No se pudo guardar el borrador. Conserva abierto el formulario para no perder lo escrito ni las fotos.';});
         return chain;
       }
       function schedule(){if(loading){changed=true;return;}clearTimeout(timer);timer=setTimeout(save,250);}
       var ready=storage('get',key).then(function(payload){
         if(!payload||changed)return;
         if(payload.revision!==(options.revision||'')||Date.now()-payload.savedAt>7*86400000){hint.textContent='El borrador anterior venció o los datos guardados cambiaron. Se cargó la versión actual.';return;}
-        options.restore(payload);hint.textContent='Borrador del caso recuperado, incluidas las fotos.';
+        options.restore(payload);hint.textContent=payload._fromServer?'Borrador recuperado del servidor (guardado en otro equipo). Las fotos no viajan entre equipos: agrégalas de nuevo.':'Borrador del caso recuperado, incluidas las fotos.';
       }).catch(function(){hint.textContent='No se pudo recuperar el borrador local.';}).finally(function(){loading=false;if(changed)schedule();});
       form.addEventListener('input',schedule);form.addEventListener('change',schedule);
       form.addEventListener('click',function(){queueMicrotask(function(){if(!loading)schedule();});});

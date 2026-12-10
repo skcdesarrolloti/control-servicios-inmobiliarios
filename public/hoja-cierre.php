@@ -110,5 +110,5 @@ echo (new ClosingSheetPageView())->render($context, $service->options(), [
     'save' => SuCasaControlServiciosInmobiliarios::AJAX_CLOSING_SHEET_TENANT_SAVE,
   ],
   'css' => array_map($asset, ['assets/css/review-page.css', 'assets/css/closing-sheet.css', 'assets/css/closing-documents.css']),
-  'js' => array_map($asset, ['assets/js/form-draft.js', 'assets/js/scm-photo-compress.js', 'assets/js/closing-sheet.js', 'assets/js/closing-sheet-tenant.js', 'assets/js/closing-documents.js']),
+  'js' => array_map($asset, ['assets/js/server-drafts.js', 'assets/js/form-draft.js', 'assets/js/scm-photo-compress.js', 'assets/js/closing-sheet.js', 'assets/js/closing-sheet-tenant.js', 'assets/js/closing-documents.js']),
 ]);

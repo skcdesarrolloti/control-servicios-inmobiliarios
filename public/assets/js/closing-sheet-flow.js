@@ -89,15 +89,52 @@
       var warning = breaches > 0 && state === "Aprobada"
         ? "La hoja tiene " + (breaches === 1 ? "una excepción" : breaches + " excepciones") + " en la lista de chequeo (las justificaciones están en rojo al inicio). "
         : "";
-      if (!window.confirm(warning + "¿Confirmas que la hoja queda " + String(state).toLowerCase() + "? Se avisará a quien la hizo.")) return;
+      // Confirmación dentro de la página: el navegador interno de WhatsApp (y Safari cuando bloquea cuadros) hace que
+      // window.confirm devuelva false sin mostrarse, y Aprobar/No aprobar no hacían nada.
+      return askConfirm(form, warning + "¿Confirmas que la hoja queda " + String(state).toLowerCase() + "? Se avisará a quien la hizo.", state, function () {
+        var fresh = new FormData(form);
+        fresh.set("estado", state);
+        if (state === "No aprobada" && !String(fresh.get("observacion") || "").trim()) {
+          return showError(form, "Escribe por qué no se aprueba: lo recibe quien hizo la hoja para corregirla.");
+        }
+        send(form, fresh);
+      });
     }
     // Desistir negocio: la confirmación es una casilla dentro de la misma ventana.
     var check = form.querySelector("[data-csf-confirm-check]");
     if (check && !check.checked) {
       return showError(form, "Marca la confirmación para desistir el negocio.");
     }
+    send(form, body);
+  }
+
+  function askConfirm(form, text, state, onYes) {
     showError(form, "");
-    var buttons = form.querySelectorAll("button[type=submit]");
+    var box = form.querySelector("[data-csf-confirm-box]");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "csf-confirm-box";
+      box.setAttribute("data-csf-confirm-box", "");
+      box.setAttribute("role", "alertdialog");
+      box.innerHTML = '<p data-csf-confirm-text></p><div class="cs-actions">'
+        + '<button type="button" class="cs-secondary" data-csf-confirm-no>Cancelar</button>'
+        + '<button type="button" class="cs-primary" data-csf-confirm-yes></button></div>';
+      var actions = form.querySelector(".cs-actions");
+      form.insertBefore(box, actions);
+    }
+    box.querySelector("[data-csf-confirm-text]").textContent = text;
+    var yes = box.querySelector("[data-csf-confirm-yes]");
+    yes.textContent = state === "Aprobada" ? "Sí, aprobar" : "Sí, no aprobar";
+    yes.className = state === "Aprobada" ? "cs-primary csf-approve" : "cs-primary csf-reject";
+    yes.onclick = function () { box.hidden = true; onYes(); };
+    box.querySelector("[data-csf-confirm-no]").onclick = function () { box.hidden = true; };
+    box.hidden = false;
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function send(form, body) {
+    showError(form, "");
+    var buttons = form.querySelectorAll("button[type=submit], [data-csf-confirm-yes]");
     buttons.forEach(function (button) { button.disabled = true; });
     fetch(window.location.href.replace(/#.*$/, ""), { method: "POST", body: body, credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (response) {
