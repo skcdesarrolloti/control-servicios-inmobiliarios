@@ -34,6 +34,8 @@ return [
   'manual_token' => $env('MANUAL_TOKEN', ''),
   // Secreto compartido solo con el bot de WhatsApp para la API de créditos (public/owner-credit-bot.php).
   'owner_credit_bot_secret' => $env('OWNER_CREDIT_BOT_SECRET', ''),
+  // Tokens de la API de solo lectura de Métricas (public/metrics-api.php), separados por coma: uno por app que consulta.
+  'metrics_api_tokens' => $env('METRICS_API_TOKENS', ''),
 
   'db_host' => $env('DB_HOST', ''),
   'db_port' => (int) $env('DB_PORT', '3306'),

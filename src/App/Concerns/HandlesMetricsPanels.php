@@ -50,35 +50,44 @@ trait HandlesMetricsPanels
       $this->jsonFail('Métrica no válida.');
     }
     try {
-      $metrics = new \SCM\Modules\Metrics\MaintenanceMetricsReport($this->db);
-      [$fromTs, $toTs, $from, $to] = $metrics->periodFromInput(wp_unslash($_POST));
-      if ($report === 'crecimiento') {
-        $data = $metrics->growth($fromTs, $toTs);
-      } elseif ($report === 'servicios') {
-        $payload = $this->get_pending_controller()->buildServiciosPublicosPayload([]);
-        $data = $metrics->publicServices($fromTs, $toTs, (array) ($payload['items'] ?? []), (array) ($payload['configuration_items'] ?? []));
-        $data += $this->reviewCompliance($to);
-      } else {
-        $payload = $this->get_pending_controller()->buildPreventivasPayload([]);
-        $settings = $this->adminDueCalendarSettings();
-        $until = strtotime('+20 years') ?: PHP_INT_MAX;
-        $types = ['ticket_preventiva_sin_cita' => 'sin_cita', 'preventiva_cita_sin_realizar' => 'cita_sin_realizar', 'preventiva_sin_enviar' => 'sin_enviar'];
-        $queues = array_fill_keys(array_values($types), ['total' => 0, 'overdue' => 0]);
-        $events = array_merge($this->adminDuePreventivaTicketItems($settings, 0, $until), $this->adminDuePreventivaItems($settings, 0, $until));
-        foreach ($events as $event) {
-          $key = $types[(string) ($event['tipo_vencimiento'] ?? '')] ?? '';
-          if ($key === '') continue;
-          $queues[$key]['total']++;
-          if (strtolower((string) ($event['estado'] ?? '')) === 'vencido') $queues[$key]['overdue']++;
-        }
-        $data = $metrics->preventive($fromTs, $toTs, (array) ($payload['items'] ?? []), $queues);
-        $data += $this->reviewCompliance($to);
-      }
+      [$fromTs, $toTs, $from, $to] = (new \SCM\Modules\Metrics\MaintenanceMetricsReport($this->db))->periodFromInput(wp_unslash($_POST));
+      $data = $this->maintenanceMetricsData($report, $fromTs, $toTs, $to);
       $this->jsonOk(['html' => (new \SCM\Modules\Metrics\MaintenanceMetricsView())->render($report, $data, $from, $to), 'from' => $from, 'to' => $to]);
     } catch (\Throwable $exception) {
       error_log('[maintenance-metrics] ' . $exception->getMessage());
       $this->jsonFail('No se pudieron cargar las métricas.');
     }
+  }
+
+  /**
+   * Datos de Revisión preventiva (`preventiva`), Servicios públicos (`servicios`) o Crecimiento (`crecimiento`).
+   * Los comparten el panel y la API de métricas (public/metrics-api.php) para que den las mismas cifras.
+   * @return array<string,mixed>
+   */
+  public function maintenanceMetricsData(string $report, int $fromTs, int $toTs, string $to): array
+  {
+    $metrics = new \SCM\Modules\Metrics\MaintenanceMetricsReport($this->db);
+    if ($report === 'crecimiento') {
+      return $metrics->growth($fromTs, $toTs);
+    }
+    if ($report === 'servicios') {
+      $payload = $this->get_pending_controller()->buildServiciosPublicosPayload([]);
+      return $metrics->publicServices($fromTs, $toTs, (array) ($payload['items'] ?? []), (array) ($payload['configuration_items'] ?? []))
+        + $this->reviewCompliance($to);
+    }
+    $payload = $this->get_pending_controller()->buildPreventivasPayload([]);
+    $settings = $this->adminDueCalendarSettings();
+    $until = strtotime('+20 years') ?: PHP_INT_MAX;
+    $types = ['ticket_preventiva_sin_cita' => 'sin_cita', 'preventiva_cita_sin_realizar' => 'cita_sin_realizar', 'preventiva_sin_enviar' => 'sin_enviar'];
+    $queues = array_fill_keys(array_values($types), ['total' => 0, 'overdue' => 0]);
+    $events = array_merge($this->adminDuePreventivaTicketItems($settings, 0, $until), $this->adminDuePreventivaItems($settings, 0, $until));
+    foreach ($events as $event) {
+      $key = $types[(string) ($event['tipo_vencimiento'] ?? '')] ?? '';
+      if ($key === '') continue;
+      $queues[$key]['total']++;
+      if (strtolower((string) ($event['estado'] ?? '')) === 'vencido') $queues[$key]['overdue']++;
+    }
+    return $metrics->preventive($fromTs, $toTs, (array) ($payload['items'] ?? []), $queues) + $this->reviewCompliance($to);
   }
 
   /** Cumplimiento del mes en que termina el periodo. @return array{stats:?array,statsYear:int,statsMonth:int} */
