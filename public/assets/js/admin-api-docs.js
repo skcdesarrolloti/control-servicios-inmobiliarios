@@ -1,8 +1,16 @@
 (function () {
   "use strict";
 
-  // Métricas › Contratos › API de contratos: arma la URL y el comando curl de ?reporte=contratos
-  // con el periodo y los filtros elegidos. No llama a la API ni conoce el token.
+  // Métricas › Documentación API externas (MetricsApiDocsView): cambia de apartado desde las pestañas o el menú
+  // superior y arma la URL y el comando curl de cada reporte. No llama a la API ni conoce el token.
+  var MENU_VIEWS = {
+    api_docs_casos: "casos",
+    api_docs_mantenimiento: "mantenimiento",
+    api_docs_servicios: "servicios",
+    api_docs_contratos: "contratos",
+    api_docs_presupuesto: "presupuesto",
+  };
+
   function copyText(text, button) {
     var done = function () {
       if (!button) return;
@@ -20,38 +28,45 @@
     area.style.opacity = "0";
     document.body.appendChild(area);
     area.select();
-    try { document.execCommand("copy"); done(); } catch (error) { /* el usuario puede copiar a mano */ }
+    try { document.execCommand("copy"); done(); } catch (error) { /* se puede copiar a mano */ }
     document.body.removeChild(area);
   }
 
-  function init(root) {
-    if (root.getAttribute("data-scm-api-docs-ready") === "1") return;
-    root.setAttribute("data-scm-api-docs-ready", "1");
-    var endpoint = root.getAttribute("data-endpoint") || "";
-    var builder = root.querySelector("[data-scm-api-docs-builder]");
+  function initBuilder(builder, endpoint) {
+    var report = builder.getAttribute("data-report");
     var outputs = {
-      url: root.querySelector('[data-scm-api-docs-out="url"]'),
-      curl: root.querySelector('[data-scm-api-docs-out="curl"]'),
+      url: builder.querySelector('[data-scm-api-docs-out="url"]'),
+      curl: builder.querySelector('[data-scm-api-docs-out="curl"]'),
     };
     function field(name) { return builder.querySelector('[data-api-field="' + name + '"]'); }
 
     function build() {
-      var period = field("periodo").value;
-      builder.querySelectorAll("[data-api-period]").forEach(function (label) {
-        label.hidden = label.getAttribute("data-api-period") !== period;
-      });
-      var params = [["reporte", "contratos"]];
-      if (period === "mes") params.push(["mes", field("mes").value]);
-      if (period === "anio") params.push(["anio", field("anio").value]);
-      if (period === "rango") {
-        params.push(["desde", field("desde").value]);
-        params.push(["hasta", field("hasta").value]);
+      var params = [["reporte", report]];
+      var period = field("periodo");
+      if (period) {
+        builder.querySelectorAll("[data-api-period]").forEach(function (label) {
+          label.hidden = label.getAttribute("data-api-period") !== period.value;
+        });
+        if (period.value === "mes") params.push(["mes", field("mes").value]);
+        if (period.value === "anio") params.push(["anio", field("anio").value]);
+        if (period.value === "rango") {
+          params.push(["desde", field("desde").value]);
+          params.push(["hasta", field("hasta").value]);
+        }
+      } else if (field("anio") && field("mes")) {
+        // Presupuesto: año y mes de Reportes, sin periodo libre.
+        params.push(["anio", field("anio").value]);
+        params.push(["mes", field("mes").value]);
       }
-      ["destinacion", "estado", "auditoria_simi", "funcionario", "tipo", "arrendatario", "inmueble", "contrato"].forEach(function (name) {
-        var value = field(name).value.trim();
+      builder.querySelectorAll("[data-api-param]").forEach(function (input) {
+        var name = input.getAttribute("data-api-param");
+        if (input.type === "checkbox") {
+          if (input.checked) params.push([name, "1"]);
+          return;
+        }
+        var value = String(input.value || "").trim();
         if (value) params.push([name, value]);
       });
-      if (field("detalle").checked) params.push(["detalle", "1"]);
       var query = params.filter(function (pair) { return pair[1]; }).map(function (pair) {
         return pair[0] + "=" + encodeURIComponent(pair[1]);
       }).join("&");
@@ -62,18 +77,58 @@
 
     builder.addEventListener("input", build);
     builder.addEventListener("change", build);
-    root.addEventListener("click", function (event) {
-      var direct = event.target.closest("[data-scm-api-docs-copy]");
-      if (direct) {
-        copyText(direct.getAttribute("data-scm-api-docs-copy"), direct);
-        return;
-      }
+    builder.addEventListener("click", function (event) {
       var target = event.target.closest("[data-scm-api-docs-copy-target]");
-      if (target) {
-        copyText(outputs[target.getAttribute("data-scm-api-docs-copy-target")].textContent, target);
-      }
+      if (target) copyText(outputs[target.getAttribute("data-scm-api-docs-copy-target")].textContent, target);
     });
     build();
+  }
+
+  function init(root) {
+    if (root.getAttribute("data-scm-api-docs-ready") === "1") return;
+    root.setAttribute("data-scm-api-docs-ready", "1");
+    var endpoint = root.getAttribute("data-endpoint") || "";
+    root.querySelectorAll("[data-scm-api-docs-builder]").forEach(function (builder) { initBuilder(builder, endpoint); });
+
+    function show(view, syncUrl) {
+      var panel = root.querySelector('[data-scm-api-docs-panel="' + view + '"]');
+      if (!panel) return;
+      root.querySelectorAll("[data-scm-api-docs-panel]").forEach(function (item) { item.hidden = item !== panel; });
+      var tabKey = "";
+      root.querySelectorAll("[data-scm-api-docs-view]").forEach(function (tab) {
+        var active = tab.getAttribute("data-scm-api-docs-view") === view;
+        tab.setAttribute("aria-selected", active ? "true" : "false");
+        if (active) tabKey = tab.getAttribute("data-tab-key") || "";
+      });
+      if (syncUrl && tabKey) {
+        try {
+          var url = new URL(window.location.href);
+          url.searchParams.set("tab", tabKey);
+          window.history.replaceState({}, "", url.toString());
+        } catch (error) { /* URL no disponible */ }
+      }
+    }
+
+    root.addEventListener("click", function (event) {
+      var tab = event.target.closest("[data-scm-api-docs-view]");
+      if (tab) {
+        show(tab.getAttribute("data-scm-api-docs-view"), true);
+        return;
+      }
+      var direct = event.target.closest("[data-scm-api-docs-copy]");
+      if (direct) copyText(direct.getAttribute("data-scm-api-docs-copy"), direct);
+    });
+    // Opción del menú Métricas › Documentación API externas (footer.php emite el evento con su data-tab-key).
+    document.addEventListener("scm:menu-tab-selected", function (event) {
+      var view = MENU_VIEWS[String((event.detail && event.detail.tab) || "")];
+      if (view) show(view, false);
+    });
+    // Al hacer clic en el menú el evento llega 200 ms después: se cambia antes para no mostrar el apartado anterior.
+    document.addEventListener("click", function (event) {
+      var item = event.target.closest(".nav-tab-pill[data-tab-key]");
+      var view = item ? MENU_VIEWS[item.getAttribute("data-tab-key")] : "";
+      if (view) show(view, false);
+    }, true);
   }
 
   function boot() {

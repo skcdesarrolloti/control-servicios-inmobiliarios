@@ -326,8 +326,8 @@ if (empty($current_page) || $current_page === 'tickets') {
     $current_page = 'presupuestos_funcionarios';
   } elseif (in_array($tabParam, ['metricas_crecimiento', 'crecimiento', 'scm-panel-metricas-crecimiento'], true)) {
     $current_page = 'metricas_crecimiento';
-  } elseif (in_array($tabParam, ['metricas_api_contratos', 'api_contratos', 'scm-panel-metricas-api-contratos'], true)) {
-    $current_page = 'metricas_api_contratos';
+  } elseif (in_array($tabParam, ['metricas_api_docs', 'api_docs_casos', 'api_docs_mantenimiento', 'api_docs_servicios', 'api_docs_contratos', 'api_docs_presupuesto', 'scm-panel-metricas-api-docs'], true)) {
+    $current_page = str_starts_with($tabParam, 'api_docs_') ? $tabParam : 'api_docs_contratos';
   } elseif (in_array($tabParam, ['credito_propietario', 'metricas_creditos', 'creditos', 'scm-panel-credito-propietario'], true)) {
     $current_page = 'credito_propietario';
   } elseif (in_array($tabParam, ['herramienta_pse', 'generar_pse', 'pse', 'scm-panel-herramienta-pse'], true)) {
@@ -983,17 +983,6 @@ $rawNavItems = [
         'icon' => 'key',
         'perms' => ['metricas_costo_entrega_recibo'],
       ],
-      'metricas_api_contratos' => [
-        'key' => 'metricas_api_contratos',
-        'group' => 'Contratos',
-        'group_icon' => 'contract',
-        'label' => 'API de contratos',
-        'description' => 'Consulta los contratos desde Excel, Power BI u otra app',
-        'panel_id' => 'scm-panel-metricas-api-contratos',
-        'url' => $baseUrl . '/index.php?tab=metricas_api_contratos',
-        'icon' => 'api',
-        'perms' => ['metricas_api_contratos'],
-      ],
       'mis_presupuestos' => [
         'key' => 'mis_presupuestos',
         'group' => 'Presupuesto y ejecución',
@@ -1016,6 +1005,63 @@ $rawNavItems = [
         'url' => $baseUrl . '/index.php?tab=presupuestos_funcionarios',
         'icon' => 'groups',
         'perms' => ['presupuestos_funcionarios'],
+      ],
+      // Un solo panel (MetricsApiDocsView): cada opción abre su apartado con data-tab-key.
+      'api_docs_casos' => [
+        'key' => 'api_docs_casos',
+        'group' => 'Documentación API externas',
+        'group_icon' => 'api',
+        'group_description' => 'Consulta las métricas desde otras apps',
+        'label' => 'Casos',
+        'description' => 'API de indicadores de casos',
+        'panel_id' => 'scm-panel-metricas-api-docs',
+        'url' => $baseUrl . '/index.php?tab=api_docs_casos',
+        'icon' => 'confirmation_number',
+        'perms' => ['metricas_api_docs'],
+      ],
+      'api_docs_mantenimiento' => [
+        'key' => 'api_docs_mantenimiento',
+        'group' => 'Documentación API externas',
+        'group_icon' => 'api',
+        'label' => 'Mantenimiento',
+        'description' => 'Cotizaciones, revisión preventiva y costo-beneficio',
+        'panel_id' => 'scm-panel-metricas-api-docs',
+        'url' => $baseUrl . '/index.php?tab=api_docs_mantenimiento',
+        'icon' => 'build',
+        'perms' => ['metricas_api_docs'],
+      ],
+      'api_docs_servicios' => [
+        'key' => 'api_docs_servicios',
+        'group' => 'Documentación API externas',
+        'group_icon' => 'api',
+        'label' => 'Servicios públicos',
+        'description' => 'Revisiones de servicios públicos',
+        'panel_id' => 'scm-panel-metricas-api-docs',
+        'url' => $baseUrl . '/index.php?tab=api_docs_servicios',
+        'icon' => 'water_drop',
+        'perms' => ['metricas_api_docs'],
+      ],
+      'api_docs_contratos' => [
+        'key' => 'api_docs_contratos',
+        'group' => 'Documentación API externas',
+        'group_icon' => 'api',
+        'label' => 'Contratos',
+        'description' => 'Ocupaciones, desocupaciones y crecimiento',
+        'panel_id' => 'scm-panel-metricas-api-docs',
+        'url' => $baseUrl . '/index.php?tab=api_docs_contratos',
+        'icon' => 'contract',
+        'perms' => ['metricas_api_docs'],
+      ],
+      'api_docs_presupuesto' => [
+        'key' => 'api_docs_presupuesto',
+        'group' => 'Documentación API externas',
+        'group_icon' => 'api',
+        'label' => 'Presupuesto y ejecución',
+        'description' => 'Metas y cumplimiento por funcionario',
+        'panel_id' => 'scm-panel-metricas-api-docs',
+        'url' => $baseUrl . '/index.php?tab=api_docs_presupuesto',
+        'icon' => 'query_stats',
+        'perms' => ['metricas_api_docs'],
       ],
     ],
   ],

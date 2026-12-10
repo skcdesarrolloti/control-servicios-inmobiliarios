@@ -450,7 +450,7 @@ final class SuCasaControlServiciosInmobiliarios
       'metricas_por_terminar' => 'Contratos por terminar',
       'metricas_aumentos' => 'Aumentos',
       'metricas_crecimiento' => 'Crecimiento de la empresa',
-      'metricas_api_contratos' => 'API de contratos',
+      'metricas_api_docs' => 'Documentación API externas',
       'mis_presupuestos' => 'Mis presupuestos y ejecuciones',
       'presupuestos_funcionarios' => 'Presupuesto y ejecución de funcionario',
       'credito_propietario' => 'Créditos a propietarios',
@@ -474,7 +474,7 @@ final class SuCasaControlServiciosInmobiliarios
   private const DERIVED_DASHBOARD_TABS = [
     'calendario_actividades' => ['mi_calendario', 'calendario_equipo', 'vencimientos'],
     'actividades_contractuales' => ['contratos_por_terminar', 'solicitudes_terminacion', 'solicitudes_no_prorroga'],
-    'metricas' => ['metricas_casos', 'metricas_cotizaciones', 'metricas_preventivas', 'metricas_costo_entrega_recibo', 'metricas_costo_beneficio', 'metricas_servicios_publicos', 'metricas_ocupaciones', 'metricas_desocupaciones', 'metricas_ocupaciones_vs', 'metricas_crecimiento', 'metricas_api_contratos'],
+    'metricas' => ['metricas_casos', 'metricas_cotizaciones', 'metricas_preventivas', 'metricas_costo_entrega_recibo', 'metricas_costo_beneficio', 'metricas_servicios_publicos', 'metricas_ocupaciones', 'metricas_desocupaciones', 'metricas_ocupaciones_vs', 'metricas_crecimiento', 'metricas_api_docs'],
     // Panel compartido de ocupaciones y desocupaciones (una consulta para todas sus vistas), también desde Actividades de cartera.
     'metricas_contratos' => ['metricas_ocupaciones', 'metricas_desocupaciones', 'metricas_ocupaciones_vs', 'metricas_por_terminar', 'metricas_aumentos', 'cartera_ocupaciones', 'cartera_desocupaciones'],
   ];
