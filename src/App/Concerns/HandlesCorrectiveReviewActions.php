@@ -675,20 +675,24 @@ trait HandlesCorrectiveReviewActions
     $ownerName = $this->correctiveReviewFirstText([$review['destinatario'] ?? '', $ticket['propietario'] ?? '', $contract['propietario'] ?? 'Propietario']);
     $ownerEmail = $this->correctiveReviewFirstText([$review['email_destinatario'] ?? '', $ticket['correo_propietario'] ?? '', $contract['correo_propietario'] ?? '']);
 
-    $recipients = [
-      ['name' => $creatorName, 'email' => $creatorEmail, 'role' => 'creador'],
-      ['name' => $ownerName, 'email' => $ownerEmail, 'role' => 'propietario'],
-    ];
-    foreach ($this->correctiveReviewInternalEmailRecipients('revision_correctiva_creada') as $recipient) {
-      $recipients[] = [
+    // Propietario: su propio correo. Internos: un solo correo al creador con los configurados en copia.
+    $owner = $this->correctiveReviewUniqueEmailRecipients([['name' => $ownerName, 'email' => $ownerEmail, 'role' => 'propietario']]);
+    $ownerEmails = array_column($owner, 'email');
+    $configured = $this->correctiveReviewInternalEmailRecipients('revision_correctiva_creada');
+    $internal = [['name' => $creatorName, 'email' => $creatorEmail, 'role' => 'creador']];
+    foreach ($configured as $recipient) {
+      $internal[] = [
         'name' => (string) ($recipient['name'] ?? 'Administración SuCasa'),
         'email' => (string) ($recipient['email'] ?? ''),
         'role' => 'funcionario_configurado',
       ];
     }
-    $recipients = $this->correctiveReviewUniqueEmailRecipients($recipients);
-    $copies = array_column($this->correctiveReviewInternalEmailRecipients('revision_correctiva_creada'),'email');
-    $recipients = \SCM\Support\InternalEmailCopies::recipients($recipients,$copies);
+    $internal = array_values(array_filter(
+      $this->correctiveReviewUniqueEmailRecipients($internal),
+      static fn(array $r): bool => !in_array($r['email'], $ownerEmails, true)
+    ));
+    $copies = array_column($configured, 'email');
+    $recipients = array_merge($owner, \SCM\Support\InternalEmailCopies::recipients($internal, $copies));
     if ($recipients === []) {
       return 0;
     }
@@ -714,7 +718,8 @@ trait HandlesCorrectiveReviewActions
 
       $queued += $queue->enqueue((string) $recipient['email'], $subject, $html, [
         'source_module' => 'revision_correctiva',
-        'internal_action'=>'revision_correctiva_creada', 'internal_cc'=>$copies,
+        // El propietario recibe su correo sin copias internas; los funcionarios van en copia una sola vez.
+        'internal_action'=>'revision_correctiva_creada', 'internal_cc'=> $role === 'propietario' ? [] : $copies,
         'destination_name' => $name,
         'dedupe_key' => 'revision-correctiva-creada:' . $reviewId . ':' . $role,
         'payload' => [

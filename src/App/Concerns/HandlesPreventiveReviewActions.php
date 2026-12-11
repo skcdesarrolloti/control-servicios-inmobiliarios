@@ -862,16 +862,24 @@ trait HandlesPreventiveReviewActions
     if (in_array('arrendatario', $targets, true)) {
       $recipients[] = ['name' => trim((string) ($review['arrendatario'] ?? '')), 'email' => trim((string) ($review['email_arrendatario'] ?? '')), 'role' => 'arrendatario'];
     }
-    $recipients[] = ['name' => trim((string) ($review['creador'] ?? '')), 'email' => trim((string) ($review['email_creador'] ?? '')), 'role' => 'creador'];
-    $configured = $this->correctiveReviewInternalEmailRecipients('revision_preventiva_enviada');
-    foreach ($configured as $recipient) {
-      $recipients[] = ['name' => $recipient['name'], 'email' => $recipient['email'], 'role' => 'funcionario_configurado'];
-    }
     $recipients = $this->correctiveReviewUniqueEmailRecipients($recipients);
+    // Aviso interno: un solo correo al creador con los funcionarios configurados en copia
+    // (antes cada configurado recibía su correo más una copia de cada uno de los demás).
+    $configured = $this->correctiveReviewInternalEmailRecipients('revision_preventiva_enviada');
+    $copies = array_column($configured, 'email');
+    $internal = [['name' => trim((string) ($review['creador'] ?? '')), 'email' => trim((string) ($review['email_creador'] ?? '')), 'role' => 'creador']];
+    foreach ($configured as $recipient) {
+      $internal[] = ['name' => $recipient['name'], 'email' => $recipient['email'], 'role' => 'funcionario_configurado'];
+    }
+    $caseEmails = array_map(static fn(array $r): string => strtolower((string) $r['email']), $recipients);
+    $internal = array_values(array_filter(
+      $this->correctiveReviewUniqueEmailRecipients($internal),
+      static fn(array $r): bool => !in_array(strtolower((string) $r['email']), $caseEmails, true)
+    ));
+    $recipients = array_merge($recipients, \SCM\Support\InternalEmailCopies::recipients($internal, $copies));
     if ($recipients === []) {
       return 0;
     }
-    $copies = array_column($configured, 'email');
     $reviewUrl = self::signedPreventiveReviewPublicUrl($reviewId);
     $ticketLabel = trim((string) ($ticket['id_ticket'] ?? '')) ?: (string) ($ticket['_ID'] ?? '');
     $contract = trim((string) ($review['contrato'] ?? ''));
