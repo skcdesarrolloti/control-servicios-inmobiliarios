@@ -1281,6 +1281,41 @@ trait HandlesMaintenanceActions
     return strlen(strip_tags($evaluation)) > 3;
   }
 
+  /**
+   * Una cotización que sale de una revisión preventiva solo se envía después de esa revisión:
+   * devuelve el id de la preventiva vinculada que aún no se ha enviado (0 si no aplica o ya se envió).
+   *
+   * @param array<string,mixed> $quote
+   */
+  private function maintenance_quote_unsent_preventive_review(array $quote): int
+  {
+    if (!str_contains(strtolower(trim((string) ($quote['tipo_mantenimiento'] ?? ''))), 'prevent')) {
+      return 0;
+    }
+    $table = $this->db->table('jet_cct_revision_preventiva');
+    if (!$this->table_exists($table)) {
+      return 0;
+    }
+    $reviewId = (int) trim((string) ($quote['id_revision'] ?? ''));
+    if ($reviewId <= 0) {
+      $ticketRef = trim((string) ($quote['id_ticket'] ?? ''));
+      if ($ticketRef === '') {
+        return 0;
+      }
+      $ticketTable = $this->db->table('jet_cct_tickets');
+      $ticket = $this->db->getRow("SELECT * FROM `{$ticketTable}` WHERE `_ID` = ? OR TRIM(COALESCE(`id_ticket`, '')) = ? LIMIT 1", [(int) $ticketRef, $ticketRef]);
+      $reviewId = (int) trim((string) ($ticket['id_revision_preventiva'] ?? ''));
+    }
+    if ($reviewId <= 0) {
+      return 0;
+    }
+    $review = $this->db->getRow("SELECT `_ID`, `se_envio` FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$reviewId]);
+    if (!is_array($review)) {
+      return 0;
+    }
+    return \SCM\Modules\PreventiveReview\PreventiveReviewChecklist::wasSent($review) ? 0 : $reviewId;
+  }
+
   /** @return array<int,array<string,string>> */
   private function maintenance_quote_unit_options(): array
   {
@@ -3172,6 +3207,11 @@ trait HandlesMaintenanceActions
       $yaEnviada = in_array(strtolower(trim((string) ($quote['se_envio'] ?? ''))), ['si', 'sí', '1', 'true', 'enviada', 'enviado'], true);
       if ($yaEnviada && $estadoActual === 'esperando respuesta') {
         throw new \DomainException('Esta cotización ya fue enviada y está esperando respuesta.');
+      }
+
+      $pendingPreventive = $this->maintenance_quote_unsent_preventive_review($quote);
+      if ($pendingPreventive > 0) {
+        throw new \DomainException('Primero envía la revisión preventiva #' . $pendingPreventive . ' al propietario y al arrendatario; después podrás enviar esta cotización del arreglo encontrado en esa revisión.');
       }
 
       $destinatario = $this->maintenance_quote_clean($_POST['destinatario'] ?? ($quote['destinatario'] ?? ''));
