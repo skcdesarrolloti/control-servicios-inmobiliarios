@@ -19,6 +19,7 @@
 .scm-inv-field input, .scm-inv-field select, .scm-inv-field textarea,
 .scm-inv-card > textarea { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 14px; box-sizing: border-box; }
 .scm-inv-hint { margin: 0; color: #64748b; font-size: 13px; }
+.scm-inv-hint[data-inventory-missing-review] { margin: 0 0 12px; padding: 10px 12px; border: 1px solid #fde68a; border-radius: 10px; background: #fffbeb; color: #92400e; }
 .scm-inv-base { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .scm-inv-base .scm-inv-field { flex: 1 1 240px; }
 .scm-inv-boundary { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; align-items: end; margin-bottom: 8px; }

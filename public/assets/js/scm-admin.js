@@ -3866,7 +3866,7 @@
       editFormAttr: "data-delivery-review-edit",
       versionAttr: "data-delivery-review-version",
       draftPrefix: "revision-entrega-draft",
-      deleteNote: " Se desvincula del caso, del contrato y de la ficha del inmueble.",
+      deleteText: "La revisión deja de estar disponible (queda en la papelera) y se desvincula del caso, del contrato, de la ficha del inmueble y del inventario.",
       wizard: true,
       extras: bindDeliveryReviewForm,
     },
@@ -3979,6 +3979,19 @@
       var rows = rowsOf(list);
       while (rows.length > count) rows.pop().remove();
       renumber(list);
+    }
+    // Fila quitada que aún se puede recuperar con "Deshacer".
+    var undoState = null;
+    function clearUndo() {
+      if (undoState && undoState.box.isConnected) undoState.box.remove();
+      undoState = null;
+    }
+    // Al quitar o recuperar una ficha de habitación o baño, la cantidad del piso (paso Inmueble) sigue a las fichas.
+    function syncCountInput(list) {
+      var key = (list.getAttribute("data-delivery-list") || "").replace(/^esp-/, "");
+      if (!/^(habitacion|bano)_p\d+$/.test(key)) return;
+      var input = form.querySelector('[data-delivery-count="' + key + '"]');
+      if (input) input.value = String(rowsOf(list).length);
     }
     // Ajusta las fichas a la cantidad indicada: agrega las que falten y solo quita fichas vacías.
     function syncCount(input) {
@@ -4111,6 +4124,7 @@
       var add = event.target.closest("[data-delivery-add]");
       if (add) {
         event.preventDefault();
+        clearUndo();
         var row = addRow(add.getAttribute("data-delivery-add"), false);
         if (row) {
           var first = row.querySelector("select, input:not([type=checkbox]), textarea");
@@ -4124,9 +4138,31 @@
         event.preventDefault();
         var current = remove.closest("[data-delivery-row]");
         var list = current.parentElement;
+        clearUndo();
+        // La ficha se puede recuperar: queda un aviso con "Deshacer" en su lugar hasta el siguiente cambio.
+        var undoBox = document.createElement("div");
+        undoBox.className = "scm-delivery-undo";
+        undoBox.setAttribute("data-delivery-undo-box", "");
+        undoBox.setAttribute("role", "status");
+        undoBox.innerHTML = "<span>Se quitó " + escHtml((current.querySelector("[data-delivery-row-title]") || {}).textContent || "la fila") + ".</span>" +
+          '<button type="button" class="scm-delivery-link" data-delivery-undo>Deshacer</button>';
+        list.insertBefore(undoBox, current);
+        undoState = { row: current, list: list, box: undoBox };
         current.remove();
         renumber(list);
+        syncCountInput(list);
         helpers.scheduleSave();
+        return;
+      }
+      if (event.target.closest("[data-delivery-undo]")) {
+        event.preventDefault();
+        if (undoState && undoState.box.isConnected) {
+          undoState.list.insertBefore(undoState.row, undoState.box);
+          renumber(undoState.list);
+          syncCountInput(undoState.list);
+          helpers.scheduleSave();
+        }
+        clearUndo();
         return;
       }
       var all = event.target.closest("[data-delivery-all]");
@@ -4150,7 +4186,9 @@
         helpers.scheduleSave();
       }
     });
+    form.addEventListener("input", clearUndo);
     form.addEventListener("change", function (event) {
+      clearUndo();
       if (event.target.matches("[data-delivery-floors-input]")) ensureFloors(parseInt(event.target.value, 10) || 1, false);
       if (event.target.matches("[data-delivery-count]")) syncCount(event.target);
       if (event.target.matches("[data-delivery-type]")) event.target.removeAttribute("data-auto");
@@ -4167,6 +4205,7 @@
       return { floors: floorBlocks().length, rows: counts };
     };
     form._scmBeforeDraftRestore = function (extra) {
+      clearUndo();
       if (extra && extra.floors) ensureFloors(Number(extra.floors) || 1, true);
       var counts = (extra && extra.rows) || {};
       Object.keys(counts).forEach(function (key) {

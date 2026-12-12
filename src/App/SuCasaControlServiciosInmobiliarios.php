@@ -777,6 +777,11 @@ final class SuCasaControlServiciosInmobiliarios
             'description' => 'Cuando se edita una revisión antes de la ocupación ya registrada. Solo reciben aviso los funcionarios seleccionados aquí.',
             'channel' => 'Email interno en cola',
           ],
+          'revision_entrega_eliminada' => [
+            'label' => 'Revisión antes de la ocupación eliminada',
+            'description' => 'Cuando se elimina la revisión antes de la ocupación de un caso de entrega. Se conserva en la papelera y se desvincula del caso, el contrato y el inventario.',
+            'channel' => 'Email interno en cola',
+          ],
           'inventario_creado' => [
             'label' => 'Inventario registrado',
             'description' => 'Cuando se registra un inventario desde un caso de entrega (o el inventario anterior desde un caso de recibo). Incluye el cobro administrativo generado, si lo hubo.',

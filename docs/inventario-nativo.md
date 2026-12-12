@@ -5,10 +5,13 @@ el mismo CCT `inventario` con las mismas claves de fila, así que los inventario
 
 ## Dónde se usa
 
-- **Caso de entrega**: *Acciones del caso → Complementarias → Crear o gestionar inventario*.
+- **Caso de entrega**: *Acciones del caso → Complementarias → Crear o gestionar inventario*. Si el caso aún no tiene
+  revisión antes de la ocupación, el formulario lo avisa (no bloquea); cuando la revisión se registre, el inventario y su
+  reporte quedan enlazados a ella.
 - **Actividades administrativas → Proceso de entrega**: listados de *Revisiones antes de la ocupación* e *Inventarios*
   (ver y editar en popup, los dos). Filtros por contrato, inmueble SIMI y caso (número exacto), propietario, arrendatario,
   funcionario y fechas; contrato, propietario y arrendatario que falten en el registro se toman del contrato (`id_contrato`).
+  En la búsqueda y los filtros de texto, `%` y `_` se buscan como texto (`Database::escapeLike`), no como comodines.
   Editar aparece con `inventory_manage` o `delivery_review_manage`.
 - **Caso de recibo**: *Complementarias → Crear inventario anterior*, solo si el contrato no tiene inventario (o para seguir
   gestionando el creado desde ese caso). Queda tipo **Anterior**, sin reporte administrativo, con `incluir_anexos = No`,
@@ -44,7 +47,14 @@ recupera en cualquier equipo. `datos` guarda `{revision, hash, payload}`; la cop
 además una copia local por si se cae la conexión.
 
 Si ya hay borrador, el autoguardado se pausa hasta elegir Recuperar o Empezar de nuevo. Si otro dispositivo guardó después,
-se pausa en lugar de sobrescribir. Los borradores que quedaron en la tabla anterior (`wp_scm_inventory_drafts`) se pasan
+se pausa en lugar de sobrescribir. Mientras está en pausa (sin elegir, sin conexión o con conflicto), lo que se escribe se
+guarda en este equipo en otra clave (`…:en-pausa`), que no reemplaza el borrador pendiente; al volver a abrir se ofrece la
+copia más reciente de las tres (servidor, local o en pausa).
+
+El borrador guarda la versión del inventario sobre la que se escribió (`version`, el `cct_modified`). Si al editar el
+inventario ya se guardó después con otros cambios, el aviso lo dice y ofrece **Usar la versión guardada** o **Recuperar de
+todas formas** (que reemplazará esos cambios al guardar). Los borradores anteriores a este cambio no traen versión y se
+ofrecen como siempre. Los borradores que quedaron en la tabla anterior (`wp_scm_inventory_drafts`) se pasan
 a la compartida la primera vez que se abren; cuando esa tabla quede vacía se puede eliminar.
 
 El estado viaja como un solo JSON: un inventario amoblado supera `max_input_vars`.

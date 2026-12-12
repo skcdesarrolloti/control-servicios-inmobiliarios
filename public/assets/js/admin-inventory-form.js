@@ -36,6 +36,9 @@
     var runtime = helpers.runtime || {};
     var ticket = helpers.caseBtn.dataset.ticketPk || "";
     var localKey = ["scm", "inventario", (document.querySelector("[data-scm-draft-user]") || { dataset: {} }).dataset.scmDraftUser || "", ticket, config.inventoryId || "nuevo"].join(":");
+    // Copia local de lo que se escribe mientras el autoguardado está en pausa (sin elegir borrador, sin conexión
+    // o con conflicto). No reemplaza el borrador pendiente: va en otra clave y se ofrece al volver a abrir.
+    var pausedKey = localKey + ":en-pausa";
     var draft = { ready: false, blocked: false, revision: 0, last: "", timer: 0, saving: false, stopped: false };
     var voice = { target: "", mode: "", text: "", rows: [], message: "", dictation: false, recorder: null, stream: null, recognition: null, timer: 0, heard: "" };
     // Usabilidad: selector de espacios, fila quitada que se puede recuperar y errores que se marcan en vivo
@@ -766,24 +769,43 @@
     function draftAction() {
       return (runtime.actions && runtime.actions.inventory_draft) || "scm_inventario_borrador";
     }
+    // `version` es la del inventario sobre el que se escribió el borrador: si otro lo guardó después, se avisa antes de recuperarlo.
     function snapshot() {
-      return JSON.stringify({ state: { data: state.data, boundaries: state.boundaries, sections: state.sections, furniture: state.furniture }, pane: paneId, extra: extraSections });
+      return JSON.stringify({ state: { data: state.data, boundaries: state.boundaries, sections: state.sections, furniture: state.furniture }, pane: paneId, extra: extraSections, version: config.version || "" });
+    }
+    function draftVersion(payload) {
+      try {
+        var saved = typeof payload === "string" ? JSON.parse(payload) : payload;
+        return saved && typeof saved.version === "string" ? saved.version : null;
+      } catch (e) {
+        return null;
+      }
+    }
+    function staleDraft(payload) {
+      var version = draftVersion(payload);
+      return !!config.editing && version !== null && version !== (config.version || "");
     }
     function setStatus(text) {
       draft.statusText = text;
       var node = root.querySelector("[data-draft-status]");
       if (node) node.textContent = text;
     }
-    function localSave(json) {
-      try { window.localStorage.setItem(localKey, JSON.stringify({ at: Date.now(), json: json })); } catch (e) { /* cuota o modo privado */ }
+    function localSave(json, key) {
+      try { window.localStorage.setItem(key || localKey, JSON.stringify({ at: Date.now(), json: json })); } catch (e) { /* cuota o modo privado */ }
     }
-    function localRead() {
-      try { return JSON.parse(window.localStorage.getItem(localKey) || "null"); } catch (e) { return null; }
+    function localRead(key) {
+      try { return JSON.parse(window.localStorage.getItem(key || localKey) || "null"); } catch (e) { return null; }
     }
-    function localClear() {
-      try { window.localStorage.removeItem(localKey); } catch (e) { /* nada */ }
+    function localClear(key) {
+      try { window.localStorage.removeItem(key || localKey); } catch (e) { /* nada */ }
+    }
+    function pausedSave() {
+      if (draft.stopped) return;
+      localSave(snapshot(), pausedKey);
+      setStatus("Autoguardado en pausa: lo nuevo se guarda solo en este equipo.");
     }
     function changed() {
+      if (draft.ready && draft.blocked) pausedSave();
       if (!draft.ready || draft.blocked || draft.stopped) return;
       localSave(snapshot());
       setStatus("Cambios sin guardar…");
@@ -809,6 +831,7 @@
           draft.revision = result.revision;
           draft.last = json;
           localClear();
+          localClear(pausedKey);
           setStatus("Guardado " + new Date().toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit" }));
         })
         .catch(function () { setStatus("Sin conexión: guardado en este dispositivo"); })
@@ -831,7 +854,10 @@
       if (draft.conflict) {
         node.innerHTML = '<div class="scm-inv-banner is-warn"><span>Este borrador se guardó desde otro dispositivo. Para no sobrescribirlo, el autoguardado se pausó.</span><button type="button" class="scm-acta-button scm-acta-secondary" data-draft-reload>Traer el otro borrador</button></div>';
       } else if (draft.pending) {
-        node.innerHTML = '<div class="scm-inv-banner"><span>Tienes un borrador guardado el ' + esc(new Date(draft.pending.at).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" })) + '. El autoguardado está en pausa hasta que elijas.</span><button type="button" class="scm-acta-button" data-draft-restore>Recuperar</button><button type="button" class="scm-acta-button scm-acta-secondary" data-draft-discard>Empezar de nuevo</button></div>';
+        var when = esc(new Date(draft.pending.at).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" }));
+        node.innerHTML = staleDraft(draft.pending.payload)
+          ? '<div class="scm-inv-banner is-warn"><span>Tienes un borrador guardado el ' + when + ', pero el inventario se guardó después con otros cambios (desde otro equipo o por otro funcionario). Si lo recuperas y guardas, reemplazará esos cambios. El autoguardado está en pausa hasta que elijas.</span><button type="button" class="scm-acta-button scm-acta-secondary" data-draft-restore>Recuperar de todas formas</button><button type="button" class="scm-acta-button" data-draft-discard>Usar la versión guardada</button></div>'
+          : '<div class="scm-inv-banner"><span>Tienes un borrador guardado el ' + when + '. El autoguardado está en pausa hasta que elijas; mientras tanto, lo nuevo se guarda solo en este equipo.</span><button type="button" class="scm-acta-button" data-draft-restore>Recuperar</button><button type="button" class="scm-acta-button scm-acta-secondary" data-draft-discard>Empezar de nuevo</button></div>';
       } else {
         node.innerHTML = "";
       }
@@ -839,23 +865,21 @@
     function loadDraft() {
       post(draftAction(), { operation: "get" }).then(function (result) {
         var server = result.draft;
-        var local = localRead();
         draft.revision = server ? server.revision : 0;
-        var serverAt = server ? server.updated_at * 1000 : 0;
-        if (local && local.json && local.at > serverAt) {
-          draft.pending = { at: local.at, payload: local.json };
-        } else if (server) {
-          draft.pending = { at: serverAt, payload: server.payload };
-        }
+        // Se ofrece la copia más reciente: la del servidor, la local o la que se escribió con el autoguardado en pausa.
+        var candidates = [localRead(), localRead(pausedKey)].filter(function (item) { return item && item.json; }).map(function (item) { return { at: item.at, payload: item.json }; });
+        if (server) candidates.push({ at: server.updated_at * 1000, payload: server.payload });
+        candidates.sort(function (a, b) { return b.at - a.at; });
+        if (candidates.length) draft.pending = candidates[0];
         draft.blocked = !!draft.pending;
         draft.ready = true;
         renderBanner();
       }).catch(function () {
         // Si no se pudo consultar, no se guarda: podría sobrescribir un borrador que no se alcanzó a ver.
-        var local = localRead();
+        var local = [localRead(), localRead(pausedKey)].filter(function (item) { return item && item.json; }).sort(function (a, b) { return b.at - a.at; })[0];
         draft.ready = true;
         draft.blocked = true;
-        draft.pending = local && local.json ? { at: local.at, payload: local.json } : null;
+        draft.pending = local ? { at: local.at, payload: local.json } : null;
         renderBanner();
         setStatus("No se pudo verificar el borrador. El autoguardado está en pausa.");
       });
@@ -1133,7 +1157,9 @@
         applyDraft(draft.pending.payload);
         draft.pending = null;
         draft.blocked = false;
+        localClear(pausedKey);
         render();
+        changed();
         helpers.message("Borrador recuperado.", false);
         return;
       }
@@ -1141,11 +1167,14 @@
         confirmAction("¿Descartar el borrador?", "Se borra lo guardado y empiezas con los datos del contrato.", "Descartar").then(function (ok) {
           if (!ok) return;
           localClear();
+          localClear(pausedKey);
           post(draftAction(), { operation: "delete" }).then(function () {
             draft.pending = null;
             draft.blocked = false;
             draft.revision = 0;
             renderBanner();
+            // Lo que se escribió mientras se decidía sigue en pantalla: desde ahora se autoguarda normal.
+            if (snapshot() !== draft.last) changed();
           }).catch(function (error) { helpers.message(error.message, true); });
         });
         return;
@@ -1155,6 +1184,7 @@
           if (result.draft) { applyDraft(result.draft.payload); draft.revision = result.draft.revision; }
           draft.conflict = false;
           draft.blocked = false;
+          localClear(pausedKey);
           draft.last = snapshot();
           render();
         }).catch(function (error) { helpers.message(error.message, true); });
@@ -1281,10 +1311,11 @@
     });
 
     // Hooks del editor: al guardar con éxito se limpia; si falla, el borrador se conserva.
-    form._scmCorrectiveClearDraft = function () { draft.stopped = true; window.clearTimeout(draft.timer); localClear(); };
+    form._scmCorrectiveClearDraft = function () { draft.stopped = true; window.clearTimeout(draft.timer); localClear(); localClear(pausedKey); };
     form._scmCorrectiveSaveDraft = saveServer;
     window.addEventListener("pagehide", function () {
-      if (!form.isConnected || !draft.ready || draft.blocked || draft.stopped) return;
+      if (!form.isConnected || !draft.ready || draft.stopped) return;
+      if (draft.blocked) { if (snapshot() !== draft.last) pausedSave(); return; }
       var json = snapshot();
       if (json === draft.last) return;
       localSave(json);

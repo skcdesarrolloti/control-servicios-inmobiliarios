@@ -84,11 +84,11 @@ trait HandlesDeliveryReviewActions
     $ids = $this->correctiveReviewSplitIds((string) ($ticket['id_revision_entrega'] ?? ''));
     if ($ids) {
       $placeholders = implode(',', array_fill(0, count($ids), '?'));
-      foreach ($this->db->getResults("SELECT * FROM `{$table}` WHERE `_ID` IN ({$placeholders})", $ids) as $row) {
+      foreach ($this->db->getResults("SELECT * FROM `{$table}` WHERE `_ID` IN ({$placeholders}) AND COALESCE(`cct_status`, 'publish') <> 'trash'", $ids) as $row) {
         $byId[(string) ($row['_ID'] ?? '')] = $row;
       }
     }
-    foreach ($this->db->getResults("SELECT * FROM `{$table}` WHERE `id_ticket` = ? ORDER BY `_ID` DESC LIMIT 10", [(string) $ticketId]) as $row) {
+    foreach ($this->db->getResults("SELECT * FROM `{$table}` WHERE `id_ticket` = ? AND COALESCE(`cct_status`, 'publish') <> 'trash' ORDER BY `_ID` DESC LIMIT 10", [(string) $ticketId]) as $row) {
       $byId[(string) ($row['_ID'] ?? '')] = $row;
     }
     krsort($byId, SORT_NUMERIC);
@@ -428,6 +428,8 @@ trait HandlesDeliveryReviewActions
         $this->db->update($ticketTable, $ticketUpdate, ['_ID' => $ticketId]);
       }
       $this->deliveryReviewSyncRecords($schema, $reviewId, $insert, $input['services'], $contract, $property);
+      // Si el inventario se hizo antes que la revisión, queda enlazado a ella (y su reporte administrativo).
+      $this->deliveryReviewLinkInventories($schema, $ticketId, '', (string) $reviewId);
 
       try {
         $queued = $this->deliveryReviewEnqueueNotifications('revision_entrega_creada', $insert, $ticket, $actor, $reviewId);
@@ -493,45 +495,99 @@ trait HandlesDeliveryReviewActions
     }
   }
 
-  /** @return array<string,mixed> */
+  /**
+   * Envía la revisión a la papelera (`cct_status = trash`, como el inventario) para conservar sus datos, la desvincula
+   * del caso, el contrato, la ficha del inmueble y los inventarios del caso, deja historial y avisa a los configurados.
+   *
+   * @return array<string,mixed>
+   */
   private function deliveryReviewDelete(int $ticketId, int $reviewId): array
   {
     $schema = new SchemaInspector($this->db);
     $context = $this->deliveryReviewContext($ticketId);
     $review = $this->deliveryReviewTargetRow($context, $reviewId);
-    if ($this->db->delete($this->db->table('jet_cct_revision_entrega'), ['_ID' => $reviewId]) !== 1) {
-      throw new \DomainException('No fue posible eliminar la revisión antes de la ocupación.');
-    }
     $ticket = (array) $context['ticket'];
     $remaining = array_values(array_diff($this->correctiveReviewSplitIds((string) ($ticket['id_revision_entrega'] ?? '')), [(string) $reviewId]));
-    $ticketTable = $this->db->table('jet_cct_tickets');
-    $ticketUpdate = $schema->filterTableData($ticketTable, [
-      'id_revision_entrega' => implode(',', $remaining),
-      'estado_rev_entrega' => $remaining ? 'Si' : 'No',
-      'fecha_actualizacion' => time(),
-    ]);
-    if ($ticketUpdate) {
-      $this->db->update($ticketTable, $ticketUpdate, ['_ID' => $ticketId]);
-    }
-    $contract = (array) ($context['contract'] ?? []);
-    $contractTable = $this->db->table('jet_cct_contratos_arrendamiento');
-    if ((string) ($contract['id_revision_entrega'] ?? '') === (string) $reviewId && $schema->tableExists($contractTable)) {
-      $contractUpdate = $schema->filterTableData($contractTable, ['id_revision_entrega' => (string) (end($remaining) ?: '')]);
-      if ($contractUpdate) {
-        $this->db->update($contractTable, $contractUpdate, ['_ID' => (int) $contract['_ID']]);
-      }
-    }
-    $postId = (int) $this->correctiveReviewDigits($review['id_inmueble'] ?? '');
-    if ($postId > 0 && (string) ($this->deliveryReviewPostMeta($postId, ['id_revision_entrega'])['id_revision_entrega'] ?? '') === (string) $reviewId) {
-      $this->deliveryReviewSetPostMeta($postId, 'id_revision_entrega', (string) (end($remaining) ?: ''));
-    }
+    $next = (string) (end($remaining) ?: '');
     $actor = $this->ticketCompletionActor();
     $actorEmployeeId = $this->correctiveReviewFirstText([$actor['employee_id'] ?? '', Auth::userId()]);
-    $this->deliveryReviewHistory($schema, $ticketId, 0, $actor, $actorEmployeeId, 'Se eliminó la revisión antes de la ocupación #' . $reviewId . '.', '', '');
+    $reviewTable = $this->db->table('jet_cct_revision_entrega');
+    $nowSql = date('Y-m-d H:i:s');
+    $pdo = $this->db->pdo();
+    try {
+      $pdo->beginTransaction();
+      if ($this->db->update($reviewTable, $schema->filterTableData($reviewTable, ['cct_status' => 'trash', 'cct_modified' => $nowSql]), ['_ID' => $reviewId]) !== 1) {
+        throw new \DomainException('No fue posible eliminar la revisión antes de la ocupación.');
+      }
+      $ticketTable = $this->db->table('jet_cct_tickets');
+      $ticketUpdate = $schema->filterTableData($ticketTable, [
+        'id_revision_entrega' => implode(',', $remaining),
+        'estado_rev_entrega' => $remaining ? 'Si' : 'No',
+        'fecha_actualizacion' => time(),
+      ]);
+      if ($ticketUpdate) {
+        $this->db->update($ticketTable, $ticketUpdate, ['_ID' => $ticketId]);
+      }
+      $contract = (array) ($context['contract'] ?? []);
+      $contractTable = $this->db->table('jet_cct_contratos_arrendamiento');
+      if ((string) ($contract['id_revision_entrega'] ?? '') === (string) $reviewId && $schema->tableExists($contractTable)) {
+        $contractUpdate = $schema->filterTableData($contractTable, ['id_revision_entrega' => $next]);
+        if ($contractUpdate) {
+          $this->db->update($contractTable, $contractUpdate, ['_ID' => (int) $contract['_ID']]);
+        }
+      }
+      $postId = (int) $this->correctiveReviewDigits($review['id_inmueble'] ?? '');
+      if ($postId > 0 && (string) ($this->deliveryReviewPostMeta($postId, ['id_revision_entrega'])['id_revision_entrega'] ?? '') === (string) $reviewId) {
+        $this->deliveryReviewSetPostMeta($postId, 'id_revision_entrega', $next);
+      }
+      $this->deliveryReviewLinkInventories($schema, $ticketId, (string) $reviewId, $next);
+      $this->deliveryReviewHistory($schema, $ticketId, 0, $actor, $actorEmployeeId, 'Se eliminó la revisión antes de la ocupación #' . $reviewId . '.', (string) ($review['id_inmueble'] ?? ''), 'Se eliminó la revisión de entrega #' . $reviewId . ' del inmueble.');
+      $pdo->commit();
+    } catch (\Throwable $error) {
+      if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+      }
+      if ($error instanceof \DomainException) {
+        throw $error;
+      }
+      error_log('[revision-entrega] delete #' . $reviewId . ': ' . $error->getMessage());
+      throw new \DomainException('No fue posible eliminar la revisión antes de la ocupación.');
+    }
+    try {
+      $queued = $this->deliveryReviewEnqueueNotifications('revision_entrega_eliminada', ['cct_modified' => $nowSql] + $review, $ticket, $actor, $reviewId);
+    } catch (\Throwable $notifyError) {
+      $queued = 0;
+      error_log('[revision-entrega] notificaciones eliminación #' . $reviewId . ': ' . $notifyError->getMessage());
+    }
     return [
-      'message' => 'Revisión antes de la ocupación #' . $reviewId . ' eliminada.',
+      'message' => 'Revisión antes de la ocupación #' . $reviewId . ' eliminada.' . ($queued > 0 ? ' Correos en cola: ' . $queued . '.' : ''),
       'review_id' => (string) $reviewId,
     ];
+  }
+
+  /**
+   * Cambia la revisión enlazada en los inventarios del caso que apuntan a `$from` ('' = sin revisión) y en sus
+   * reportes administrativos, para que inventario y revisión queden enlazados sin importar cuál se hizo primero.
+   */
+  private function deliveryReviewLinkInventories(SchemaInspector $schema, int $ticketId, string $from, string $to): void
+  {
+    $inventoryTable = $this->db->table('jet_cct_inventario');
+    if ($from === $to || !$schema->tableExists($inventoryTable) || !$schema->columnExists($inventoryTable, 'id_revision_entrega')) {
+      return;
+    }
+    $match = $from === '' ? "COALESCE(`id_revision_entrega`, '') = ''" : '`id_revision_entrega` = ?';
+    $args = $from === '' ? [(string) $ticketId] : [(string) $ticketId, $from];
+    $hasReport = $schema->columnExists($inventoryTable, 'id_reporte_administrativo');
+    $rows = $this->db->getResults('SELECT `_ID`' . ($hasReport ? ', `id_reporte_administrativo`' : '') . " FROM `{$inventoryTable}` WHERE `id_ticket` = ? AND {$match} AND COALESCE(`cct_status`, 'publish') = 'publish'", $args);
+    $reports = $this->db->table('jet_cct_reportes_administrativos');
+    $linkReports = $hasReport && $schema->tableExists($reports) && $schema->columnExists($reports, 'id_rev_entrega');
+    foreach ($rows as $row) {
+      $this->db->update($inventoryTable, ['id_revision_entrega' => $to], ['_ID' => (int) $row['_ID']]);
+      $reportId = (int) ($row['id_reporte_administrativo'] ?? 0);
+      if ($linkReports && $reportId > 0) {
+        $this->db->update($reports, ['id_rev_entrega' => $to], ['_ID' => $reportId]);
+      }
+    }
   }
 
   /**
@@ -728,13 +784,15 @@ trait HandlesDeliveryReviewActions
 
   /**
    * Correos de Notificaciones internas → Entregas. Al crear se avisa también a quien la registró;
-   * al editar solo a los funcionarios configurados para "Revisión antes de la ocupación editada".
+   * al editar o eliminar, solo a los funcionarios configurados para ese evento.
    *
    * @param array<string,mixed> $review @param array<string,mixed> $ticket @param array<string,mixed> $actor
    */
   private function deliveryReviewEnqueueNotifications(string $event, array $review, array $ticket, array $actor, int $reviewId): int
   {
     $created = $event === 'revision_entrega_creada';
+    $deleted = $event === 'revision_entrega_eliminada';
+    [$verb, $participle] = $created ? ['registró', 'registrada'] : ($deleted ? ['eliminó', 'eliminada'] : ['editó', 'editada']);
     $configured = $this->correctiveReviewInternalEmailRecipients($event);
     $recipients = $created ? [['name' => trim((string) ($actor['name'] ?? '')), 'email' => trim((string) ($actor['email'] ?? '')), 'role' => 'creador']] : [];
     foreach ($configured as $recipient) {
@@ -746,11 +804,12 @@ trait HandlesDeliveryReviewActions
     if ($recipients === []) {
       return 0;
     }
-    $reviewUrl = self::signedDeliveryReviewPublicUrl($reviewId);
+    // Una revisión eliminada ya no abre: el correo va sin botón.
+    $reviewUrl = $deleted ? '' : self::signedDeliveryReviewPublicUrl($reviewId);
     $ticketLabel = trim((string) ($ticket['id_ticket'] ?? '')) ?: (string) ($ticket['_ID'] ?? '');
     $contract = trim((string) ($review['contrato'] ?? ''));
     $address = trim((string) ($review['direccion'] ?? ''));
-    $subject = 'Revisión antes de la ocupación ' . ($created ? 'registrada' : 'editada') . ($contract !== '' ? ' del contrato #' . $contract : '') . ($ticketLabel !== '' ? ' - caso #' . $ticketLabel : '');
+    $subject = 'Revisión antes de la ocupación ' . $participle . ($contract !== '' ? ' del contrato #' . $contract : '') . ($ticketLabel !== '' ? ' - caso #' . $ticketLabel : '');
     $actorName = trim((string) ($actor['name'] ?? '')) ?: 'Un funcionario';
     $services = DeliveryReviewForm::values($review['servicios_publicos'] ?? '');
     $e = static fn(string $value): string => \SCM\Support\EmailTemplate::e($value);
@@ -764,11 +823,11 @@ trait HandlesDeliveryReviewActions
       $role = (string) ($recipient['role'] ?? 'destinatario');
       $intro = $role === 'creador'
         ? 'Registraste la revisión antes de la ocupación #' . $reviewId . '. El siguiente paso del proceso de entrega es el inventario inicial del inmueble.'
-        : '<b>' . $e($actorName) . '</b> ' . ($created ? 'registró' : 'editó') . ' la revisión antes de la ocupación #' . $reviewId
+        : '<b>' . $e($actorName) . '</b> ' . $verb . ' la revisión antes de la ocupación #' . $reviewId
           . ($contract !== '' ? ' del contrato <b>#' . $e($contract) . '</b>' : '') . ($address !== '' ? ', inmueble ubicado en <b>' . $e($address) . '</b>' : '') . '.';
       $content = '<p style="margin:0 0 16px;font-weight:600;">Apreciado(a) ' . $e($name) . ':</p>'
         . '<p style="margin:0 0 14px;line-height:1.65;">' . $intro . '</p>' . $details;
-      $html = \SCM\Support\EmailTemplate::render($subject, $content, ['buttons' => [['url' => $reviewUrl, 'label' => 'Ver revisión antes de la ocupación']]]);
+      $html = \SCM\Support\EmailTemplate::render($subject, $content, $reviewUrl !== '' ? ['buttons' => [['url' => $reviewUrl, 'label' => 'Ver revisión antes de la ocupación']]] : []);
       $queued += $queue->enqueue((string) $recipient['email'], $subject, $html, [
         'source_module' => 'revision_entrega',
         'internal_action' => $event,
@@ -967,7 +1026,7 @@ trait HandlesDeliveryReviewActions
         <?php endforeach; ?>
       </ol>
       <div class="scm-prev-progress" aria-hidden="true"><span data-prev-progress></span></div>
-      <p class="scm-delivery-autosave"><span class="material-symbols-outlined" aria-hidden="true">cloud_done</span>Lo que escribas se guarda solo en este equipo mientras terminas; puedes cerrar y continuar después.</p>
+      <p class="scm-delivery-autosave"><span class="material-symbols-outlined" aria-hidden="true">cloud_done</span>Lo que escribas se guarda solo en este equipo y en el servidor mientras terminas: puedes cerrar y continuar después, también desde otro equipo.</p>
 
       <section class="scm-prev-step" data-prev-step="inmueble">
         <header><h3><?= $editing ? 'Editando revisión antes de la ocupación #' . $h((string) $reviewId) : 'Nueva revisión antes de la ocupación' ?></h3><p>Confirma los datos del inmueble. Lo que ya estaba en el contrato aparece diligenciado.</p></header>
@@ -1001,7 +1060,7 @@ trait HandlesDeliveryReviewActions
           </fieldset>
         </div>
         <label class="scm-delivery-field"><span>Enlace del registro fotográfico *</span><input type="url" name="registro_fotografico" required maxlength="500" value="<?= $h($v('registro_fotografico')) ?>" placeholder="https://drive.google.com/drive/folders/…"></label>
-        <p class="scm-prev-muted">Sube las fotos a la carpeta del inmueble en Drive y pega aquí el enlace compartido. <a href="https://drive.google.com/drive/u/1/folders/1gqJf1QJcd2zxF4yZF46ZeU-I8JbKCwBi" target="_blank" rel="noopener">Abrir Drive de registros fotográficos</a></p>
+        <p class="scm-prev-muted">Sube las fotos a la carpeta del inmueble en Drive y pega aquí el enlace compartido. <a href="https://drive.google.com/drive/folders/1gqJf1QJcd2zxF4yZF46ZeU-I8JbKCwBi" target="_blank" rel="noopener">Abrir Drive de registros fotográficos</a></p>
       </section>
 
       <section class="scm-prev-step" data-prev-step="linderos" hidden>

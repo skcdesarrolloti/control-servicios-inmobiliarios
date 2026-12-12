@@ -37,7 +37,7 @@ final class DeliveryReviewPublicView
     }
     $table = $this->db->table('jet_cct_revision_entrega');
     $review = (new SchemaInspector($this->db))->tableExists($table)
-      ? ($this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$reviewId]) ?: [])
+      ? ($this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? AND COALESCE(`cct_status`, 'publish') <> 'trash' LIMIT 1", [$reviewId]) ?: [])
       : [];
     if (!$review) {
       return $this->error('Revisión no encontrada', 'No encontramos una revisión antes de la ocupación con ese número.', 404);

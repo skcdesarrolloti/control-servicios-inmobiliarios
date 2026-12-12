@@ -39,7 +39,7 @@ final class LeaseContractCreateView
       . $this->select('gestion_inmueble', 'Gestión' . self::REQ, $o['gestion_inmueble'], (string) $v['gestion_inmueble'], true)
       . '<label class="!sp-block sm:!sp-col-span-2 lg:!sp-col-span-3"><span class="' . $ui::LABEL . '">Registro fotográfico' . self::REQ . '</span><div class="!sp-flex !sp-flex-wrap !sp-gap-2"><input class="' . $ui::INPUT . ' !sp-flex-1 !sp-min-w-[220px]" name="registro_fotografico" type="url" required value="' . esc_attr((string) $v['registro_fotografico']) . '" placeholder="https://drive.google.com/..." data-lease-photo-input>'
         . '<a class="' . self::SMALL_BUTTON . (filter_var($v['registro_fotografico'], FILTER_VALIDATE_URL) ? '' : ' !sp-hidden') . '" href="' . esc_attr(filter_var($v['registro_fotografico'], FILTER_VALIDATE_URL) ? (string) $v['registro_fotografico'] : '#') . '" target="_blank" rel="noopener noreferrer" data-lease-photo-link>Abrir carpeta</a>'
-        . '<a class="' . self::SMALL_BUTTON . '" href="https://drive.google.com/drive/u/1/folders/1gqJf1QJcd2zxF4yZF46ZeU-I8JbKCwBi" target="_blank" rel="noopener noreferrer">Drive de registros fotográficos</a></div></label>');
+        . '<a class="' . self::SMALL_BUTTON . '" href="https://drive.google.com/drive/folders/1gqJf1QJcd2zxF4yZF46ZeU-I8JbKCwBi" target="_blank" rel="noopener noreferrer">Drive de registros fotográficos</a></div></label>');
 
     $html .= $this->section('Condiciones del contrato', ''
       . $this->text('valor_canon', 'Canon' . self::REQ, (string) $v['valor_canon'], ' required inputmode="numeric"')

@@ -22,7 +22,8 @@ Asistente por pasos con autoguardado (también las filas agregadas) en el navega
 Servicios → Resumen**.
 
 - Inmueble: **cantidad de pisos** (columna `piso`, numérica 1–10) y **habitaciones y baños por piso** (al crear salen
-  de lo registrado en el inmueble, en el piso 1), parqueadero, depósito y enlace del registro fotográfico. El meta `piso`
+  de lo registrado en el inmueble, en el piso 1), parqueadero, depósito y enlace del registro fotográfico (el botón
+  "Abrir Drive de registros fotográficos" no fija la cuenta de Google con `/u/1/`: abre con la cuenta activa). El meta `piso`
   de WordPress no se usa ni se modifica (puede ser el piso donde queda el apartamento).
 - Linderos: conjunto, torre, inmueble (obligatorio), parqueaderos y depósitos (solo si aplica).
 - Espacios: los exteriores (conjunto, torre y fachada) se registran una vez; todo lo interior (habitaciones, baños,
@@ -33,6 +34,8 @@ Servicios → Resumen**.
   servicio ya no son secciones aparte: se eligen en el tipo y se guardan en `hab_ser` / `bano_ser`. Cada fila guarda
   su piso (`piso_habitacion`, `piso_bano`, …). Los tipos escritos a mano en revisiones antiguas ("#1 o Principal",
   "#2") se muestran como la opción equivalente. Chips "qué contiene" del glosario, "Marcar todo" y "Sin novedad".
+  "Quitar" deja en su lugar un aviso con **Deshacer** hasta el siguiente cambio; al quitar o recuperar una ficha de
+  habitación o baño, la cantidad de ese piso (paso Inmueble) se ajusta sola.
 - Servicios: agua, gas y energía solo si están activos; observaciones vacías se guardan como "Ninguna".
 - Se quitaron **acuerdo de pago** (`ac_pago_*`) y **resultado de la revisión** (`resultado`); las columnas siguen en el CCT
   con los datos antiguos. Sin resultado ya no se crea el caso automático de "Daños encontrados antes de la ocupación"
@@ -46,11 +49,21 @@ Servicios → Resumen**.
   Un servicio inactivo no borra los datos del contrato.
 - Inmueble (CCT `inmuebles` y post de WordPress): parqueadero, depósito, servicios, habitaciones, baños y piso.
 - Historial del caso y del inmueble al crear, editar y eliminar.
+- Inventario: al registrar la revisión, los inventarios del caso que aún no tenían revisión (porque se hicieron antes)
+  quedan enlazados a ella (`id_revision_entrega`) y también su reporte administrativo (`id_rev_entrega`).
+
+## Eliminar
+
+Pide escribir ELIMINAR. La revisión va a la papelera (`cct_status = trash`, igual que el inventario), así que sus datos
+se conservan, pero ya no se lista ni abre su informe. En una transacción se desvincula del caso, del contrato, de la ficha
+del inmueble y de los inventarios del caso (y sus reportes), y queda historial en el caso y en el inmueble. Después se
+puede registrar una nueva revisión en el caso.
 
 ## Notificaciones y permisos
 
 - **Configuración → Notificaciones internas → Entregas de inmuebles**: *Revisión antes de la ocupación registrada*
-  (también avisa a quien la registró) y *Revisión antes de la ocupación editada*. Correos en cola, sin destinatarios fijos.
+  (también avisa a quien la registró), *Revisión antes de la ocupación editada* y *Revisión antes de la ocupación
+  eliminada* (sin botón, porque ya no abre). Correos en cola, sin destinatarios fijos.
 - Permiso **Gestionar revisión antes de la ocupación (casos de entrega)** (`delivery_review_manage`). Hasta guardar la
   configuración de permisos lo tienen todos los cargos; sin el permiso solo se ve el informe.
 

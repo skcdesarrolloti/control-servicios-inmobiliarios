@@ -959,7 +959,11 @@ trait HandlesInventoryActions
       'voice' => $this->canUseInventoryVoice(),
     ];
     $json = (string) json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    // El proceso de entrega hace primero la revisión antes de la ocupación; no se bloquea, pero se avisa.
+    // Cuando se registre después, el inventario queda enlazado a ella.
+    $missingReview = !$context['receipt'] && $this->correctiveReviewSplitIds((string) ($context['ticket']['id_revision_entrega'] ?? '')) === [];
     return '<form data-inventory-form' . ($editing ? ' data-inventory-editing' : '') . ' autocomplete="off" novalidate>'
+      . ($missingReview ? '<p class="scm-inv-hint" data-inventory-missing-review>Este caso aún no tiene revisión antes de la ocupación. En el proceso de entrega se hace primero; puedes continuar con el inventario y quedará enlazado a la revisión cuando se registre.</p>' : '')
       . '<script type="application/json" data-inventory-config>' . $json . '</script>'
       . '<div data-inventory-root></div><span data-corrective-review-message aria-live="polite"></span></form>';
   }
@@ -987,7 +991,7 @@ trait HandlesInventoryActions
     if ($search !== '') {
       $searchable = ['t.`_ID`', 't.`id_ticket`', 't.`contrato`', 'c.`contrato`', 't.`inmueble`', 't.`direccion`', $owner, $tenant, 't.`creador`'];
       $where[] = '(' . implode(' OR ', array_map(static fn(string $column): string => "CAST({$column} AS CHAR) LIKE ?", $searchable)) . ')';
-      array_push($args, ...array_fill(0, count($searchable), '%' . $search . '%'));
+      array_push($args, ...array_fill(0, count($searchable), '%' . $this->db->escapeLike($search) . '%'));
     }
     $contract = ltrim($text('contrato'), '#');
     if ($contract !== '') {
@@ -1008,7 +1012,7 @@ trait HandlesInventoryActions
       $value = $text($field);
       if ($value !== '') {
         $where[] = "{$column} LIKE ?";
-        $args[] = '%' . $value . '%';
+        $args[] = '%' . $this->db->escapeLike($value) . '%';
       }
     }
     if ($inventories) {

@@ -56,6 +56,8 @@ $tables = [
   'jet_cct_historial_del_ticket' => '_ID cct_status cct_author_id cct_created cct_modified id_ticket fecha nombre correo celular respuesta id_revision_entrega id_empleado',
   'jet_cct_historial_del_inmueble' => '_ID cct_status cct_author_id cct_created cct_modified id_empleado id_inmueble fecha tipo_reporte observacion funcionario id_ticket',
   'jet_cct_funcionarios' => '_ID id_empleado nombre correo celular rol gestion id_cargo',
+  'jet_cct_inventario' => '_ID cct_status id_ticket id_revision_entrega id_reporte_administrativo',
+  'jet_cct_reportes_administrativos' => '_ID id_ticket id_rev_entrega',
   'postmeta' => 'meta_id post_id meta_key meta_value',
   'posts' => 'ID post_type',
 ];
@@ -152,10 +154,13 @@ $_POST = array_replace($post, ['tipo_parqueadero' => '']);
 try { $call('deliveryReviewCreate', 11106); $assert(false, 'Debió exigir los datos del parqueadero.'); } catch (DomainException $e) { $assert(str_contains($e->getMessage(), 'parqueadero'), $e->getMessage()); }
 $assert((int) $db->getVar('SELECT COUNT(*) FROM wp_jet_cct_revision_entrega') === 0, 'Una validación fallida no debe guardar nada.');
 
-// Crear.
+// Crear. Un inventario hecho antes que la revisión (con su reporte) queda enlazado a ella; el de otro caso no.
+$pdo->exec("INSERT INTO wp_jet_cct_reportes_administrativos (_ID, id_ticket, id_rev_entrega) VALUES (40, '11106', '')");
+$pdo->exec("INSERT INTO wp_jet_cct_inventario (_ID, cct_status, id_ticket, id_revision_entrega, id_reporte_administrativo) VALUES (30, 'publish', '11106', '', '40'), (31, 'publish', '99999', '', '')");
 $_POST = $post;
 $created = $call('deliveryReviewCreate', 11106);
 $reviewId = (int) $created['review_id'];
+$assert($db->getVar('SELECT id_revision_entrega FROM wp_jet_cct_inventario WHERE _ID = 30') === (string) $reviewId && $db->getVar('SELECT id_rev_entrega FROM wp_jet_cct_reportes_administrativos WHERE _ID = 40') === (string) $reviewId && $db->getVar('SELECT id_revision_entrega FROM wp_jet_cct_inventario WHERE _ID = 31') === '', 'El inventario hecho antes debe quedar enlazado a la revisión del mismo caso.');
 $review = $db->getRow('SELECT * FROM wp_jet_cct_revision_entrega WHERE _ID = ?', [$reviewId]);
 $assert($reviewId > 0 && $review['habitaciones'] === '3' && $review['banos'] === '1' && $review['piso'] === '2', 'No guardó habitaciones y baños por piso ni la cantidad de pisos.');
 $assert($review['cct_author_id'] === '2706' && $review['id_empleado'] === '2706' && $review['coordinador'] === 'Coordinador Contractual', 'cct_author_id debe ser el id_empleado real y el coordinador el de la sucursal.');
@@ -230,8 +235,17 @@ $assert($timeline['revision_antes_entrega'] === 'https://panel.test/revision-ent
 $call('deliveryReviewDelete', 11106, $reviewId);
 $ticket = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 11106');
 $contract = $db->getRow('SELECT * FROM wp_jet_cct_contratos_arrendamiento WHERE _ID = 796');
-$assert(!$db->getRow('SELECT * FROM wp_jet_cct_revision_entrega WHERE _ID = ?', [$reviewId]), 'No eliminó la revisión.');
+$assert($db->getVar('SELECT cct_status FROM wp_jet_cct_revision_entrega WHERE _ID = ?', [$reviewId]) === 'trash', 'Eliminar debe enviar la revisión a la papelera y conservar sus datos.');
+$assert($call('deliveryReviewContext', 11106)['reviews'] === [] && (new \SCM\Modules\DeliveryReview\DeliveryReviewPublicView($db))->render($reviewId)['status'] === 404, 'Una revisión en la papelera no se lista ni abre su informe.');
+$assert($db->getVar('SELECT id_revision_entrega FROM wp_jet_cct_inventario WHERE _ID = 30') === '' && $db->getVar('SELECT id_rev_entrega FROM wp_jet_cct_reportes_administrativos WHERE _ID = 40') === '', 'Eliminar debe desvincular la revisión del inventario y su reporte.');
+$assert((int) $db->getVar("SELECT COUNT(*) FROM wp_jet_cct_historial_del_inmueble WHERE observacion LIKE 'Se eliminó la revisión de entrega%'") === 1, 'Eliminar debe dejar historial del inmueble.');
+$events = array_keys($call('internalNotificationActionCatalog')['entregas']['items'] ?? []);
+$assert(in_array('revision_entrega_eliminada', $events, true), 'Falta el evento "Revisión antes de la ocupación eliminada" en Notificaciones internas.');
 $assert($ticket['id_revision_entrega'] === '' && $ticket['estado_rev_entrega'] === 'No' && $contract['id_revision_entrega'] === '' && $meta('id_revision_entrega') === '', 'Eliminar debe desvincular la revisión del caso, contrato e inmueble.');
 $assert((int) $db->getVar("SELECT COUNT(*) FROM wp_jet_cct_historial_del_ticket WHERE respuesta LIKE '%Se eliminó la revisión antes de la ocupación%'") === 1, 'Eliminar debe dejar trazabilidad.');
+// Después de eliminar se puede registrar una nueva revisión en el caso.
+$_POST = $post;
+$again = (int) $call('deliveryReviewCreate', 11106)['review_id'];
+$assert($again > $reviewId && $db->getVar('SELECT id_revision_entrega FROM wp_jet_cct_inventario WHERE _ID = 30') === (string) $again, 'Debe poder registrarse una nueva revisión y enlazar el inventario.');
 
 echo "delivery-review-check: OK\n";

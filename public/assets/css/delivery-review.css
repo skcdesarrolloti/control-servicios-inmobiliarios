@@ -136,6 +136,21 @@
   background: #f1f5f9;
 }
 
+/* Aviso con "Deshacer" en el lugar de la fila quitada. */
+.scm-delivery-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12.5px;
+}
+
 .scm-delivery-chips {
   display: flex;
   flex-wrap: wrap;
