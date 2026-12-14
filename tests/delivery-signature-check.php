@@ -34,7 +34,7 @@ $byKey = static function (array $fields): array {
   return $out;
 };
 
-// 1. Campos del inventario: sin el inventario escrito (enlaza la vista pública del panel), fecha con hora y "No aplica".
+// 1. Documento del inventario: escrito en tablas por espacio y linderos (sin imágenes), enlace a la vista del panel, fecha con hora y "No aplica".
 $inventory = [
   '_ID' => 31, 'fecha' => '1790000000', 'fecha_entrega' => '1791000000', 'contrato' => '859', 'inmueble' => '10670', 'categoria_inventario' => 'Amoblado', 'tipo_inventario' => 'Nuevo',
   'tipo_de_inmueble' => 'Apartamento', 'direccion' => 'K 22A 29A 108', 'arrendatario' => 'Pedro Pérez', 'cedula_arrendatario' => '123', 'correo_arrendatario' => 'pedro@example.test',
@@ -47,7 +47,12 @@ $inventory = [
 ];
 $fields = $byKey(DeliverySignatureDocuments::inventory($inventory, ['link' => 'https://panel.test/inventario.php?numero=31&sig=x', 'registro' => '']));
 $assert($fields['fecha'] === DeliverySignatureDocuments::longDate('1791000000') && str_ends_with($fields['fecha'], 'p. m.'), 'La fecha del inventario es la de entrega, en letras y con hora: ' . $fields['fecha']);
-$assert(!isset($fields['tabla_inventario']) && !isset($fields['linderos']) && !isset($fields['link-pagina']) && str_starts_with((string) $fields['link'], 'https://panel.test/inventario.php'), 'El inventario no va escrito: solo el enlace a la vista del panel.');
+$assert(!isset($fields['link-pagina']) && str_starts_with((string) $fields['link'], 'https://panel.test/inventario.php'), 'El enlace lleva a la vista pública del panel.');
+$table = (string) $fields['tabla_inventario'];
+$assert(str_contains($table, '| Elemento | Cantidad | Material | Estado | Observaciones |') && str_contains($table, '| Paredes | Todo el espacio | Estuco / pintura | Bueno | Ninguna · limpias |'), 'La tabla del inventario va escrita, sin barras ni saltos dentro de las celdas: ' . $table);
+$assert(str_contains($table, '*Muebles y enseres*') && str_contains($table, '| Sofá | 1 | Regular | Mancha |'), 'Los muebles van en su propia tabla.');
+$assert(str_contains((string) $fields['linderos'], '| **Norte** | Pasillo |') && str_contains((string) $fields['linderos'], 'Fecha de toma de linderos') && !str_contains((string) $fields['linderos'], 'Oriente'), 'Linderos con lo diligenciado.');
+$assert(DeliverySignatureDocuments::inventoryTables(['tipo_de_inmueble' => 'Apartamento']) === 'No aplica', 'Inventario vacío: No aplica.');
 
 // Fecha y hora de Colombia.
 $ts = DeliveryDate::parse('2026-12-13T15:45');
@@ -68,7 +73,7 @@ $failOwner = false;
 $http = static function (string $method, string $path, ?array $body) use (&$calls, &$contracts, &$failOwner): array {
   $calls[] = [$method, $path, $body];
   if ($method === 'GET' && str_starts_with($path, 'templates/')) {
-    return ['data' => ['markdown' => "| Fecha | {{fecha}} |\n{{link}}\n{{arrendatario}}"]];
+    return ['data' => ['markdown' => "| Fecha | {{fecha}} |\n{{link}}\n{{tabla_inventario}}\n{{linderos}}\n{{arrendatario}}"]];
   }
   if ($method === 'GET' && preg_match('#^contracts/([^/]+)$#', $path, $m)) {
     return ['data' => ['contract' => ($contracts[$m[1]] ?? []) + ['id' => $m[1]]]];
@@ -92,7 +97,7 @@ $new = $service->send('inventario', 31, '10670', $docFields, $receiver, $sender,
 $post = array_values(array_filter($calls, static fn(array $c): bool => $c[0] === 'POST' && $c[1] === 'contracts'))[0][2];
 $assert($new !== '' && $post['template_id'] === 'tpl-inv' && $post['metadata'] === 'inventario:31' && $post['test'] === 'yes', 'Contrato nuevo con plantilla, metadata y modo prueba.');
 $assert($post['title'] === 'INVENTARIO #31 DEL INMUEBLE #10670', 'Título del contrato.');
-$assert(array_column($post['placeholder_fields'], 'placeholder_key') === ['fecha', 'link', 'arrendatario'], 'Solo se envían los campos que tiene la plantilla.');
+$assert(array_column($post['placeholder_fields'], 'placeholder_key') === ['fecha', 'link', 'arrendatario', 'linderos', 'tabla_inventario'], 'Solo se envían los campos que tiene la plantilla.');
 $assert($post['signers'][0]['signing_order'] === 1 && $post['signers'][0]['auto_sign'] === 'no' && $post['signers'][0]['name'] === 'Pedro Pérez - 123' && $post['signers'][0]['mobile'] === '+573001234567', 'Primero firma quien recibe.');
 $assert($post['signers'][1]['signing_order'] === 2 && $post['signers'][1]['auto_sign'] === 'yes' && $post['signers'][1]['email'] === 'qa@example.test' && $post['assigned_user_email'] === 'qa@example.test', 'Después el funcionario que lo envía, con firma automática y como dueño.');
 

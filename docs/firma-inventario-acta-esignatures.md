@@ -31,11 +31,13 @@ Reemplaza los JetForm **Enviar inventario** y **Añadir acta de entrega** y sus 
   `estado_firma`, `pdf_firmado`, `fecha_firma`, `firmante_nombre`, `firmante_documento`, `firmante_correo`,
   `firmante_celular`.
 
-## Inventario: enlace a la vista del panel
+## Inventario: escrito en el documento, sin imágenes
 
-El documento de eSignatures no lleva el inventario escrito ni imágenes: trae los datos generales (fecha, partes,
-parqueadero, depósito, servicios, observaciones, acuerdos) y el enlace `{{link}}` a la vista pública del inventario en
-el panel, firmada (`inventario.php?numero=…&expires=…&sig=…`), más `{{link-registro}}` al registro fotográfico.
+El inventario va escrito dentro del documento de eSignatures: cada espacio con su tabla (Elemento · Cantidad · Material ·
+Estado · Observaciones) y, si es amoblado, su tabla de muebles y enseres; también los linderos. Se arma en el servidor con
+los mismos datos del documento nativo (`InventoryPublicView`) y se envía como Markdown en `{{tabla_inventario}}` y
+`{{linderos}}`. No lleva imágenes: `{{link}}` lleva a la vista pública del inventario en el panel, firmada
+(`inventario.php?numero=…&expires=…&sig=…`), y `{{link-registro}}` al registro fotográfico.
 
 ## Fecha y hora de entrega (hora de Colombia)
 
@@ -64,8 +66,9 @@ hacía el JetForm, sin el hook `entregar-inmueble`:
 
 ## Plantillas en eSignatures
 
-- **Inventario** (`1ec80a35…`): arrendador `SKC SuCasa Inmobiliaria`, sin `{{link-pagina}}` (página de WordPress) y
-  la declaración final vale para arrendatario o delegado. Editada el 13/12/2026.
+- **Inventario** (`1ec80a35…`): arrendador `SKC SuCasa Inmobiliaria`, sin `{{link-pagina}}` (página de WordPress), con
+  `2.2) Linderos` → `{{linderos}}` y `2.3) Inventario del inmueble` → `{{tabla_inventario}}` (cada uno en su línea), y la
+  declaración final vale para arrendatario o delegado. Editada el 13/12/2026.
 - **Acta** (`4aee1926…`): sus campos coinciden con los que envía el panel.
 
 ## Decisiones tomadas
