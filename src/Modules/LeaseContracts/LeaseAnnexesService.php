@@ -83,7 +83,7 @@ final class LeaseAnnexesService
   public function annexRecords(array $contract): array
   {
     $sources = [
-      'acta_entrega' => ['id_acta_entrega', 'jet_cct_actas_de_entrega', 'https://sucasainmobiliaria.com.co/acta-de-entrega/?numero='],
+      'acta_entrega' => ['id_acta_entrega', 'jet_cct_actas_de_entrega', (defined('SCM_BASE_URL') ? rtrim((string) SCM_BASE_URL, '/') . '/' : '') . 'acta-entrega.php?numero='],
       'inventario' => ['id_inventario', 'jet_cct_inventario', (defined('SCM_BASE_URL') ? rtrim((string) SCM_BASE_URL, '/') . '/' : '') . 'inventario.php?numero='],
     ];
     $out = [];

@@ -78,7 +78,7 @@ final class DeliveryProcessView
       $detail = '<div class="!sp-flex !sp-flex-wrap !sp-gap-1">' . $typeBadge . $categoryBadge . '</div>'
         . self::propertyFacts(self::clean($row['tipo_de_inmueble'] ?? ''), $row['cantidad_habitaciones'] ?? '', $row['cantidad_banos'] ?? '');
       $actions = self::viewButton((string) $viewUrl($id), 'Inventario #' . $id) . self::copyButton($shareUrl, $id)
-        . ($can['manage'] && $ticket > 0 ? self::editButton($id, $ticket, 'inventario') : '');
+        . ($can['manage'] && $ticket > 0 && self::clean($row['estado_firma'] ?? '') !== 'Firmado' ? self::editButton($id, $ticket, 'inventario') : '');
       $body .= self::row($id, $row, $ticket, self::first([$row['propietario'] ?? '', $row['c_propietario'] ?? '']), self::first([$row['arrendatario'] ?? '', $row['c_arrendatario'] ?? '']), $detail, $actions);
     }
     return self::table(['Inventario', 'Caso', 'Inmueble y contrato', 'Partes', 'Detalle', 'Acciones'], $body, $page, $pages, $total, 'inventarios');

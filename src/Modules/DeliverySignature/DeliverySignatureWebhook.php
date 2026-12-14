@@ -47,6 +47,10 @@ final class DeliverySignatureWebhook
     $id = (int) $row['_ID'];
     $current = trim((string) ($row['estado_firma'] ?? ''));
     $status = (string) ($info['status'] ?? '');
+    // Al eliminar un documento enviado a firma, el panel anula su contrato: ese aviso no pide reenviar nada.
+    if ($event === 'contract-withdrawn' && trim((string) ($row['cct_status'] ?? '')) === 'trash') {
+      return ucfirst($doc) . ' ' . $id . ': eliminado en el panel, anulación registrada';
+    }
     if ($event === 'contract-signed') {
       if ($status !== 'signed') {
         return ucfirst($doc) . ' ' . $id . ': el contrato aún no está firmado (' . $status . ')';
@@ -69,7 +73,71 @@ final class DeliverySignatureWebhook
     $schema = new SchemaInspector($this->db);
     $this->db->update($table, $schema->filterTableData($table, $data), ['_ID' => $id]);
     $this->history($schema, $doc, $id, $row, $data['estado_firma']);
+    $this->notify($doc, $id, $data + $row);
     return ucfirst($doc) . ' ' . $id . ': ' . $data['estado_firma'];
+  }
+
+  /**
+   * Aviso a los funcionarios de Notificaciones internas › Entregas (entrega_documento_firmado / _anulado). Va en cola;
+   * si falla solo se registra, para que eSignatures no reintente un aviso ya guardado.
+   *
+   * @param array<string,mixed> $row
+   */
+  private function notify(string $doc, int $id, array $row): int
+  {
+    $signed = ($row['estado_firma'] ?? '') === DeliverySignature::SIGNED;
+    $event = $signed ? 'entrega_documento_firmado' : 'entrega_documento_anulado';
+    try {
+      $configured = [];
+      foreach (\SCM\Support\InternalNotificationRecipients::contactsForAction($this->db, $event) as $contact) {
+        $email = strtolower(trim((string) ($contact['email'] ?? '')));
+        if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
+          $configured[$email] = ['name' => trim((string) ($contact['name'] ?? '')), 'email' => $email, 'role' => 'funcionario_configurado'];
+        }
+      }
+      if ($configured === []) {
+        return 0;
+      }
+      $copies = array_keys($configured);
+      $recipients = \SCM\Support\InternalEmailCopies::recipients(array_values($configured), $copies);
+      $text = static fn(string $key): string => trim((string) ($row[$key] ?? ''));
+      $e = static fn(string $value): string => \SCM\Support\EmailTemplate::e($value);
+      $acta = $doc === 'acta';
+      $label = ($acta ? 'Acta de entrega #' : 'Inventario #') . $id;
+      $subject = $label . ($signed ? ($acta ? ' firmada' : ' firmado') : ($acta ? ' rechazada o anulada' : ' rechazado o anulado') . ' en eSignatures')
+        . ($text('contrato') !== '' ? ' - contrato #' . $text('contrato') : '');
+      $view = $acta ? \SCM\App\SuCasaControlServiciosInmobiliarios::signedDeliveryActPublicUrl($id) : \SCM\App\SuCasaControlServiciosInmobiliarios::signedInventoryPublicUrl($id);
+      $buttons = [];
+      if ($signed && preg_match('#^https?://#i', $text('pdf_firmado')) === 1) {
+        $buttons[] = ['url' => $text('pdf_firmado'), 'label' => 'Ver PDF firmado'];
+      }
+      $buttons[] = ['url' => $view, 'label' => $acta ? 'Ver acta de entrega' : 'Ver inventario'];
+      $who = $text('firmante_nombre') !== '' ? $text('firmante_nombre') : 'Quien recibe el inmueble';
+      $what = ($acta ? 'el acta de entrega #' : 'el inventario #') . $id . ($text('inmueble') !== '' ? ' del inmueble <b>' . $e($text('inmueble')) . '</b>' : '')
+        . ($text('direccion') !== '' ? ', ubicado en <b>' . $e($text('direccion')) . '</b>' : '');
+      $ticket = $text('id_ticket');
+      $queue = new \SCM\Support\EmailQueue($this->db);
+      $queued = 0;
+      foreach ($recipients as $recipient) {
+        $name = trim((string) ($recipient['name'] ?? '')) ?: 'Usuario';
+        $content = '<p style="margin:0 0 16px;font-weight:600;">Apreciado(a) ' . $e($name) . ':</p>'
+          . ($signed
+            ? '<p style="margin:0 0 14px;line-height:1.65;"><b>' . $e($who) . '</b> firmó en eSignatures ' . $what . '. El PDF firmado quedó guardado en el caso.</p>'
+            : '<p style="margin:0 0 14px;line-height:1.65;">eSignatures avisó que ' . $what . ' fue <b>rechazado o anulado</b>' . ($text('firmante_nombre') !== '' ? ' (firmante: ' . $e($text('firmante_nombre')) . ')' : '') . '.</p>'
+              . '<p style="margin:0 0 14px;line-height:1.65;">Corrige lo que haga falta y reenvíalo a firma desde el caso' . ($ticket !== '' ? ' #' . $e($ticket) : '') . '.</p>')
+          . ($text('contrato') !== '' || $text('arrendatario') !== '' ? '<p style="margin:0;line-height:1.65;">' . ($text('contrato') !== '' ? '<b>Contrato:</b> #' . $e($text('contrato')) : '') . ($text('arrendatario') !== '' ? ($text('contrato') !== '' ? ' · ' : '') . '<b>Arrendatario:</b> ' . $e($text('arrendatario')) : '') . '</p>' : '');
+        $html = \SCM\Support\EmailTemplate::render($subject, $content, ['buttons' => $buttons]);
+        $queued += $queue->enqueue((string) $recipient['email'], $subject, $html, [
+          'source_module' => $acta ? 'acta_entrega' : 'inventario', 'internal_action' => $event, 'internal_cc' => $copies, 'destination_name' => $name,
+          'dedupe_key' => $event . ':' . $doc . ':' . $id . ':' . $text('id_esignatures') . ':' . strtolower((string) $recipient['email']),
+          'meta' => ['event' => $event, 'documento' => $doc, 'id' => $id, 'id_ticket' => $ticket, 'contrato' => $text('contrato')],
+        ]);
+      }
+      return $queued;
+    } catch (\Throwable $error) {
+      error_log('[firma-entrega:webhook] notificaciones ' . $event . ' ' . $doc . ' #' . $id . ': ' . $error->getMessage());
+      return 0;
+    }
   }
 
   /** @param array<string,mixed> $row */

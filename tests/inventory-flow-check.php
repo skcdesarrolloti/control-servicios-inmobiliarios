@@ -59,6 +59,7 @@ foreach ($tables as $name => $columns) $columnsCache[$name] = array_merge(['_ID'
 
 $app = new class($db, $inspector) {
   use \SCM\App\Concerns\HandlesInventoryActions;
+  use \SCM\App\Concerns\HandlesDeliverySignatures;
   public array $meta = [];
   public function __construct(public \SCM\Core\Database $db, private \SCM\Support\SchemaInspector $inspector) {}
   private function inventorySchema(): \SCM\Support\SchemaInspector { return $this->inspector; }
@@ -147,6 +148,20 @@ $db->update('wp_jet_cct_reportes_administrativos', ['exportado' => 'Si'], ['_ID'
 $_POST = ['payload' => $payload(['categoria_inventario' => 'No amoblado', 'inmueble' => '88', 'direccion' => 'Calle 2'], ['sala' => ['rows' => [['d' => 'Pisos']]]]), 'version' => (string) $inv(2)['cct_modified']];
 $notes = $app->update(1, 2);
 $assert(str_contains($notes['message'], 'ya fue exportado') && (int) $report(2)['valor'] === 160912, 'Reporte exportado intacto.');
+
+// Firmado en eSignatures: no se edita ni se elimina. Enviado a firma sin token: no se elimina (no se pudo anular).
+$db->pdo()->exec('ALTER TABLE wp_jet_cct_inventario ADD COLUMN estado_firma TEXT');
+$db->pdo()->exec('ALTER TABLE wp_jet_cct_inventario ADD COLUMN id_esignatures TEXT');
+$db->update('wp_jet_cct_inventario', ['estado_firma' => 'Firmado'], ['_ID' => 1]);
+$_POST = ['payload' => $payload(['cantidad_pisos' => '2']), 'version' => (string) $inv(1)['cct_modified']];
+try { $app->update(1, 1); $assert(false, 'Firmado no se edita.'); } catch (DomainException $e) { $assert(str_contains($e->getMessage(), 'ya fue firmado'), $e->getMessage()); }
+try { $app->remove(1, 1); $assert(false, 'Firmado no se elimina.'); } catch (DomainException $e) { $assert(str_contains($e->getMessage(), 'no se puede eliminar'), $e->getMessage()); }
+$db->update('wp_jet_cct_inventario', ['estado_firma' => 'Enviado', 'id_esignatures' => 'contrato-qa'], ['_ID' => 1]);
+$previousConfig = $GLOBALS['scmConfig'] ?? null;
+$GLOBALS['scmConfig'] = ['esignatures_token' => ''];
+try { $app->remove(1, 1); $assert(false, 'Enviado sin poder anular no se elimina.'); } catch (DomainException $e) { $assert(str_contains($e->getMessage(), 'No se eliminó') && $inv(1)['cct_status'] !== 'trash', $e->getMessage()); }
+$GLOBALS['scmConfig'] = $previousConfig;
+$db->update('wp_jet_cct_inventario', ['estado_firma' => '', 'id_esignatures' => ''], ['_ID' => 1]);
 
 // Eliminar el principal: pasa a papelera, promueve otro y borra su reporte pendiente.
 $removed = $app->remove(1, 1);
@@ -274,6 +289,7 @@ $db->insert('wp_jet_cct_tickets', ['tema_ayuda' => 'Recibo de inmuebles', 'id_co
 $db->insert('wp_jet_cct_tickets', ['tema_ayuda' => 'Recibo de inmueble', 'id_contrato' => '1', 'estado_administrativo' => 'Nuevo']);
 $receiptApp = new class($db, $inspector) {
   use \SCM\App\Concerns\HandlesInventoryActions;
+  use \SCM\App\Concerns\HandlesDeliverySignatures;
   public array $meta = [];
   public function __construct(public \SCM\Core\Database $db, private \SCM\Support\SchemaInspector $inspector) {}
   private function inventorySchema(): \SCM\Support\SchemaInspector { return $this->inspector; }
@@ -341,10 +357,11 @@ $assert($single['columns']['cantidad_habitaciones'] === '' && $single['columns']
 $assert(InventorySchema::rowsFromStored($single['columns']['sala'], 'sala')[0]['p'] === '', 'Con un piso las filas no llevan piso.');
 
 // Listado de Proceso de entrega.
-$list = new class($db) {
+$list = new class($db, $inspector) {
   use \SCM\App\Concerns\HandlesInventoryActions;
   public array $out = [];
-  public function __construct(public \SCM\Core\Database $db) {}
+  public function __construct(public \SCM\Core\Database $db, private \SCM\Support\SchemaInspector $inspector) {}
+  private function inventorySchema(): \SCM\Support\SchemaInspector { return $this->inspector; }
   private function verifyCsrf(): void {}
   private function canAccessDashboardTab(string $tab): bool { return $tab !== 'revisiones_ocupacion'; }
   private function canUseDashboardAction(string $action): bool { return true; }

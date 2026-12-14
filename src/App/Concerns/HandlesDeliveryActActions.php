@@ -24,7 +24,6 @@ trait HandlesDeliveryActActions
   /** Categoría del reporte administrativo del acta (antes tipo "entrega" del hook unificado). */
   private static string $deliveryActReportCategory = 'Entrega';
   private static int $deliveryActMaxReports = 2;
-  private static string $deliveryActLegacyUrl = 'https://sucasainmobiliaria.com.co/acta-de-entrega/?numero=';
 
   public function ajax_handler_delivery_act(): void
   {
@@ -50,6 +49,7 @@ trait HandlesDeliveryActActions
       } elseif ($operation === 'new') {
         $mode = 'new';
       } elseif ($operation === 'edit') {
+        $this->deliverySignatureGuardChange('acta', $this->deliveryActTarget($context, $actId), 'editar');
         $mode = 'edit';
       } elseif (in_array($operation, ['sign_form', 'sign_send', 'sign_signer'], true)) {
         $sign = (array) $this->deliverySignatureOperation('acta', $operation, $this->deliveryActTarget($context, $actId), $context['ticket']);
@@ -151,8 +151,9 @@ trait HandlesDeliveryActActions
         . '<span>Arrendatario: ' . $h(trim((string) ($row['arrendatario'] ?? '')) ?: '-') . ' · Inmueble ' . $h(trim((string) ($row['inmueble'] ?? '')) ?: '-') . '</span>'
         . $this->renderDeliverySignatureBlock('acta', $row)
         . '</div><div class="scm-corrective-existing-actions">'
-        . '<button type="button" class="scm-acta-button scm-acta-secondary" data-scm-open-iframe data-iframe-url="' . $h(self::$deliveryActLegacyUrl . $id) . '" data-iframe-title="Acta de entrega #' . $h((string) $id) . '">Ver</button>'
-        . '<button type="button" class="scm-acta-button scm-acta-secondary" data-delivery-act-edit-btn="' . $h((string) $id) . '">Editar</button>'
+        . '<button type="button" class="scm-acta-button scm-acta-secondary" data-scm-open-iframe data-iframe-url="' . $h(self::deliveryActPublicUrl($id)) . '" data-iframe-title="Acta de entrega #' . $h((string) $id) . '">Ver</button>'
+        . '<button type="button" class="scm-acta-button scm-acta-secondary" data-scm-copy-link="' . $h(self::signedDeliveryActPublicUrl($id)) . '" title="Enlace para compartir; abre sin iniciar sesión">Copiar vínculo</button>'
+        . ($this->deliverySignatureLocked($row) ? '' : '<button type="button" class="scm-acta-button scm-acta-secondary" data-delivery-act-edit-btn="' . $h((string) $id) . '">Editar</button>')
         . '</div></article>';
     }
     if ($context['acts'] === []) {
@@ -368,6 +369,7 @@ trait HandlesDeliveryActActions
   private function deliveryActUpdate(array $context, int $actId): array
   {
     $row = $this->deliveryActTarget($context, $actId);
+    $this->deliverySignatureGuardChange('acta', $row, 'editar');
     $input = DeliveryActInput::parse($_POST, $this->deliveryActOptions(), (string) ($GLOBALS['scmConfig']['timezone'] ?? 'America/Bogota'));
     $schema = new SchemaInspector($this->db);
     $table = $this->db->table('jet_cct_actas_de_entrega');
@@ -578,7 +580,7 @@ trait HandlesDeliveryActActions
       $ticketLabel = trim((string) ($ticket['id_ticket'] ?? '')) ?: (string) ($ticket['_ID'] ?? '');
       $subject = 'Inmueble #' . $text('inmueble') . ($edited ? ': acta de entrega editada' : ' entregado') . ($text('contrato') !== '' ? ' del contrato #' . $text('contrato') : '');
       $actorName = trim((string) ($actor['name'] ?? '')) ?: 'Un funcionario';
-      $buttons = [];
+      $buttons = [['url' => self::signedDeliveryActPublicUrl($actId), 'label' => 'Ver acta de entrega']];
       $inventoryId = (int) $this->correctiveReviewDigits($text('id_inventario'));
       $reviewId = (int) $this->correctiveReviewDigits($text('id_revision_entrega'));
       if ($reviewId > 0) $buttons[] = ['url' => self::signedDeliveryReviewPublicUrl($reviewId), 'label' => 'Ver revisión'];
@@ -621,7 +623,7 @@ trait HandlesDeliveryActActions
       $e = static fn(string $value): string => \SCM\Support\EmailTemplate::e($value);
       $text = static fn(string $key): string => trim((string) ($row[$key] ?? ''));
       $subject = 'Inmueble #' . $text('inmueble') . ' entregado del contrato #' . $text('contrato');
-      $buttons = [];
+      $buttons = [['url' => self::signedDeliveryActPublicUrl($actId), 'label' => 'Ver acta de entrega']];
       $reviewId = (int) $this->correctiveReviewDigits($text('id_revision_entrega'));
       $inventoryId = (int) $this->correctiveReviewDigits($text('id_inventario'));
       if ($reviewId > 0) $buttons[] = ['url' => self::signedDeliveryReviewPublicUrl($reviewId), 'label' => 'Ver revisión antes de la ocupación'];

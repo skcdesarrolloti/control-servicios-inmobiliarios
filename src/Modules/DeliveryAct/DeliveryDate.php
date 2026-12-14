@@ -45,7 +45,9 @@ final class DeliveryDate
         // Solo el día, guardado por WordPress a medianoche UTC.
         return [new \DateTimeImmutable(gmdate('Y-m-d', $time) . ' 00:00:00', $zone), false];
       }
-      return [(new \DateTimeImmutable('@' . $time))->setTimezone($zone), true];
+      $date = (new \DateTimeImmutable('@' . $time))->setTimezone($zone);
+      // El formulario de WordPress también guardaba solo el día a medianoche de Colombia: sin hora.
+      return [$date, $date->format('H:i:s') !== '00:00:00'];
     }
     try {
       $date = new \DateTimeImmutable($text, $zone);

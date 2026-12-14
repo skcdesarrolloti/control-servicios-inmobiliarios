@@ -63,6 +63,7 @@ trait HandlesInventoryActions
       } elseif ($operation === 'new') {
         $mode = 'new';
       } elseif ($operation === 'edit') {
+        $this->deliverySignatureGuardChange('inventario', $this->inventoryTarget($this->inventoryContext($ticketId), $inventoryId), 'editar');
         $mode = 'edit';
       } elseif ($operation === 'previous') {
         $this->jsonOk(['state' => $this->inventoryPreviousState($ticketId, (int) ($_POST['source_id'] ?? 0))]);
@@ -467,6 +468,7 @@ trait HandlesInventoryActions
     $table = $this->db->table('jet_cct_inventario');
     $context = $this->inventoryContext($ticketId);
     $row = $this->inventoryTarget($context, $inventoryId);
+    $this->deliverySignatureGuardChange('inventario', $row, 'editar');
     if (!hash_equals((string) ($row['cct_modified'] ?? ''), (string) ($_POST['version'] ?? ''))) {
       throw new \DomainException('Otro funcionario modificó este inventario mientras lo editabas. Vuelve a abrirlo; tu borrador sigue guardado.');
     }
@@ -545,11 +547,13 @@ trait HandlesInventoryActions
     $actor = $this->ticketCompletionActor();
     $employeeId = $this->correctiveReviewFirstText([$actor['employee_id'] ?? '', Auth::userId()]);
     $nowSql = date('Y-m-d H:i:s');
-    $note = '';
+    // Firmado no se elimina; enviado a firma, primero se anula en eSignatures.
+    $note = $this->deliverySignatureWithdrawBeforeDelete('inventario', $row);
+    $trash = ['cct_status' => 'trash', 'cct_modified' => $nowSql] + ($note !== '' ? ['estado_firma' => \SCM\Modules\DeliverySignature\DeliverySignature::WITHDRAWN] : []);
     $pdo = $this->db->pdo();
     try {
       $pdo->beginTransaction();
-      $this->db->update($table, $schema->filterTableData($table, ['cct_status' => 'trash', 'cct_modified' => $nowSql]), ['_ID' => $inventoryId]);
+      $this->db->update($table, $schema->filterTableData($table, $trash), ['_ID' => $inventoryId]);
       // Si era el principal, otro inventario vigente del contrato toma su lugar.
       $remaining = array_values(array_filter($context['inventories'], static fn(array $item): bool => (int) ($item['_ID'] ?? 0) !== $inventoryId));
       $next = $remaining !== [] ? (string) $remaining[count($remaining) - 1]['_ID'] : '';
@@ -567,9 +571,9 @@ trait HandlesInventoryActions
         $report = $this->db->getRow("SELECT `exportado`, `fue_pagado` FROM `{$reports}` WHERE `_ID` = ? LIMIT 1", [$reportId]);
         if ($report && strcasecmp((string) ($report['exportado'] ?? ''), 'Si') !== 0 && strcasecmp((string) ($report['fue_pagado'] ?? ''), 'Si') !== 0) {
           $this->db->delete($reports, ['_ID' => $reportId]);
-          $note = ' Se eliminó su reporte administrativo #' . $reportId . '.';
+          $note .= ' Se eliminó su reporte administrativo #' . $reportId . '.';
         } elseif ($report) {
-          $note = ' Su reporte administrativo #' . $reportId . ' ya fue exportado o pagado y se conserva.';
+          $note .= ' Su reporte administrativo #' . $reportId . ' ya fue exportado o pagado y se conserva.';
         }
       }
       $this->inventoryHistory($schema, $ticketId, $inventoryId, $actor, $employeeId, 'Se ha eliminado el inventario #' . $inventoryId . ' del caso.' . $note, trim((string) ($row['id_inmueble'] ?? '')), 'Se eliminó el inventario #' . $inventoryId . ' del inmueble.');
@@ -915,8 +919,8 @@ trait HandlesInventoryActions
               <div class="scm-corrective-existing-actions">
                 <button type="button" class="scm-acta-button scm-acta-secondary" data-scm-open-iframe data-iframe-url="<?= $h(self::inventoryPublicUrl($id)) ?>" data-iframe-title="Inventario #<?= $h((string) $id) ?>">Ver</button>
                 <button type="button" class="scm-acta-button scm-acta-secondary" data-scm-copy-link="<?= $h(self::signedInventoryPublicUrl($id)) ?>" title="Enlace para compartir; abre sin iniciar sesión">Copiar vínculo</button>
-                <?php if ($manage): ?><button type="button" class="scm-acta-button scm-acta-secondary" data-inventory-edit="<?= $h((string) $id) ?>">Editar</button><?php endif; ?>
-                <?php if ($manage && $canDelete): ?><button type="button" class="scm-acta-button scm-acta-danger" data-inventory-delete="<?= $h((string) $id) ?>">Eliminar</button><?php endif; ?>
+                <?php if ($manage && !$this->deliverySignatureLocked($row)): ?><button type="button" class="scm-acta-button scm-acta-secondary" data-inventory-edit="<?= $h((string) $id) ?>">Editar</button><?php endif; ?>
+                <?php if ($manage && $canDelete && !$this->deliverySignatureLocked($row)): ?><button type="button" class="scm-acta-button scm-acta-danger" data-inventory-delete="<?= $h((string) $id) ?>">Eliminar</button><?php endif; ?>
               </div>
             </article>
           <?php endforeach; ?>
@@ -993,6 +997,10 @@ trait HandlesInventoryActions
     $columns = $inventories
       ? ['_ID', 'fecha', 'cct_created', 'tipo_inventario', 'categoria_inventario', 'contrato', 'inmueble', 'direccion', 'arrendatario', 'propietario', 'tipo_de_inmueble', 'cantidad_habitaciones', 'cantidad_banos', 'id_ticket', 'creador']
       : ['_ID', 'fecha', 'cct_created', 'contrato', 'inmueble', 'direccion', 'tip_inm', 'habitaciones', 'banos', 'destinatario', 'id_ticket', 'creador'];
+    // El estado de la firma (si ya existe la columna) oculta Editar en los inventarios firmados.
+    if ($inventories && $this->inventorySchema()->columnExists($table, 'estado_firma')) {
+      $columns[] = 'estado_firma';
+    }
     // Propietario y arrendatario: los del registro y, si faltan (las revisiones no guardan arrendatario), los del contrato.
     $owner = $inventories ? 't.`propietario`' : 't.`destinatario`';
     $tenant = $inventories ? "COALESCE(NULLIF(t.`arrendatario`, ''), c.`arrendatario`)" : 'c.`arrendatario`';

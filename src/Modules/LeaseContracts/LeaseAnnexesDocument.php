@@ -148,7 +148,7 @@ final class LeaseAnnexesDocument
       'Contrato de arrendamiento' => [(string) ($contract['contrato_arrendamiento'] ?? ''), true],
       'Registro fotográfico' => [(string) ($contract['registro_fotografico'] ?? ''), false],
       'Inventario del inmueble' => [ctype_digit(trim((string) ($contract['id_inventario'] ?? ''))) ? \SCM\App\SuCasaControlServiciosInmobiliarios::signedInventoryPublicUrl((int) $contract['id_inventario']) : '', true],
-      'Acta de entrega' => [self::idUrl($wp . 'acta-de-entrega/?numero=', $contract['id_acta_entrega'] ?? ''), true],
+      'Acta de entrega' => [ctype_digit(trim((string) ($contract['id_acta_entrega'] ?? ''))) ? \SCM\App\SuCasaControlServiciosInmobiliarios::signedDeliveryActPublicUrl((int) $contract['id_acta_entrega']) : '', true],
       'Contrato de mandato' => [self::idUrl($wp . 'contrato-de-mandato/?numero=', $contract['id_contrato_mandato'] ?? ''), true],
     ];
     $out = [];

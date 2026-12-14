@@ -343,7 +343,7 @@ final class LeaseContractsView
       ['Contrato de arrendamiento', 'contrato_arrendamiento', '', false],
       ['Contrato de mandato', 'id_contrato_mandato', $wp . 'contrato-de-mandato/?numero=', false],
       ['Inventario del inmueble', 'id_inventario', $base . 'inventario.php?numero=', false],
-      ['Acta de entrega', 'id_acta_entrega', $wp . 'acta-de-entrega/?numero=', false],
+      ['Acta de entrega', 'id_acta_entrega', $base . 'acta-entrega.php?numero=', false],
       ['Revisión antes de la ocupación', 'id_revision_entrega', $base . 'revision-entrega.php?numero=', false],
       ['Acta de recibo', 'id_acta_recibo', $wp . 'acta-de-recibo/?numero=', false],
       ['Revisión de recibo', 'id_revision_recibo', $wp . 'revision-de-recibo/?numero=', false],

@@ -43,7 +43,7 @@ final class HistoryLinkMap
 
       // Actas
       'id_acta_satisfaccion' => ['label' => 'Ver acta de satisfaccion', 'base' => 'https://sucasainmobiliaria.com.co/acta-de-satisfaccion/?numero='],
-      'id_acta_entrega' => ['label' => 'Ver acta de entrega', 'base' => 'https://sucasainmobiliaria.com.co/acta-de-entrega/?numero='],
+      'id_acta_entrega' => ['label' => 'Ver acta de entrega', 'base' => $baseUrl . 'acta-entrega.php?numero='],
       'id_acta_recibo' => ['label' => 'Ver acta de recibo', 'base' => 'https://sucasainmobiliaria.com.co/acta-de-recibo/?numero='],
       'id_acta_revision' => ['label' => 'Ver acta de revision de desocupacion', 'base' => 'https://sucasainmobiliaria.com.co/acta-de-revision-de-desocupacion/?numero='],
       'id_acta_revision_notificacion' => ['label' => 'Ver acta de notificacion de ingreso', 'base' => 'https://sucasainmobiliaria.com.co/acta-de-notificacion-de-ingreso/?numero='],

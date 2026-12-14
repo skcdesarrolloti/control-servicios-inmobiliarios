@@ -810,6 +810,16 @@ final class SuCasaControlServiciosInmobiliarios
             'description' => 'Cuando se edita un acta de entrega ya registrada.',
             'channel' => 'Email interno en cola',
           ],
+          'entrega_documento_firmado' => [
+            'label' => 'Inventario o acta de entrega firmado',
+            'description' => 'Cuando quien recibe el inmueble firma en eSignatures el inventario o el acta de entrega. El correo trae el PDF firmado.',
+            'channel' => 'Email interno en cola',
+          ],
+          'entrega_documento_anulado' => [
+            'label' => 'Inventario o acta de entrega rechazado o anulado',
+            'description' => 'Cuando eSignatures avisa que el inventario o el acta de entrega fue rechazado o anulado: hay que corregirlo y reenviarlo a firma desde el caso.',
+            'channel' => 'Email interno en cola',
+          ],
         ],
       ],
       'preventivas' => [
@@ -1810,6 +1820,35 @@ final class SuCasaControlServiciosInmobiliarios
       return false;
     }
     return hash_equals(self::inventoryPublicSignature($inventoryId, $expires), trim($signature));
+  }
+
+  /** Vista nativa del acta de entrega (reemplaza la página acta-de-entrega de WordPress). */
+  public static function deliveryActPublicUrl(int $actId): string
+  {
+    $base = defined('SCM_BASE_URL') ? rtrim((string) SCM_BASE_URL, '/') : '';
+    return ($base !== '' ? $base . '/' : '') . 'acta-entrega.php?numero=' . rawurlencode((string) $actId);
+  }
+
+  /** Enlace para destinatarios sin sesión. Va en los anexos del contrato, por eso dura cinco años, como el del inventario. */
+  public static function signedDeliveryActPublicUrl(int $actId, ?int $expires = null): string
+  {
+    $expires = $expires && $expires > time() ? $expires : (time() + 1825 * 86400);
+    return self::deliveryActPublicUrl($actId)
+      . '&expires=' . rawurlencode((string) $expires)
+      . '&sig=' . rawurlencode(self::deliveryActPublicSignature($actId, $expires));
+  }
+
+  public static function deliveryActPublicSignature(int $actId, int $expires): string
+  {
+    return hash_hmac('sha256', 'acta-entrega|' . $actId . '|' . $expires, (string) SCM_APP_SECRET);
+  }
+
+  public static function deliveryActPublicSignatureValid(int $actId, int $expires, string $signature): bool
+  {
+    if ($actId <= 0 || $expires <= time() || trim($signature) === '') {
+      return false;
+    }
+    return hash_equals(self::deliveryActPublicSignature($actId, $expires), trim($signature));
   }
 
   public static function defaultCorrectiveReviewUrl(): string

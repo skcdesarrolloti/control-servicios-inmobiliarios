@@ -142,3 +142,28 @@ El hook `entregar-inmueble` ya no existe y no se portó.
 
 `php tests/delivery-signature-check.php`: documento del inventario y del acta, envío, reenvío, editar firmante, webhook,
 puntos PPH, meses, validaciones y la creación completa del acta sobre SQLite.
+
+## Vista nativa del acta
+
+`acta-entrega.php?numero=ID` (`SCM\Modules\DeliveryAct\DeliveryActPublicView`) reemplaza la página `acta-de-entrega/` de
+WordPress en el botón **Ver** del caso, los anexos y la documentación del contrato, el historial y la línea de tiempo de
+Entrega, y en los correos (botón **Ver acta de entrega**). Con sesión abre directo; sin sesión exige enlace firmado
+(`expires` + `sig`, cinco años como el del inventario, porque va en los anexos). Muestra fecha y hora de entrega, partes,
+parqueadero y depósito, enlaces al inventario (misma pestaña) y al registro fotográfico (Drive, otra pestaña con aviso),
+servicios con lectura inicial y fecha de corte, observaciones, acuerdos escritos, sello "Firmada electrónicamente" y las
+firmas con "Acta de entrega realizada por" al final; sin sucursal. Imprime con los estilos del inventario (`@media print`).
+Botón **Copiar vínculo** en el listado del caso.
+
+Las actas del formulario de WordPress guardaban el día a medianoche UTC o a medianoche de Colombia: las dos se muestran
+sin hora.
+
+## Documentos firmados, eliminación y avisos
+
+- **Firmado = documento legal**: un inventario o acta con estado *Firmado* no se edita ni se elimina (se ocultan Editar y
+  Eliminar en el caso y en Proceso de entrega, y el servidor lo rechaza).
+- **Eliminar un inventario enviado a firma** primero anula su contrato en eSignatures; si no se puede anular (sin token o
+  eSignatures no responde) no se elimina. Queda *Anulado* en la papelera y el aviso de anulación que llega después no deja
+  historial de "reenviar".
+- **Notificaciones internas › Entregas**: *Inventario o acta de entrega firmado* (`entrega_documento_firmado`, con el PDF
+  firmado) y *Inventario o acta de entrega rechazado o anulado* (`entrega_documento_anulado`, para corregir y reenviar).
+  Las encola el webhook; sin funcionarios configurados no se envía nada.

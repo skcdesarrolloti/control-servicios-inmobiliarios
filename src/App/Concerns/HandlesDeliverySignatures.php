@@ -88,6 +88,47 @@ trait HandlesDeliverySignatures
     return ['state' => $state, 'contract' => $contract, 'changed' => $changed, 'sent' => $sent, 'signed' => $state === DeliverySignature::SIGNED];
   }
 
+  /** ¿Ya lo firmó quien recibe? Entonces es el documento legal: no se edita ni se elimina. @param array<string,mixed> $row */
+  private function deliverySignatureLocked(array $row): bool
+  {
+    return trim((string) ($row['estado_firma'] ?? '')) === DeliverySignature::SIGNED;
+  }
+
+  /** Impide editar o eliminar un documento firmado. $action: editar | eliminar. @param array<string,mixed> $row */
+  private function deliverySignatureGuardChange(string $doc, array $row, string $action): void
+  {
+    if ($this->deliverySignatureLocked($row)) {
+      $label = $doc === 'acta' ? 'El acta de entrega #' . ($row['_ID'] ?? '') . ' ya fue firmada' : 'El inventario #' . ($row['_ID'] ?? '') . ' ya fue firmado';
+      throw new \DomainException($label . ' en eSignatures: no se puede ' . $action . ', porque dejaría de coincidir con el PDF firmado.');
+    }
+  }
+
+  /**
+   * Antes de eliminar un documento enviado a firma, anula su contrato en eSignatures para que quien firma ya no pueda
+   * firmarlo. Si no se puede anular, no se elimina. Devuelve la nota para el historial.
+   *
+   * @param array<string,mixed> $row
+   */
+  private function deliverySignatureWithdrawBeforeDelete(string $doc, array $row): string
+  {
+    $this->deliverySignatureGuardChange($doc, $row, 'eliminar');
+    $status = $this->deliverySignatureStatus($doc, $row);
+    if (!$status['sent']) {
+      return '';
+    }
+    $service = DeliverySignature::fromRuntime();
+    if ($service === null) {
+      throw new \DomainException('Está enviado a firma y no se puede anular en eSignatures porque falta ESIGNATURES_TOKEN en el .env del panel. No se eliminó.');
+    }
+    try {
+      $service->api()->withdraw($status['contract']);
+    } catch (\Throwable $error) {
+      error_log('[firma-entrega] anular ' . $doc . ' #' . ($row['_ID'] ?? '') . ' al eliminar: ' . $error->getMessage());
+      throw new \DomainException('Está enviado a firma y eSignatures no permitió anularlo. Intenta de nuevo en unos minutos; no se eliminó.');
+    }
+    return ' Se anuló su envío a firma en eSignatures.';
+  }
+
   /** Columnas de la firma: se crean con bin/add-delivery-signature-fields.php. */
   private function deliverySignatureRequireColumns(SchemaInspector $schema, string $doc): void
   {

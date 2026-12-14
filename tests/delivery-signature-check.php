@@ -65,6 +65,7 @@ $assert($ts === (new DateTimeImmutable('2026-12-13 20:45:00', new DateTimeZone('
 $assert(DeliveryDate::long($ts) === '13 de diciembre de 2026, 3:45 p. m.' && DeliveryDate::short($ts) === '13/12/2026 3:45 p. m.' && DeliveryDate::input($ts) === '2026-12-13T15:45', 'Fecha y hora en letras, corta y para el formulario.');
 $legacy = (string) (new DateTimeImmutable('2026-12-13 00:00:00', new DateTimeZone('UTC')))->getTimestamp();
 $assert(DeliveryDate::long($legacy) === '13 de diciembre de 2026' && DeliveryDate::input($legacy) === '2026-12-13T12:00', 'Las actas de WordPress (solo el día) no se corren al día anterior.');
+$assert(DeliveryDate::long('1795842000') === '28 de noviembre de 2026' && DeliveryDate::input('1795842000') === '2026-11-28T12:00', 'Las actas de WordPress guardadas a medianoche de Colombia tampoco muestran hora.');
 $assert(DeliveryDate::parse('2026-02-30T10:00') === null && DeliveryDate::parse('2026-12-13') === null && DeliveryDate::long('') === '', 'Fecha inválida o sin hora.');
 $assert($fields['categoria'] === 'Amoblado' && $fields['tipo'] === 'Nuevo' && $fields['cedula-arrendatario'] === '123' && $fields['correo_arrendatario'] === 'pedro@example.test', 'Campos de la plantilla del inventario.');
 $assert($fields['delegado'] === 'No aplica' && $fields['depositos'] === 'No aplica' && $fields['numero_parqueadero'] === '14', 'Sin delegado ni depósito sus datos salen "No aplica".');
@@ -317,6 +318,33 @@ $assert(str_contains($webhook->process(['status' => 'contract-signed', 'data' =>
 $assert(str_contains($webhook->process(['status' => 'contract-viewed', 'data' => ['contract' => ['id' => 'c-1']]]), 'Ignorado'), 'Otros avisos se ignoran.');
 $list = $call('renderDeliveryActPanel', $call('deliveryActContext', 900), 'list', 0);
 $assert(str_contains($list, 'Firma: Firmado') && str_contains($list, 'Ver PDF firmado') && !str_contains($list, 'data-esign-open'), 'Firmada: solo ver el PDF.');
+$assert(!str_contains($list, 'data-delivery-act-edit-btn') && str_contains($list, 'acta-entrega.php?numero=' . $actRow['_ID']) && str_contains($list, 'data-scm-copy-link'), 'Firmada: sin Editar; Ver abre la vista nativa y se puede copiar el vínculo firmado.');
+try {
+  $call('deliveryActUpdate', $call('deliveryActContext', 900), (int) $actRow['_ID']);
+  $assert(false, 'Un acta firmada no se edita.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'ya fue firmada'), $error->getMessage());
+}
+
+// Vista nativa del acta (reemplaza acta-de-entrega de WordPress).
+$actView = new \SCM\Modules\DeliveryAct\DeliveryActPublicView($db, static fn(int $id): string => 'https://panel.test/inventario.php?numero=' . $id . '&sig=x');
+$actHtml = (string) $actView->render((int) $actRow['_ID'])['content'];
+foreach (['Acta de entrega #' . $actRow['_ID'], '12 de diciembre de 2026, 4:10 p. m.', 'Pedro Pérez', 'Llave adicional entregada', 'Lectura inicial', '32516', 'Firmada electrónicamente', 'inventario.php?numero=31', 'data-scm-print', 'Acta de entrega realizada por SKC SuCasa Inmobiliaria', 'Quien recibe'] as $needle) {
+  $assert(str_contains($actHtml, $needle), 'Falta en la vista del acta: ' . $needle);
+}
+$db->update('wp_jet_cct_actas_de_entrega', ['sucursal' => 'SUCURSAL-OCULTA'], ['_ID' => (int) $actRow['_ID']]);
+$assert(!str_contains((string) $actView->render((int) $actRow['_ID'])['content'], 'SUCURSAL-OCULTA'), 'La vista del acta no muestra la sucursal.');
+$assert(!str_contains($actHtml, 'Fecha de corte</span><strong>-'), 'Sin fecha de corte no sale la fila.');
+$assert($actView->render(99999)['status'] === 404 && $actView->render(0)['status'] === 400, 'Acta inexistente o número inválido.');
+$signedActUrl = \SCM\App\SuCasaControlServiciosInmobiliarios::signedDeliveryActPublicUrl(7);
+parse_str((string) parse_url($signedActUrl, PHP_URL_QUERY), $actQuery);
+$assert(str_contains($signedActUrl, 'acta-entrega.php?numero=7') && \SCM\App\SuCasaControlServiciosInmobiliarios::deliveryActPublicSignatureValid(7, (int) $actQuery['expires'], (string) $actQuery['sig']) && !\SCM\App\SuCasaControlServiciosInmobiliarios::deliveryActPublicSignatureValid(8, (int) $actQuery['expires'], (string) $actQuery['sig']), 'Enlace firmado del acta, que no sirve para otro número.');
+
+// Webhook: la anulación de un inventario que se eliminó en el panel no pide reenviarlo.
+$db->update('wp_jet_cct_inventario', ['id_esignatures' => 'c-inv', 'estado_firma' => DeliverySignature::WITHDRAWN, 'cct_status' => 'trash'], ['_ID' => 31]);
+$withdrawnApi = new ESignatures('token', false, static fn(string $method, string $path): array => ['data' => ['contract' => ['id' => 'c-inv', 'status' => 'withdrawn', 'metadata' => 'inventario:31']]]);
+$historyBefore = (int) $db->getVar('SELECT COUNT(*) FROM wp_jet_cct_historial_del_ticket');
+$assert(str_contains((new DeliverySignatureWebhook($db, $withdrawnApi, static fn(string $url): string => ''))->process(['status' => 'contract-withdrawn', 'data' => ['contract' => ['id' => 'c-inv']]]), 'eliminado en el panel') && (int) $db->getVar('SELECT COUNT(*) FROM wp_jet_cct_historial_del_ticket') === $historyBefore, 'Inventario eliminado: la anulación no deja historial de reenviar.');
 $assert(ESignatures::validSignature('{"a":1}', hash_hmac('sha256', '{"a":1}', 'tok'), 'tok') && !ESignatures::validSignature('{"a":1}', 'x', 'tok'), 'Firma del aviso.');
 
 echo "delivery-signature-check: OK\n";

@@ -62,7 +62,7 @@ final class EntregaTimelineMap
         'done_field'          => 'entrega_acta_fecha',
         'elapsed_from_fields' => ['entrega_inventario_fecha'],
         'elapsed_from_label'  => 'Inventario registrado',
-        'link_url'            => 'https://sucasainmobiliaria.com.co/acta-de-entrega/?numero={id_acta_entrega}',
+        'link_url'            => 'acta-entrega.php?numero={id_acta_entrega}',
         'empty_text'          => 'Inmueble sin entrega',
       ],
     ];
