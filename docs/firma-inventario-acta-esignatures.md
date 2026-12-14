@@ -31,12 +31,19 @@ Reemplaza los JetForm **Enviar inventario** y **Añadir acta de entrega** y sus 
   `estado_firma`, `pdf_firmado`, `fecha_firma`, `firmante_nombre`, `firmante_documento`, `firmante_correo`,
   `firmante_celular`.
 
-## Inventario: sin imágenes, dinámico
+## Inventario: enlace a la vista del panel
 
-El inventario va escrito dentro del documento: cada espacio con su tabla (Elemento · Cantidad · Material · Estado ·
-Observaciones) y, si es amoblado, su tabla de muebles y enseres; también los linderos. Se arma en el servidor con los
-mismos datos del documento nativo (`InventoryPublicView`) y se envía como Markdown en `{{tabla_inventario}}` y
-`{{linderos}}`. Los enlaces llevan al inventario nativo firmado (`inventario.php?numero=…&expires=…&sig=…`).
+El documento de eSignatures no lleva el inventario escrito ni imágenes: trae los datos generales (fecha, partes,
+parqueadero, depósito, servicios, observaciones, acuerdos) y el enlace `{{link}}` a la vista pública del inventario en
+el panel, firmada (`inventario.php?numero=…&expires=…&sig=…`), más `{{link-registro}}` al registro fotográfico.
+
+## Fecha y hora de entrega (hora de Colombia)
+
+El acta pide **fecha y hora de entrega** (campo `datetime-local`, por defecto la hora actual) y la guarda como
+timestamp real en hora de Colombia (`SCM\\Modules\\DeliveryAct\\DeliveryDate`) en el acta, el contrato y su
+inventario; al editar el acta se actualizan los tres. En los documentos de firma sale como
+"13 de diciembre de 2026, 3:45 p. m.". Las actas del formulario de WordPress guardaban solo el día (medianoche UTC):
+se muestran sin hora y sin correrse al día anterior.
 
 ## Acta de entrega nativa
 
@@ -55,67 +62,11 @@ hacía el JetForm, sin el hook `entregar-inmueble`:
 7. Meses del contrato (`crear-meses-contratos`): `mes_revision_servicios` (+3 meses) y `mes_preventiva` (+1 año).
 8. Correo al propietario (en cola) y aviso interno por **Notificaciones internas** (en lugar de la lista fija de copias).
 
-## Plantilla nueva: INVENTARIO DEL INMUEBLE
+## Plantillas en eSignatures
 
-Igual a la actual, con dos campos nuevos en su propia línea: `{{linderos}}` y `{{tabla_inventario}}`. Se quita
-`{{link-pagina}}` (el enlace de WordPress); `{{link}}` lleva al inventario nativo.
-
-```markdown
-# **1). DATOS DEL INVENTARIO**
-| Fecha | {{fecha}} |
-| --- | --- |
-| **Contrato** | {{contrato}} |
-| **Inmueble** | {{inmueble}} |
-| **Categoria** | {{categoria}} |
-| **Tipo** | {{tipo}} |
-| **Dirección** | {{direccion}} |
-| **¿Tiene deposito?** | {{tiene_deposito}} |
-| **Depositos** | {{depositos}} |
-| **¿Tiene parqueadero?** | {{tiene_parqueadero}} |
-| **Parqueaderos** | {{parqueadero_2}} |
-| **Tipo de parqueadero** | {{tipo_parqueadero}} |
-| **# Parqueadero** | {{numero_parqueadero}} |
-| **Arrendatario** | {{arrendatario}} |
-| **Cédula del arrendatario** | {{cedula-arrendatario}} |
-| **Email del arrendatario** | {{correo_arrendatario}} |
-| **Celular del arrendatario** | {{celular_arrendatario}} |
-| **Delegado** | {{delegado}} |
-| **Cédula del delegado** | {{cedula_delegado}} |
-| **Email del delegado** | {{correo_delegado}} |
-| **Celular del delegado** | {{celular_delegado}} |
-| **Arrendador** | SKC SuCasa Inmobiliaria |
-# **2). LINDEROS**
-{{linderos}}
-# **3). INVENTARIO**
-{{tabla_inventario}}
-**3.1) Registro fotográfico**
-Por favor ingresar al siguiente link: {{link-registro}} para ver el registro.
-**3.2) Inventario en línea**
-También puede consultarlo en: {{link}}
-# **4). OBSERVACIONES**
-{{observaciones}}
-# **5). SERVICIOS**
-| Luz | {{luz}} |
-| --- | --- |
-| **Agua** | {{agua}} |
-| **Gas** | {{gas}} |
-# **6). PRE-ACUERDOS CONTRACTUALES**
-|   |   |
-| --- | --- |
-| Acuerdos con propietario | {{acuerdos_precontractuales_pro}} |
-| Acuerdos con arrendatario | {{acuerdos_precontractuales_arre}} |
-| Acuerdos con copropiedad | {{acuerdos_precontractuales_co}} |
-| Acuerdos con inmobiliaria | {{acuerdos_precontractuales_inm}} |
-| Acuerdos con externo | {{acuerdos_precontractuales_ext}} |
-```
-
-Después va la declaración de las partes y la casilla de aceptación tal como están en la plantilla actual.
-
-## Plantilla nueva: ACTA DE ENTREGA
-
-Se copia la actual sin cambios de campos: el panel llena los mismos `{{…}}` (`fecha-entrega`, `tipo_de_inmueble_texto`,
-`cedula-arrendatario`, `arrendatario-email`, `celular-arrendatario`, `link-registro`, `link-inventario`, …).
-`{{link-inventario}}` pasa a ser el enlace firmado del inventario nativo. Campos vacíos salen como "No aplica".
+- **Inventario** (`1ec80a35…`): arrendador `SKC SuCasa Inmobiliaria`, sin `{{link-pagina}}` (página de WordPress) y
+  la declaración final vale para arrendatario o delegado. Editada el 13/12/2026.
+- **Acta** (`4aee1926…`): sus campos coinciden con los que envía el panel.
 
 ## Decisiones tomadas
 
@@ -124,8 +75,7 @@ Se copia la actual sin cambios de campos: el panel llena los mismos `{{…}}` (`
   panel; si no es usuario de eSignatures el contrato se crea sin dueño y se anota en el log).
 - **Plantillas nuevas** (ids por defecto en `DeliverySignature::DOCS`, se pueden cambiar con
   `ESIGNATURES_TEMPLATE_INVENTARIO` / `ESIGNATURES_TEMPLATE_ACTA`): inventario `1ec80a35-5183-4790-87ee-70663ee58e98`,
-  acta `4aee1926-e49c-47c9-b0de-acdd3a46b2cc`. Solo se envían los campos que la plantilla tiene, así que la plantilla
-  del inventario debe tener `{{tabla_inventario}}` y `{{linderos}}` para que el inventario salga escrito.
+  acta `4aee1926-e49c-47c9-b0de-acdd3a46b2cc`. Solo se envían los campos que la plantilla tiene.
 - **Cobro del acta**: reporte administrativo categoría **Entrega**, solo si el caso tiene menos de 2 reportes (como el
   hook `reporte-administrativos-unificado`). Tarifa: la misma base del inventario (`InventoryBilling::fee`: salario /
   días de trabajo × porcentaje) sin duplicar, más transporte opcional (`valor_transporte` × 2). *Supuesto: ajustar si

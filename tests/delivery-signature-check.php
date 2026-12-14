@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/src/Core/Autoloader.php';
 \SCM\Core\Autoloader::register(dirname(__DIR__) . '/src');
+date_default_timezone_set('America/Bogota'); // como bootstrap/app.php
 foreach (['SCM_BASE_URL' => 'https://panel.test', 'SCM_APP_SECRET' => str_repeat('k', 40), 'SCM_UPLOAD_MAX_BYTES' => 10485760, 'SCM_VERSION' => 'test', 'SCM_UPLOAD_PATH' => sys_get_temp_dir() . '/scm-sign-test'] as $name => $value) {
   if (!defined($name)) define($name, $value);
 }
@@ -16,6 +17,7 @@ if (!function_exists('esc_attr')) { function esc_attr($v) { return htmlspecialch
 use SCM\Modules\DeliveryAct\ClubPphPoints;
 use SCM\Modules\DeliveryAct\ContractMonths;
 use SCM\Modules\DeliveryAct\DeliveryActInput;
+use SCM\Modules\DeliveryAct\DeliveryDate;
 use SCM\Modules\DeliverySignature\DeliverySignature;
 use SCM\Modules\DeliverySignature\DeliverySignatureDocuments;
 use SCM\Modules\DeliverySignature\DeliverySignatureWebhook;
@@ -32,7 +34,7 @@ $byKey = static function (array $fields): array {
   return $out;
 };
 
-// 1. Documento dinámico del inventario: tablas por espacio, linderos y "No aplica".
+// 1. Campos del inventario: sin el inventario escrito (enlaza la vista pública del panel), fecha con hora y "No aplica".
 $inventory = [
   '_ID' => 31, 'fecha' => '1790000000', 'fecha_entrega' => '1791000000', 'contrato' => '859', 'inmueble' => '10670', 'categoria_inventario' => 'Amoblado', 'tipo_inventario' => 'Nuevo',
   'tipo_de_inmueble' => 'Apartamento', 'direccion' => 'K 22A 29A 108', 'arrendatario' => 'Pedro Pérez', 'cedula_arrendatario' => '123', 'correo_arrendatario' => 'pedro@example.test',
@@ -44,16 +46,20 @@ $inventory = [
   'sala_muebles' => serialize(['item-0' => ['descripcion_sala_muebles' => 'Sofá', 'cantidad_sala_muebles' => '1', 'estado_sala_muebles' => 'Regular', 'observaciones_sala_muebles' => 'Mancha']]),
 ];
 $fields = $byKey(DeliverySignatureDocuments::inventory($inventory, ['link' => 'https://panel.test/inventario.php?numero=31&sig=x', 'registro' => '']));
-$assert($fields['fecha'] === DeliverySignatureDocuments::longDate('1791000000'), 'La fecha del inventario es la de entrega, en letras.');
+$assert($fields['fecha'] === DeliverySignatureDocuments::longDate('1791000000') && str_ends_with($fields['fecha'], 'p. m.'), 'La fecha del inventario es la de entrega, en letras y con hora: ' . $fields['fecha']);
+$assert(!isset($fields['tabla_inventario']) && !isset($fields['linderos']) && !isset($fields['link-pagina']) && str_starts_with((string) $fields['link'], 'https://panel.test/inventario.php'), 'El inventario no va escrito: solo el enlace a la vista del panel.');
+
+// Fecha y hora de Colombia.
+$ts = DeliveryDate::parse('2026-12-13T15:45');
+$assert($ts === (new DateTimeImmutable('2026-12-13 20:45:00', new DateTimeZone('UTC')))->getTimestamp(), 'La hora se toma como hora de Colombia (UTC-5).');
+$assert(DeliveryDate::long($ts) === '13 de diciembre de 2026, 3:45 p. m.' && DeliveryDate::short($ts) === '13/12/2026 3:45 p. m.' && DeliveryDate::input($ts) === '2026-12-13T15:45', 'Fecha y hora en letras, corta y para el formulario.');
+$legacy = (string) (new DateTimeImmutable('2026-12-13 00:00:00', new DateTimeZone('UTC')))->getTimestamp();
+$assert(DeliveryDate::long($legacy) === '13 de diciembre de 2026' && DeliveryDate::input($legacy) === '2026-12-13T12:00', 'Las actas de WordPress (solo el día) no se corren al día anterior.');
+$assert(DeliveryDate::parse('2026-02-30T10:00') === null && DeliveryDate::parse('2026-12-13') === null && DeliveryDate::long('') === '', 'Fecha inválida o sin hora.');
 $assert($fields['categoria'] === 'Amoblado' && $fields['tipo'] === 'Nuevo' && $fields['cedula-arrendatario'] === '123' && $fields['correo_arrendatario'] === 'pedro@example.test', 'Campos de la plantilla del inventario.');
 $assert($fields['delegado'] === 'No aplica' && $fields['depositos'] === 'No aplica' && $fields['numero_parqueadero'] === '14', 'Sin delegado ni depósito sus datos salen "No aplica".');
 $assert($fields['link-registro'] === 'No aplica' && $fields['agua'] === 'No aplica', 'Campos vacíos salen "No aplica".');
 $assert($fields['observaciones'] === 'Pintura nueva · Piso brillado', 'Texto largo en una línea.');
-$table = (string) $fields['tabla_inventario'];
-$assert(str_contains($table, '| Elemento | Cantidad | Material | Estado | Observaciones |') && str_contains($table, '| Paredes | Todo el espacio | Estuco / pintura | Bueno | Ninguna · limpias |'), 'La tabla del inventario va escrita, sin barras ni saltos dentro de las celdas: ' . $table);
-$assert(str_contains($table, '*Muebles y enseres*') && str_contains($table, '| Sofá | 1 | Regular | Mancha |'), 'Los muebles van en su propia tabla.');
-$assert(str_contains((string) $fields['linderos'], '| **Norte** | Pasillo |') && str_contains((string) $fields['linderos'], 'Fecha de toma de linderos') && !str_contains((string) $fields['linderos'], 'Oriente'), 'Linderos con lo diligenciado.');
-$assert(DeliverySignatureDocuments::inventoryTables(['tipo_de_inmueble' => 'Apartamento']) === 'No aplica', 'Inventario vacío: No aplica.');
 
 // 2. Servicio de firma contra una API falsa.
 $calls = [];
@@ -62,7 +68,7 @@ $failOwner = false;
 $http = static function (string $method, string $path, ?array $body) use (&$calls, &$contracts, &$failOwner): array {
   $calls[] = [$method, $path, $body];
   if ($method === 'GET' && str_starts_with($path, 'templates/')) {
-    return ['data' => ['markdown' => "| Fecha | {{fecha}} |\n{{tabla_inventario}}\n{{linderos}}\n{{arrendatario}}"]];
+    return ['data' => ['markdown' => "| Fecha | {{fecha}} |\n{{link}}\n{{arrendatario}}"]];
   }
   if ($method === 'GET' && preg_match('#^contracts/([^/]+)$#', $path, $m)) {
     return ['data' => ['contract' => ($contracts[$m[1]] ?? []) + ['id' => $m[1]]]];
@@ -86,7 +92,7 @@ $new = $service->send('inventario', 31, '10670', $docFields, $receiver, $sender,
 $post = array_values(array_filter($calls, static fn(array $c): bool => $c[0] === 'POST' && $c[1] === 'contracts'))[0][2];
 $assert($new !== '' && $post['template_id'] === 'tpl-inv' && $post['metadata'] === 'inventario:31' && $post['test'] === 'yes', 'Contrato nuevo con plantilla, metadata y modo prueba.');
 $assert($post['title'] === 'INVENTARIO #31 DEL INMUEBLE #10670', 'Título del contrato.');
-$assert(array_column($post['placeholder_fields'], 'placeholder_key') === ['fecha', 'arrendatario', 'linderos', 'tabla_inventario'], 'Solo se envían los campos que tiene la plantilla.');
+$assert(array_column($post['placeholder_fields'], 'placeholder_key') === ['fecha', 'link', 'arrendatario'], 'Solo se envían los campos que tiene la plantilla.');
 $assert($post['signers'][0]['signing_order'] === 1 && $post['signers'][0]['auto_sign'] === 'no' && $post['signers'][0]['name'] === 'Pedro Pérez - 123' && $post['signers'][0]['mobile'] === '+573001234567', 'Primero firma quien recibe.');
 $assert($post['signers'][1]['signing_order'] === 2 && $post['signers'][1]['auto_sign'] === 'yes' && $post['signers'][1]['email'] === 'qa@example.test' && $post['assigned_user_email'] === 'qa@example.test', 'Después el funcionario que lo envía, con firma automática y como dueño.');
 
@@ -136,7 +142,7 @@ $assert(ContractMonths::fromDelivery('2026-05-11') === ['mes_revision_servicios'
 
 // 4. Formulario del acta: validaciones.
 $actPost = [
-  'fecha_entrega' => '2026-12-12', 'tiene_parqueadero' => 'Si', 'tipo_parqueadero' => 'Privado', 'parqueaderos' => '1', 'numero_parqueadero' => '14', 'tiene_deposito' => 'No', 'depositos' => 'no se guarda',
+  'fecha_entrega' => '2026-12-12T09:30', 'tiene_parqueadero' => 'Si', 'tipo_parqueadero' => 'Privado', 'parqueaderos' => '1', 'numero_parqueadero' => '14', 'tiene_deposito' => 'No', 'depositos' => 'no se guarda',
   'arrendatario' => 'Pedro Pérez', 'cedula_arrendatario' => '123', 'correo_arrendatario' => 'PEDRO@example.test', 'celular_arrendatario' => '3001234567', 'tiene_delegado' => 'No',
   'servicios' => ['Energia', 'Gas', 'Otro'], 'luz' => '1187772', 'medidor_luz' => 'M1', 'lectura_inicial_luz' => '32516', 'fecha_corte_luz' => '2026-12-20', 'gas' => 'G1', 'medidor_gas' => 'MG', 'agua' => 'no se guarda',
   'acuerdos' => ['Propietario'], 'acuerdos_precontractuales_pro' => 'Pintar', 'acuerdos_precontractuales_arre' => 'no se guarda', 'con_transporte' => 'Si',
@@ -144,8 +150,8 @@ $actPost = [
 $parsed = DeliveryActInput::parse($actPost, ['parking' => ['Privado', 'Comunal']]);
 $c = $parsed['columns'];
 $assert($c['correo_arrendatario'] === 'pedro@example.test' && $c['depositos'] === '' && $c['agua'] === '' && $c['acuerdos_precontractuales_arre'] === '' && $parsed['with_transport'], 'El acta guarda solo lo que aplica.');
-$assert(unserialize($c['servicios_publicos']) === ['Energia', 'Gas'] && $c['observaciones'] === 'Ninguna' && date('Y-m-d', (int) $c['fecha_entrega']) === '2026-12-12', 'Servicios, observaciones y fecha.');
-foreach ([['medidor_gas' => ''], ['tipo_parqueadero' => 'Inventado'], ['correo_arrendatario' => 'malo'], ['tiene_delegado' => 'Si'], ['fecha_entrega' => '12/12/2026'], ['acuerdos_precontractuales_pro' => '']] as $bad) {
+$assert(unserialize($c['servicios_publicos']) === ['Energia', 'Gas'] && $c['observaciones'] === 'Ninguna' && date('Y-m-d H:i', (int) $c['fecha_entrega']) === '2026-12-12 09:30', 'Servicios, observaciones y fecha.');
+foreach ([['medidor_gas' => ''], ['tipo_parqueadero' => 'Inventado'], ['correo_arrendatario' => 'malo'], ['tiene_delegado' => 'Si'], ['fecha_entrega' => '12/12/2026'], ['fecha_entrega' => '2026-12-12'], ['acuerdos_precontractuales_pro' => '']] as $bad) {
   try {
     DeliveryActInput::parse($bad + $actPost, ['parking' => ['Privado', 'Comunal']]);
     $assert(false, 'Debe fallar: ' . json_encode($bad));
@@ -185,7 +191,7 @@ $tables = [
   'jet_cct_tickets' => '_ID cct_modified id_ticket tema_ayuda estado estado_administrativo estado_acta_entrega estado_comercial id_acta_entrega id_inventario id_revision_entrega reportes tuvo_reporte fecha_actualizacion id_contrato contrato id_inmueble inmueble id_inmueble_data id_sucursal propietario arrendatario direccion fecha id_ticket_cliente id_estudio_aseguradora numero_solicitud',
   'jet_cct_contratos_arrendamiento' => '_ID contrato estado id_inmueble id_inmueble_data inmueble direccion propietario arrendatario correo_propietario celular_propietario documento_arrendatario correo_arrendatario celular_arrendatario tiene_delegado delegado documento_delegado correo_delegado celular_delegado sucursal registro_fotografico id_inventario id_acta_entrega fecha_entrega luz medidor_luz lectura_inicial_luz agua medidor_agua lectura_inicial_agua gas medidor_gas lectura_inicial_gas servicios_publicos tiene_parqueadero tipo_parqueadero parqueaderos numero_parqueadero tiene_deposito depositos acuerdos_precontractuales acuerdos_precontractuales_pro acuerdos_precontractuales_inm acuerdos_precontractuales_arre acuerdos_precontractuales_ext acuerdos_precontractuales_co tipo_inmueble gestion_inmueble destinacion_inmueble id_pph bandera tarjeta_pph nombre_pph valor_canon meses_contrato derechos_inmobiliarios tasa_administracion mes_revision_servicios mes_preventiva id_estudio_aseguradora',
   'jet_cct_actas_de_entrega' => '_ID cct_status cct_author_id cct_created cct_modified fecha fecha_entrega arrendador creador email_creador celular_creador id_empleado coordinador email_coordinador celular_coordinador sucursal id_ticket id_inmueble id_contrato contrato inmueble direccion tipo_de_inmueble tipo_negocio destinacion id_inventario id_revision_entrega id_revision registro_fotografico id_propietario id_arrendatario propietario correo_propietario celular_propietario arrendatario cedula_arrendatario correo_arrendatario celular_arrendatario tiene_delegado delegado cedula_delegado correo_delegado celular_delegado observaciones luz medidor_luz lectura_inicial_luz fecha_corte_luz agua medidor_agua lectura_inicial_agua fecha_corte_agua gas medidor_gas lectura_inicial_gas fecha_corte_gas tiene_parqueadero tipo_parqueadero parqueaderos numero_parqueadero tiene_deposito depositos acuerdos_precontractuales acuerdos_precontractuales_pro acuerdos_precontractuales_inm acuerdos_precontractuales_arre acuerdos_precontractuales_ext acuerdos_precontractuales_co transporte id_reporte_administrativo ' . $sign,
-  'jet_cct_inventario' => '_ID cct_status cct_modified id_ticket id_contrato inmueble direccion observaciones tipo_de_inmueble registro_fotografico ' . $sign,
+  'jet_cct_inventario' => '_ID cct_status cct_modified fecha_entrega id_ticket id_contrato inmueble direccion observaciones tipo_de_inmueble registro_fotografico ' . $sign,
   'jet_cct_inmuebles' => '_ID estado cct_modified',
   'jet_cct_sucursales' => '_ID nombre_contractual celular_contractual correo_contractual',
   'jet_cct_confi_sistema' => '_ID funcion valor',
@@ -248,6 +254,8 @@ $assert(is_array($act) && $act['id_inventario'] === '31' && $act['cct_author_id'
 $assert($ticket['estado'] === 'Cerrado' && $ticket['estado_administrativo'] === 'Entregado' && $ticket['estado_acta_entrega'] === 'Si' && $ticket['id_acta_entrega'] === (string) $act['_ID'] && $ticket['reportes'] === '2', 'El caso queda cerrado como Entregado con su reporte contado.');
 $assert($db->getVar("SELECT estado FROM wp_jet_cct_tickets WHERE _ID = 901") === 'Cerrado' && $db->getVar("SELECT estado_comercial FROM wp_jet_cct_tickets WHERE _ID = 901") === 'Entregado', 'El caso del cliente queda Entregado.');
 $assert($contract['estado'] === 'Entregado' && $contract['id_acta_entrega'] === (string) $act['_ID'] && $contract['numero_parqueadero'] === '14' && $contract['documento_arrendatario'] === '123', 'El contrato queda Entregado con los datos del acta.');
+$assert($act['fecha_entrega'] === (string) DeliveryDate::parse('2026-12-12T09:30') && $contract['fecha_entrega'] === $act['fecha_entrega'] && $db->getVar('SELECT fecha_entrega FROM wp_jet_cct_inventario WHERE _ID = 31') === $act['fecha_entrega'], 'Acta, contrato e inventario guardan la misma fecha y hora de entrega.');
+$assert(str_contains($form, 'type="datetime-local" name="fecha_entrega"'), 'La fecha de entrega se pide con hora.');
 $assert($contract['mes_revision_servicios'] === '3' && $contract['mes_preventiva'] === '12', 'Meses del contrato desde la entrega (12/12/2026): ' . $contract['mes_revision_servicios'] . '/' . $contract['mes_preventiva']);
 $assert($contract['bandera'] === 'Si' && $contract['tarjeta_pph'] === '555' && $contract['nombre_pph'] === 'Referidor PPH', 'El contrato queda con la bandera del PPH.');
 $assert($db->getVar('SELECT total_puntos FROM wp_jet_cct_club_pph WHERE _ID = 40') === '130' && $db->getVar('SELECT membresia FROM wp_jet_cct_club_pph WHERE _ID = 40') === 'Bronce', 'Puntos del PPH.');
@@ -277,9 +285,10 @@ $db->update('wp_jet_cct_actas_de_entrega', ['id_esignatures' => 'c-1', 'estado_f
 $actRow = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega LIMIT 1');
 $status = $call('deliverySignatureStatus', 'acta', $actRow);
 $assert($status['sent'] && !$status['changed'], 'Recién enviada no está cambiada.');
-$_POST = ['observaciones' => 'Llave adicional entregada'] + $actPost;
+$_POST = ['observaciones' => 'Llave adicional entregada', 'fecha_entrega' => '2026-12-12T16:10'] + $actPost;
 $call('deliveryActUpdate', $call('deliveryActContext', 900), (int) $actRow['_ID']);
 $actRow = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega LIMIT 1');
+$assert($db->getVar('SELECT fecha_entrega FROM wp_jet_cct_inventario WHERE _ID = 31') === (string) DeliveryDate::parse('2026-12-12T16:10') && str_contains($call('renderDeliveryActPanel', $call('deliveryActContext', 900), 'list', 0), '12 de diciembre de 2026, 4:10 p. m.'), 'Editar la hora la cambia también en el inventario y se ve en el listado.');
 $assert($call('deliverySignatureStatus', 'acta', $actRow)['changed'], 'Editar el acta después de enviarla pide reenviarla.');
 $list = $call('renderDeliveryActPanel', $call('deliveryActContext', 900), 'list', 0);
 $assert(str_contains($list, 'data-esign-open="signer"') && str_contains($list, 'data-esign-open="resend"') && str_contains($list, 'Se editó después de enviarlo a firma'), 'Enviada: Editar firmante y Reenviar, con aviso de cambios.');

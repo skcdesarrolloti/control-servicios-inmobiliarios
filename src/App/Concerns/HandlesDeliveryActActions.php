@@ -8,6 +8,7 @@ use SCM\Core\Auth;
 use SCM\Modules\DeliveryAct\ClubPphPoints;
 use SCM\Modules\DeliveryAct\ContractMonths;
 use SCM\Modules\DeliveryAct\DeliveryActInput;
+use SCM\Modules\DeliveryAct\DeliveryDate;
 use SCM\Modules\DeliveryReview\DeliveryReviewForm;
 use SCM\Modules\Inventory\InventoryBilling;
 use SCM\Modules\Inventory\InventorySchema;
@@ -123,7 +124,7 @@ trait HandlesDeliveryActActions
     $ticket = $context['ticket'];
     $first = fn(array $values): string => $this->correctiveReviewFirstText($values);
     $defaults = [
-      'fecha_entrega' => date('Y-m-d'),
+      'fecha_entrega' => DeliveryDate::input(''),
       'observaciones' => (string) ($inventory['observaciones'] ?? ''),
       'cedula_arrendatario' => $first([$contract['documento_arrendatario'] ?? '', $inventory['cedula_arrendatario'] ?? '']),
       'cedula_delegado' => $first([$contract['documento_delegado'] ?? '', $inventory['cedula_delegado'] ?? '']),
@@ -167,8 +168,7 @@ trait HandlesDeliveryActActions
     $editing = $row !== [];
     $values = $editing ? $row : $this->deliveryActDefaults($context);
     if ($editing) {
-      $time = (int) ($row['fecha_entrega'] ?? 0);
-      $values['fecha_entrega'] = $time > 0 ? date('Y-m-d', $time > 100000000000 ? intdiv($time, 1000) : $time) : date('Y-m-d');
+      $values['fecha_entrega'] = DeliveryDate::input($row['fecha_entrega'] ?? '');
     }
     $v = static fn(string $key): string => trim((string) ($values[$key] ?? ''));
     $options = $this->deliveryActOptions();
@@ -231,7 +231,7 @@ trait HandlesDeliveryActActions
     return '<form data-delivery-act-form' . ($editing ? ' data-delivery-act-edit' : '') . ' data-delivery-act-version="' . $h((string) ($row['cct_modified'] ?? '')) . '" autocomplete="off" novalidate>'
       . '<input type="hidden" name="review_id" value="' . $h((string) ($row['_ID'] ?? '')) . '">'
       . '<h3>' . ($editing ? 'Editar acta de entrega #' . $h((string) $row['_ID']) : 'Nueva acta de entrega') . '</h3>' . $intro
-      . '<section class="scm-act-section"><h3>Entrega</h3><div class="scm-act-grid">' . $input('fecha_entrega', 'Fecha de entrega', $v('fecha_entrega'), 'date', true) . '</div>'
+      . '<section class="scm-act-section"><h3>Entrega</h3><div class="scm-act-grid">' . $input('fecha_entrega', 'Fecha y hora de entrega (hora de Colombia)', $v('fecha_entrega'), 'datetime-local', true) . '</div>'
       . $choice('tiene_parqueadero', '¿Tiene parqueadero?', $v('tiene_parqueadero'))
       . '<div class="scm-act-grid" data-act-when="tiene_parqueadero" data-act-value="Si">' . $parking . $input('parqueaderos', 'Parqueaderos', $v('parqueaderos'), 'text', true) . $input('numero_parqueadero', '# Parqueadero', $v('numero_parqueadero'), 'text', true) . '</div>'
       . $choice('tiene_deposito', '¿Tiene depósito?', $v('tiene_deposito'))
@@ -331,6 +331,7 @@ trait HandlesDeliveryActActions
       }
       $row = $insert + ['_ID' => $actId];
       $this->deliveryActSyncContract($schema, $contractId, $actId, $columns, true);
+      $this->deliveryActSyncInventory($schema, (int) ($inventory['_ID'] ?? 0), $columns['fecha_entrega']);
       $this->deliveryActDelivered($schema, $context, $actId, $row, $actor, $employeeId, $postId, $meta, $now);
       $notes .= $this->deliveryActCreateReport($schema, $actId, $row, $input['with_transport'], $ticket, $actor, $employeeId, $now, $nowSql);
       if ($contract) {
@@ -378,6 +379,7 @@ trait HandlesDeliveryActActions
       $this->db->update($table, $update, ['_ID' => $actId]);
       $contractId = (int) $this->correctiveReviewDigits($row['id_contrato'] ?? ($context['contract']['_ID'] ?? ''));
       $this->deliveryActSyncContract($schema, $contractId, $actId, $input['columns'], false);
+      $this->deliveryActSyncInventory($schema, (int) $this->correctiveReviewDigits($row['id_inventario'] ?? ''), $input['columns']['fecha_entrega']);
       $months = ContractMonths::fromDelivery($input['delivery'], (string) ($GLOBALS['scmConfig']['timezone'] ?? 'America/Bogota'));
       $contractTable = $this->db->table('jet_cct_contratos_arrendamiento');
       if ($months && $contractId > 0 && ($monthUpdate = $schema->filterTableData($contractTable, $months))) {
@@ -397,6 +399,19 @@ trait HandlesDeliveryActActions
     $this->deliveryActNotify('acta_entrega_actualizada', $actId, $saved, $context['ticket'], $this->ticketCompletionActor(), '');
     $sent = trim((string) ($saved['estado_firma'] ?? '')) === \SCM\Modules\DeliverySignature\DeliverySignature::SENT;
     return ['message' => 'Acta de entrega #' . $actId . ' actualizada.' . ($sent ? ' Ya estaba enviada a firma: usa Reenviar para que quien firma vea los cambios.' : ''), 'review_id' => (string) $actId];
+  }
+
+  /** La fecha y hora de entrega del acta también queda en su inventario. */
+  private function deliveryActSyncInventory(SchemaInspector $schema, int $inventoryId, string $delivery): void
+  {
+    $table = $this->db->table('jet_cct_inventario');
+    if ($inventoryId <= 0 || $delivery === '' || !$schema->tableExists($table)) {
+      return;
+    }
+    $update = $schema->filterTableData($table, ['fecha_entrega' => $delivery]);
+    if ($update) {
+      $this->db->update($table, $update, ['_ID' => $inventoryId]);
+    }
   }
 
   /** Datos del acta en el contrato (como el JetForm). @param array<string,string> $columns */

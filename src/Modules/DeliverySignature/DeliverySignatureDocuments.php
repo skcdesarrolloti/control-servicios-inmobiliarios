@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace SCM\Modules\DeliverySignature;
 
-use SCM\Modules\DeliveryReview\DeliveryReviewForm;
+use SCM\Modules\DeliveryAct\DeliveryDate;
 use SCM\Modules\Inventory\InventorySchema;
 
 /**
- * Campos {{…}} de las plantillas de eSignatures del inventario y del acta de entrega. El inventario va escrito en el
- * documento (tablas en Markdown por espacio y los linderos), sin imágenes. Un campo vacío sale como "No aplica".
+ * Campos {{…}} de las plantillas de eSignatures del inventario y del acta de entrega. El documento no lleva el
+ * inventario escrito: enlaza la vista pública del panel (enlace firmado). Un campo vacío sale como "No aplica".
  */
 final class DeliverySignatureDocuments
 {
@@ -34,15 +34,12 @@ final class DeliverySignatureDocuments
       'propietario' => $t('propietario'),
       'observaciones' => self::multiline($row['observaciones'] ?? ''),
       'link' => $links['link'],
-      'link-pagina' => $links['link'],
       'link-registro' => $links['registro'],
       'cantidad_pisos' => (string) InventorySchema::floors($row['cantidad_pisos'] ?? 1),
     ] + self::partyValues($row) + self::serviceValues($row) + self::agreementValues($row);
     $values['correo_arrendatario'] = $values['arrendatario-email'];
     $values['celular_arrendatario'] = $values['celular-arrendatario'];
     $fields = self::textFields($values);
-    $fields[] = ['placeholder_key' => 'linderos', 'replace_with_markdown' => self::boundaries($row)];
-    $fields[] = ['placeholder_key' => 'tabla_inventario', 'replace_with_markdown' => self::inventoryTables($row)];
     return $fields;
   }
 
@@ -139,102 +136,6 @@ final class DeliverySignatureDocuments
     }
     return $fields;
   }
-
-  /** {{linderos}}: una tabla por conjunto, torre, inmueble, parqueadero y depósito con datos. @param array<string,mixed> $row */
-  public static function boundaries(array $row): string
-  {
-    $labels = ['norte' => 'Norte', 'sur' => 'Sur', 'oriente' => 'Oriente', 'occidente' => 'Occidente', 'cenit' => 'Cenit', 'nadir' => 'Nadir'];
-    $md = [];
-    $date = self::shortDate($row['fecha_linderos'] ?? '');
-    if ($date !== '') {
-      $md[] = '**Fecha de toma de linderos:** ' . $date;
-      $md[] = '';
-    }
-    $tables = 0;
-    foreach (InventorySchema::boundaries() as $column => $group) {
-      foreach (DeliveryReviewForm::rows($row[$column] ?? '') as $index => $item) {
-        $lines = [];
-        foreach ($group['sides'] as $side) {
-          $value = self::cell($item[$side . '_' . $group['suffix']] ?? '');
-          if ($value !== '') {
-            $lines[] = '| **' . $labels[$side] . '** | ' . $value . ' |';
-          }
-        }
-        if ($lines === []) {
-          continue;
-        }
-        $number = self::cell($item['num_parqueadero'] ?? '');
-        $name = $group['multiple'] ? $group['label'] . ' ' . ($number !== '' ? '#' . $number : (string) ($index + 1)) : $group['label'];
-        $md[] = '| ' . $name . ' | Lindero |';
-        $md[] = '| --- | --- |';
-        array_push($md, ...$lines);
-        $md[] = '';
-        $tables++;
-      }
-    }
-    return $tables === 0 ? self::NOT_APPLICABLE : rtrim(implode("\n", $md));
-  }
-
-  /**
-   * {{tabla_inventario}}: cada espacio con su tabla de elementos y, si es amoblado, la de muebles y enseres.
-   * Mismo orden y títulos que el documento del panel (InventoryPublicView).
-   * @param array<string,mixed> $row
-   */
-  public static function inventoryTables(array $row): string
-  {
-    $profile = InventorySchema::profile(self::propertyType($row));
-    $floors = InventorySchema::floors($row['cantidad_pisos'] ?? 1);
-    $types = json_decode((string) ($row['tipos_espacios'] ?? ''), true);
-    $sections = InventorySchema::sections();
-    $keys = InventorySchema::orderedKeys($profile, InventorySchema::MAX_ROOMS, InventorySchema::MAX_ROOMS);
-    foreach (array_keys($sections) as $key) {
-      if (!in_array($key, $keys, true)) {
-        $keys[] = $key;
-      }
-    }
-    $md = [];
-    foreach ($keys as $key) {
-      $section = $sections[$key];
-      $items = InventorySchema::rowsFromStored($row[$key] ?? '', $section['suffix']);
-      $furniture = InventorySchema::rowsFromStored($row[$section['furniture']] ?? '', $section['furniture_suffix']);
-      if ($items === [] && $furniture === []) {
-        continue;
-      }
-      $floor = $section['floor'] !== '' ? self::text($row[$section['floor']] ?? '') : '';
-      $details = $section['details'] !== '' ? self::text($row[$section['details']] ?? '') : '';
-      $md[] = '**' . self::cell(InventorySchema::sectionTitle($key, $profile, is_array($types) ? $types : [], $floor, $floors)) . '**';
-      $md[] = '';
-      if ($details !== '') {
-        $md[] = self::cell($details);
-        $md[] = '';
-      }
-      if ($items !== []) {
-        $byFloor = $floors > 1 && $section['group'] === 'general' && array_filter(array_column($items, 'p')) !== [];
-        array_push($md, ...self::itemsTable($items, true, $byFloor));
-        $md[] = '';
-      }
-      if ($furniture !== []) {
-        $md[] = '*Muebles y enseres*';
-        $md[] = '';
-        array_push($md, ...self::itemsTable($furniture, false, false));
-        $md[] = '';
-      }
-    }
-    return $md === [] ? self::NOT_APPLICABLE : rtrim(implode("\n", $md));
-  }
-
-  /** @param list<array<string,string>> $items @return list<string> */
-  private static function itemsTable(array $items, bool $material, bool $byFloor): array
-  {
-    $head = array_merge($byFloor ? ['Piso'] : [], ['Elemento', 'Cantidad'], $material ? ['Material'] : [], ['Estado', 'Observaciones']);
-    $lines = ['| ' . implode(' | ', $head) . ' |', '|' . str_repeat(' --- |', count($head))];
-    foreach ($items as $item) {
-      $cells = array_merge($byFloor ? [$item['p'] ?? ''] : [], [$item['d'] ?? '', $item['c'] ?? ''], $material ? [$item['m'] ?? ''] : [], [$item['e'] ?? '', $item['o'] ?? '']);
-      $lines[] = '| ' . implode(' | ', array_map(static fn($cell): string => self::cell($cell) !== '' ? self::cell($cell) : '-', $cells)) . ' |';
-    }
-    return $lines;
-  }
-
   /** @param array<string,mixed> $row */
   public static function propertyType(array $row): string
   {
@@ -268,34 +169,16 @@ final class DeliverySignatureDocuments
     return trim((string) preg_replace('/[ \t]+/u', ' ', (string) preg_replace('/\s*\R+\s*/u', ' · ', $text)));
   }
 
-  private static function timestamp(mixed $value): int
-  {
-    $text = trim(is_scalar($value) ? (string) $value : '');
-    if ($text === '' || $text === '0') {
-      return 0;
-    }
-    if (ctype_digit($text)) {
-      $number = (int) $text;
-      return $number > 100000000000 ? intdiv($number, 1000) : $number;
-    }
-    $time = strtotime($text);
-    return $time === false ? 0 : $time;
-  }
-
-  /** 13 de diciembre de 2026. */
+  /** 13 de diciembre de 2026, 3:45 p. m. (hora de Colombia; sin hora si solo se guardó el día). */
   public static function longDate(mixed $value, mixed $fallback = ''): string
   {
-    $time = self::timestamp($value) ?: self::timestamp($fallback);
-    if ($time <= 0) {
-      return '';
-    }
-    $months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-    return date('j', $time) . ' de ' . $months[(int) date('n', $time) - 1] . ' de ' . date('Y', $time);
+    return DeliveryDate::long($value) ?: DeliveryDate::long($fallback);
   }
 
+  /** 13/12/2026 (fechas de corte: solo el día). */
   public static function shortDate(mixed $value): string
   {
-    $time = self::timestamp($value);
-    return $time > 0 ? date('d/m/Y', $time) : '';
+    $stored = DeliveryDate::stored($value);
+    return $stored === null ? '' : $stored[0]->format('d/m/Y');
   }
 }

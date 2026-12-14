@@ -41,14 +41,10 @@ final class DeliveryActInput
       return $value;
     };
 
-    $date = $text('fecha_entrega', 10);
-    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) !== 1) {
-      $missing('fecha de entrega');
-    }
-    try {
-      $delivery = (new \DateTimeImmutable($date . ' 12:00:00', new \DateTimeZone($timezone)))->getTimestamp();
-    } catch (\Exception) {
-      throw new \DomainException('La fecha de entrega no es válida.');
+    // Fecha y hora de la entrega en hora de Colombia (campo datetime-local).
+    $delivery = DeliveryDate::parse($text('fecha_entrega', 20), $timezone);
+    if ($delivery === null) {
+      $missing('fecha y hora de entrega');
     }
 
     $columns = ['fecha_entrega' => (string) $delivery];
