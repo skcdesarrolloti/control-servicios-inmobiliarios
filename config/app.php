@@ -36,6 +36,13 @@ return [
   'owner_credit_bot_secret' => $env('OWNER_CREDIT_BOT_SECRET', ''),
   // Tokens de la API de solo lectura de Métricas (public/metrics-api.php), separados por coma: uno por app que consulta.
   'metrics_api_tokens' => $env('METRICS_API_TOKENS', ''),
+  // Firma del inventario y del acta de entrega por eSignatures: la misma cuenta y el mismo token del contrato de mandato
+  // (panel comercial). El token es secreto: solo en el .env. ESIGNATURES_TEST=true envía contratos de prueba.
+  // Las plantillas se pueden cambiar sin tocar el código (docs/firma-inventario-acta-esignatures.md).
+  'esignatures_token' => $env('ESIGNATURES_TOKEN', ''),
+  'esignatures_test' => $envBool('ESIGNATURES_TEST', false),
+  'esignatures_template_inventario' => $env('ESIGNATURES_TEMPLATE_INVENTARIO', ''),
+  'esignatures_template_acta' => $env('ESIGNATURES_TEMPLATE_ACTA', ''),
 
   'db_host' => $env('DB_HOST', ''),
   'db_port' => (int) $env('DB_PORT', '3306'),

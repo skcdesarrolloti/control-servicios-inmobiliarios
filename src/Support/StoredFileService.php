@@ -240,6 +240,25 @@ final class StoredFileService
     return ['name' => $name, 'url' => $this->urlFor($name), 'mime' => $mime,'bytes' => (int) filesize($path), 'sha256' => is_string($hash) ? $hash : ''];
   }
 
+  /**
+   * Guarda un PDF que no llegó como subida (el documento firmado que se descarga de eSignatures, cuyo enlace vence a los
+   * 3 días) y devuelve su enlace firmado (file.php). Igual que en el panel comercial.
+   */
+  public function storePdfBytes(string $bytes): string
+  {
+    if (strncmp($bytes, '%PDF', 4) !== 0) {
+      throw new \InvalidArgumentException('El archivo no es un PDF.');
+    }
+    if (!$this->ensureDirectory()) {
+      throw new \RuntimeException('No se pudo crear el directorio de archivos.');
+    }
+    $name = $this->newName('pdf');
+    if (file_put_contents($this->directory . '/' . $name, $bytes, LOCK_EX) === false) {
+      throw new \RuntimeException('No se pudo guardar el PDF.');
+    }
+    return $this->urlFor($name);
+  }
+
   public function urlFor(string $name): string
   {
     $name = basename($name);

@@ -440,6 +440,8 @@ final class GenericTicketsCardView
     $dataAttrs .= ' data-id-revision-preventiva="' . esc_attr($prevFirstId) . '"';
     $dataAttrs .= ' data-prev-se-envio="' . esc_attr((string) ($row['_scm_prev_se_envio'] ?? '')) . '"';
     $dataAttrs .= ' data-id-revision-entrega="' . esc_attr((string) call_user_func($this->firstIdValue, (string) ($row['id_revision_entrega'] ?? ''))) . '"';
+    // Entrega: con acta, el caso cerrado sigue mostrando el botón del acta (firma por eSignatures).
+    $dataAttrs .= ' data-id-acta-entrega="' . esc_attr((string) call_user_func($this->firstIdValue, (string) ($row['id_acta_entrega'] ?? ''))) . '"';
     // Recibo: el inventario anterior solo se crea si el contrato no tiene; el creado desde el caso se sigue gestionando ahí.
     $dataAttrs .= ' data-contrato-inventario="' . esc_attr(trim((string) ($contratoData['id_inventario'] ?? ''))) . '"';
     $dataAttrs .= ' data-id-inventario-caso="' . esc_attr(trim((string) ($row['id_inventario_entrega'] ?? ''))) . '"';

@@ -49,6 +49,17 @@ trait HandlesInventoryActions
           $this->jsonFail('No tienes permiso para eliminar inventarios.');
         }
         $result = $this->inventoryDelete($ticketId, $inventoryId);
+      } elseif (in_array($operation, ['sign_form', 'sign_send', 'sign_signer'], true)) {
+        // Firma por eSignatures (antes JetForm "Enviar inventario" + Make). Solo el inventario de la entrega.
+        $context = $this->inventoryContext($ticketId);
+        if ($context['receipt']) {
+          throw new \DomainException('El inventario anterior de un caso de recibo no se envía a firma.');
+        }
+        $sign = (array) $this->deliverySignatureOperation('inventario', $operation, $this->inventoryTarget($context, $inventoryId), $context['ticket']);
+        if ($sign['form'] !== '') {
+          $this->jsonOk(['html' => '<div class="scm-acta scm-corrective-review scm-preventive-review scm-inventory-review">' . $sign['form'] . '</div>']);
+        }
+        $result = $sign['result'];
       } elseif ($operation === 'new') {
         $mode = 'new';
       } elseif ($operation === 'edit') {
@@ -899,6 +910,7 @@ trait HandlesInventoryActions
                 <span><?= $h($this->correctiveReviewDateLabel($this->correctiveReviewDisplayDateRaw($row))) ?> · <?= $h((string) ($row['creador'] ?? '')) ?></span>
                 <span><?= $h(trim((string) ($row['tipo_inventario'] ?? ''))) ?> · <?= $h(trim((string) ($row['categoria_inventario'] ?? ''))) ?> · Inmueble <?= $h(trim((string) ($row['inmueble'] ?? '')) ?: '-') ?></span>
                 <span><?= $h(trim((string) ($row['direccion'] ?? ''))) ?></span>
+                <?php if (!$receipt && $manage): ?><?= $this->renderDeliverySignatureBlock('inventario', $row) ?><?php endif; ?>
               </div>
               <div class="scm-corrective-existing-actions">
                 <button type="button" class="scm-acta-button scm-acta-secondary" data-scm-open-iframe data-iframe-url="<?= $h(self::inventoryPublicUrl($id)) ?>" data-iframe-title="Inventario #<?= $h((string) $id) ?>">Ver</button>

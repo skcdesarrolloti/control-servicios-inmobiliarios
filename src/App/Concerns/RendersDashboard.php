@@ -558,6 +558,7 @@ trait RendersDashboard
         'revision_preventiva' => self::AJAX_PREVENTIVE_REVIEW,
         'revision_entrega' => self::AJAX_DELIVERY_REVIEW,
         'inventario' => self::AJAX_INVENTORY,
+        'acta_entrega' => self::AJAX_DELIVERY_ACT,
         'inventory_draft' => self::AJAX_INVENTORY_DRAFT,
         'inventory_voice' => self::AJAX_INVENTORY_VOICE,
         'inventory_duplicate' => self::AJAX_INVENTORY_DUPLICATE,

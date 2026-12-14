@@ -40,6 +40,8 @@ final class SuCasaControlServiciosInmobiliarios
   use \SCM\App\Concerns\RendersPublicPqr;
   use \SCM\App\Concerns\RendersDashboard;
   use \SCM\App\Concerns\HandlesInventoryActions;
+  use \SCM\App\Concerns\HandlesDeliverySignatures;
+  use \SCM\App\Concerns\HandlesDeliveryActActions;
 
   const AJAX_ACTION      = 'scm_filtrar';
   const AJAX_SEGUIMIENTO = 'scm_guardar_seguimiento';
@@ -71,6 +73,7 @@ final class SuCasaControlServiciosInmobiliarios
   const AJAX_PREVENTIVE_REVIEW = 'scm_revision_preventiva';
   const AJAX_DELIVERY_REVIEW = 'scm_revision_entrega';
   const AJAX_INVENTORY = 'scm_inventario';
+  const AJAX_DELIVERY_ACT = 'scm_acta_entrega';
   const AJAX_INVENTORY_DRAFT = 'scm_inventario_borrador';
   const AJAX_DELIVERY_PROCESS_LIST = 'scm_proceso_entrega_listar';
   const AJAX_INVENTORY_DUPLICATE = 'scm_inventario_duplicar';
@@ -797,6 +800,16 @@ final class SuCasaControlServiciosInmobiliarios
             'description' => 'Cuando se elimina un inventario y, si no estaba exportado ni pagado, su reporte administrativo.',
             'channel' => 'Email interno en cola',
           ],
+          'acta_entrega_creada' => [
+            'label' => 'Acta de entrega registrada (inmueble entregado)',
+            'description' => 'Cuando se registra el acta de entrega desde el caso: el caso se cierra como Entregado, el inmueble queda Arrendado y se genera el cobro de la entrega. Reemplaza las copias fijas del formulario de WordPress.',
+            'channel' => 'Email interno en cola',
+          ],
+          'acta_entrega_actualizada' => [
+            'label' => 'Acta de entrega editada',
+            'description' => 'Cuando se edita un acta de entrega ya registrada.',
+            'channel' => 'Email interno en cola',
+          ],
         ],
       ],
       'preventivas' => [
@@ -1049,7 +1062,7 @@ final class SuCasaControlServiciosInmobiliarios
           'preventive_review_manage' => 'Gestionar revisión preventiva (casos preventivos)',
           'preventive_review_send' => 'Enviar revisión preventiva al propietario y arrendatario',
           'delivery_review_manage' => 'Gestionar revisión antes de la ocupación (casos de entrega)',
-          'inventory_manage' => 'Crear y editar inventarios (casos de entrega)',
+          'inventory_manage' => 'Crear, editar y enviar a firma inventarios y actas de entrega (casos de entrega)',
           'inventory_delete' => 'Eliminar inventarios',
           'case_contacts_edit' => 'Editar datos de contacto de arrendatario y propietario',
           'case_link_property' => 'Vincular inmueble o contrato a un caso creado sin contrato',

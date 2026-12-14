@@ -3884,7 +3884,88 @@
       deleteText: "El inventario deja de estar disponible y se desvincula del caso y del contrato. Si su reporte administrativo no se ha exportado ni pagado, también se elimina.",
       customForm: true,
     },
+    acta: {
+      label: "Acta de entrega",
+      lower: "acta de entrega",
+      actionKey: "acta_entrega",
+      action: "scm_acta_entrega",
+      formSelector: "[data-delivery-act-form]",
+      editAttr: "data-delivery-act-edit-btn",
+      deleteAttr: "data-delivery-act-delete",
+      cancelAttr: "data-delivery-act-list",
+      newAttr: "data-delivery-act-new",
+      editFormAttr: "data-delivery-act-edit",
+      versionAttr: "data-delivery-act-version",
+      draftPrefix: "acta-entrega-draft",
+      extras: bindDeliveryActForm,
+    },
   };
+
+  // Acta de entrega: bloques que dependen de una respuesta (parqueadero, depósito, delegado, servicios y acuerdos),
+  // campos obligatorios visibles y confirmación antes de crearla (cierra el caso como Entregado).
+  function bindDeliveryActForm(form, helpers) {
+    function chosen(name, value) {
+      return Array.from(form.querySelectorAll('[name="' + name + '"], [name="' + name + '[]"]')).some(function (input) {
+        return input.checked && input.value === value;
+      });
+    }
+    function sync() {
+      form.querySelectorAll("[data-act-when]").forEach(function (block) {
+        block.hidden = !chosen(block.getAttribute("data-act-when"), block.getAttribute("data-act-value") || "");
+      });
+    }
+    function missing() {
+      var empty = null;
+      ["tiene_parqueadero", "tiene_deposito", "tiene_delegado"].forEach(function (name) {
+        if (!empty && !form.querySelector('[name="' + name + '"]:checked')) empty = form.querySelector('[name="' + name + '"]');
+      });
+      form.querySelectorAll("[data-act-required]").forEach(function (field) {
+        if (empty || field.closest("[hidden]")) return;
+        if (!String(field.value || "").trim()) empty = field;
+      });
+      return empty;
+    }
+    form.addEventListener("change", sync);
+    form.addEventListener("submit", function (event) {
+      var empty = missing();
+      if (empty) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        var label = empty.closest("label, fieldset");
+        var text = label ? (label.querySelector("span, legend") || label).textContent : "un campo obligatorio";
+        helpers.message("Falta: " + String(text).replace("*", "").trim() + ".", true);
+        empty.scrollIntoView({ block: "center", behavior: "smooth" });
+        empty.focus({ preventScroll: true });
+        return;
+      }
+      if (form.hasAttribute("data-delivery-act-edit") || form._scmActConfirmed) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      var proceed = function () {
+        form._scmActConfirmed = true;
+        if (typeof form.requestSubmit === "function") form.requestSubmit();
+        else form.dispatchEvent(new Event("submit", { cancelable: true }));
+        form._scmActConfirmed = false;
+      };
+      var text = "El caso se cerrará como Entregado, el contrato quedará Entregado y el inmueble Arrendado (despublicado).";
+      if (window.Swal && typeof window.Swal.fire === "function") {
+        window.Swal.fire({
+          icon: "question",
+          title: "¿Guardar el acta de entrega?",
+          text: text,
+          showCancelButton: true,
+          confirmButtonText: "Guardar y entregar",
+          cancelButtonText: "Cancelar",
+        }).then(function (result) {
+          if (result && result.isConfirmed) proceed();
+        });
+      } else if (window.confirm(text + " ¿Continuar?")) {
+        proceed();
+      }
+    });
+    form._scmAfterDraftRestore = sync;
+    sync();
+  }
 
   // Revisión antes de la ocupación: campos condicionales, filas repetibles (linderos y espacios),
   // fichas de habitaciones y baños según la cantidad indicada y resumen antes de guardar.
@@ -4487,6 +4568,12 @@
         message("Cargando…", false);
       } else if (operation === "send") {
         message("Enviando " + cfg.lower + "…", false);
+      } else if (operation === "sign_form") {
+        message("Cargando…", false);
+      } else if (operation === "sign_send") {
+        message("Enviando a eSignatures…", false);
+      } else if (operation === "sign_signer") {
+        message("Actualizando quien firma…", false);
       } else if (operation !== "read") {
         message("Guardando " + cfg.lower + "…", false);
       }
@@ -4524,7 +4611,9 @@
             operation === "create" ||
             operation === "update" ||
             operation === "delete" ||
-            operation === "send"
+            operation === "send" ||
+            operation === "sign_send" ||
+            operation === "sign_signer"
           ) {
             dispatchCaseActionSaved(root, caseBtn.dataset.ticketPk || "", sub);
           }
@@ -4584,6 +4673,22 @@
           var editData = new FormData();
           editData.set("review_id", editBtn.getAttribute(cfg.editAttr) || "");
           request("edit", editData);
+          return;
+        }
+        // Firma por eSignatures (inventario y acta de entrega): enviar, editar firmante, reenviar.
+        var signBtn = event.target.closest("[data-esign-open]");
+        if (signBtn && body.contains(signBtn)) {
+          event.preventDefault();
+          var signData = new FormData();
+          signData.set("review_id", signBtn.getAttribute("data-esign-id") || "");
+          signData.set("mode", signBtn.getAttribute("data-esign-open") || "send");
+          request("sign_form", signData);
+          return;
+        }
+        var signCancel = event.target.closest("[data-esign-cancel]");
+        if (signCancel && body.contains(signCancel)) {
+          event.preventDefault();
+          request("read");
           return;
         }
         var sendBtn = event.target.closest("[data-preventive-send-review]");
@@ -4666,6 +4771,8 @@
       body
         .querySelectorAll("[data-preventive-send-form]")
         .forEach(bindPreventiveSendForm);
+
+      body.querySelectorAll("[data-esign-form]").forEach(bindSignatureForm);
 
       Array.from(body.querySelectorAll(cfg.formSelector)).forEach(function (form) {
         if (form._scmCorrectiveBound) return;
@@ -5105,6 +5212,52 @@
                 "Fotos",
               );
             });
+        });
+      });
+    }
+
+    // Quien firma el inventario o el acta de entrega en eSignatures. Pide confirmación antes de enviar o reenviar.
+    function bindSignatureForm(form) {
+      if (form._scmSignBound) return;
+      form._scmSignBound = true;
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var name = form.querySelector("[name=firmante_nombre]");
+        var mail = form.querySelector("[name=firmante_correo]");
+        var phone = form.querySelector("[name=firmante_celular]");
+        if (!name || !String(name.value || "").trim()) {
+          message("Escribe el nombre de quien firma.", true);
+          if (name) name.focus();
+          return;
+        }
+        if (!String((mail && mail.value) || "").trim() && !String((phone && phone.value) || "").trim()) {
+          message("Quien firma necesita correo o celular.", true);
+          if (mail) mail.focus();
+          return;
+        }
+        var operation = form.getAttribute("data-esign-operation") || "sign_send";
+        var mode = form.getAttribute("data-esign-mode") || "send";
+        function go() {
+          request(operation, new FormData(form));
+        }
+        if (mode === "signer" || !window.Swal || typeof window.Swal.fire !== "function") {
+          if (mode === "signer" || window.confirm("¿Enviar a firma a " + name.value.trim() + "?")) go();
+          return;
+        }
+        window.Swal.fire({
+          icon: "question",
+          title: mode === "resend" ? "¿Reenviar a firma?" : "¿Enviar a firma?",
+          text:
+            "Le llega a " +
+            name.value.trim() +
+            (mail && mail.value.trim() ? " (" + mail.value.trim() + ")" : "") +
+            " por eSignatures." +
+            (mode === "resend" ? " El enlace anterior deja de servir." : ""),
+          showCancelButton: true,
+          confirmButtonText: mode === "resend" ? "Reenviar" : "Enviar",
+          cancelButtonText: "Cancelar",
+        }).then(function (result) {
+          if (result && result.isConfirmed) go();
         });
       });
     }
@@ -10687,9 +10840,18 @@
             );
           }
         }
-        if (!isPublicPqr && isEntregaCase(btn) && statusBucket !== "cerrados" && canUseDashboardAction("inventory_manage")) {
+        // Con acta de entrega el caso queda cerrado: el inventario y el acta siguen disponibles para firmarlos.
+        var deliveryActId = String(btn.dataset.idActaEntrega || "").trim();
+        if (!isPublicPqr && isEntregaCase(btn) && (statusBucket !== "cerrados" || deliveryActId) && canUseDashboardAction("inventory_manage")) {
           complementaryActionButtons.push(
-            '<button type="button" class="scm-case-work-btn" data-scm-open-inventory><span class="material-symbols-outlined scm-btn-icon">inventory_2</span><div class="scm-btn-text"><span class="scm-btn-label">Crear o gestionar inventario</span><span class="scm-btn-sub">Inventario inicial del inmueble</span></div></button>',
+            '<button type="button" class="scm-case-work-btn" data-scm-open-inventory><span class="material-symbols-outlined scm-btn-icon">inventory_2</span><div class="scm-btn-text"><span class="scm-btn-label">Crear o gestionar inventario</span><span class="scm-btn-sub">Inventario inicial · enviar a firma</span></div></button>',
+          );
+          complementaryActionButtons.push(
+            '<button type="button" class="scm-case-work-btn" data-scm-open-delivery-act><span class="material-symbols-outlined scm-btn-icon">assignment_turned_in</span><div class="scm-btn-text"><span class="scm-btn-label">' +
+              (deliveryActId ? "Gestionar acta de entrega" : "Crear acta de entrega") +
+              '</span><span class="scm-btn-sub">' +
+              (deliveryActId ? "Acta #" + escHtml(deliveryActId) + " · editar o enviar a firma" : "Entrega del inmueble · cierra el caso") +
+              "</span></div></button>",
           );
         } else if (!isPublicPqr && isReciboCase(btn) && statusBucket !== "cerrados" && canUseDashboardAction("inventory_manage")) {
           // Solo si el contrato no tiene inventario, o para seguir gestionando el creado desde este caso.
@@ -11784,6 +11946,14 @@
         .forEach(function (inventoryBtn) {
           inventoryBtn.addEventListener("click", function () {
             openDamageReviewEditor(modal, btn, "inventario");
+          });
+        });
+
+      modal
+        .querySelectorAll("[data-scm-open-delivery-act]")
+        .forEach(function (actBtn) {
+          actBtn.addEventListener("click", function () {
+            openDamageReviewEditor(modal, btn, "acta");
           });
         });
 

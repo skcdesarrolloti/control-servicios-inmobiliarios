@@ -169,6 +169,7 @@ final class AuthenticatedActionRouter
       SuCasaControlServiciosInmobiliarios::AJAX_PREVENTIVE_REVIEW => 'ajax_handler_preventive_review',
       SuCasaControlServiciosInmobiliarios::AJAX_DELIVERY_REVIEW => 'ajax_handler_delivery_review',
       SuCasaControlServiciosInmobiliarios::AJAX_INVENTORY => 'ajax_handler_inventory',
+      SuCasaControlServiciosInmobiliarios::AJAX_DELIVERY_ACT => 'ajax_handler_delivery_act',
       SuCasaControlServiciosInmobiliarios::AJAX_INVENTORY_DRAFT => 'ajax_handler_inventory_draft',
       SuCasaControlServiciosInmobiliarios::AJAX_DELIVERY_PROCESS_LIST => 'ajax_handler_delivery_process_list',
       SuCasaControlServiciosInmobiliarios::AJAX_INVENTORY_DUPLICATE => 'ajax_handler_inventory_duplicate',

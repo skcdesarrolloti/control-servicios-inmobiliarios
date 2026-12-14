@@ -236,3 +236,39 @@
 .scm-acta.scm-corrective-review .scm-prev-nav { bottom: -14px; margin-bottom: -14px; padding-bottom: 14px; }
 /* El asistente enfoca el título de cada paso para lectores de pantalla; sin recuadro visible. */
 .scm-acta.scm-corrective-review h3[tabindex="-1"]:focus { outline: none; }
+
+/* Firma por eSignatures del inventario y del acta de entrega (HandlesDeliverySignatures). */
+.scm-esign { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }
+.scm-esign-state { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #f1f5f9; color: #475569; }
+.scm-esign-state.is-sent { background: #e0f2fe; color: #075985; }
+.scm-esign-state.is-signed { background: #dcfce7; color: #166534; }
+.scm-esign-state.is-withdrawn { background: #fee2e2; color: #991b1b; }
+.scm-esign-who { font-size: 12px; color: var(--rv-muted, #64748b); }
+.scm-esign-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.scm-esign-warning { flex-basis: 100%; color: #92400e; font-size: 12px; font-weight: 600; }
+.scm-esign-form { display: grid; gap: 14px; max-width: 760px; }
+.scm-esign-form h3 { margin: 0; }
+.scm-esign-role { display: flex; flex-wrap: wrap; gap: 8px 18px; border: 0; padding: 0; margin: 0; }
+.scm-esign-role legend { font-weight: 700; margin-bottom: 6px; }
+.scm-esign-role label { display: inline-flex; align-items: center; gap: 6px; }
+.scm-esign-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.scm-esign-field { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.scm-esign-field input { padding: 9px 10px; border: 1px solid var(--rv-line, #cbd5e1); border-radius: 8px; font: inherit; font-weight: 400; }
+.scm-esign-sender { margin: 0; font-size: 13px; color: var(--rv-muted, #64748b); }
+@media (max-width: 640px) { .scm-esign-grid { grid-template-columns: 1fr; } }
+
+/* Acta de entrega nativa (HandlesDeliveryActActions). */
+.scm-delivery-act form[data-delivery-act-form] { display: grid; gap: 16px; }
+.scm-delivery-act form[data-delivery-act-form] > h3 { margin: 0; }
+.scm-act-section { display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--rv-line, #e2e8f0); border-radius: 12px; background: #fff; }
+.scm-act-section > h3 { margin: 0; font-size: 15px; }
+.scm-act-section h4 { margin: 0 0 8px; font-size: 14px; }
+.scm-act-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.scm-act-field { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.scm-act-field input, .scm-act-field select, .scm-act-field textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--rv-line, #cbd5e1); border-radius: 8px; font: inherit; font-weight: 400; box-sizing: border-box; }
+.scm-act-wide { grid-column: 1 / -1; }
+.scm-act-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; border: 0; padding: 0; margin: 0; }
+.scm-act-choice legend { float: left; margin-right: 12px; font-size: 13px; font-weight: 700; }
+.scm-act-choice label, .scm-act-checks label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.scm-act-checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.scm-act-service { padding-top: 6px; border-top: 1px dashed var(--rv-line, #e2e8f0); }
