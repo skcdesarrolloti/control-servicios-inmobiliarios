@@ -145,10 +145,10 @@ const shots = process.env.DELIVERY_SHOTS || '';
     await page.click('[data-prev-next]');
     assert.equal(await visibleStep(), 'resumen');
     const summary = await page.textContent('[data-delivery-summary]');
-    assert.match(summary, /Pisos: 2 · Habitaciones: 3 \(2 ficha\(s\)\)/);
+    assert.match(summary, /Pisos: 2 · Habitaciones: 2 \(2 ficha\(s\)\)/);
     assert.match(summary, /Grieta en el muro/);
     assert.match(summary, /Agua, Energía/);
-    assert.match(summary, /menos fichas/, 'Warns when there are fewer cards than rooms');
+    assert.doesNotMatch(summary, /menos fichas/, 'Removing a card lowers the room count, so cards and rooms match');
 
     // Autoguardado: reabrir el editor restaura filas y valores.
     await page.waitForTimeout(600);
