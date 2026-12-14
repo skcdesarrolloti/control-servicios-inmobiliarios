@@ -45,7 +45,12 @@ $inventory = [
   'sala' => serialize(['item-0' => ['descripcion_sala' => 'Paredes', 'cantidad_sala' => 'Todo el espacio', 'tipo_de_material_sala' => 'Estuco | pintura', 'estado_sala' => 'Bueno', 'observaciones_sala' => "Ninguna\nlimpias"]]),
   'sala_muebles' => serialize(['item-0' => ['descripcion_sala_muebles' => 'Sofá', 'cantidad_sala_muebles' => '1', 'estado_sala_muebles' => 'Regular', 'observaciones_sala_muebles' => 'Mancha']]),
 ];
-$fields = $byKey(DeliverySignatureDocuments::inventory($inventory, ['link' => 'https://panel.test/inventario.php?numero=31&sig=x', 'registro' => '']));
+$fields = $byKey(DeliverySignatureDocuments::inventory($inventory, ['link' => 'https://panel.test/inventario.php?numero=31&sig=x', 'registro' => ''], ['barrio' => 'Manga', 'destinacion' => 'Vivienda', 'tipo_de_inmueble' => 'Casa']));
+$datos = (string) $fields['datos'];
+$assert(str_contains($datos, '| **Barrio** | Manga |') && str_contains($datos, '| **Destinación** | Vivienda |') && str_contains($datos, '| **Tipo de inmueble** | Apartamento |') && str_contains($datos, '| **Categoría** | Amoblado |'), 'Datos con barrio y destinación del contrato; el tipo del registro manda: ' . $datos);
+$assert(str_contains($datos, '| **# Parqueadero** | 14 |') && str_contains($datos, '| **Depósito** | No |') && !str_contains($datos, 'Delegado') && !str_contains($datos, 'No debe salir') && !str_contains($datos, 'No aplica') && str_contains($datos, '| **Arrendador** | SKC SuCasa Inmobiliaria |'), 'Sin delegado no salen sus filas ni filas "No aplica".');
+$assert($fields['servicios'] === "| Servicio | NIC / póliza / contrato | Medidor |\n| --- | --- | --- |\n| **Energía** | 1187772 | - |", 'Solo los servicios con datos: ' . $fields['servicios']);
+$assert($fields['acuerdos'] === "| Acuerdos con | Acuerdo |\n| --- | --- |\n| **Propietario** | Pintar / antes |" && DeliverySignatureDocuments::agreementsTable([]) === 'Ninguno', 'Solo los acuerdos escritos.');
 $assert($fields['fecha'] === DeliverySignatureDocuments::longDate('1791000000') && str_ends_with($fields['fecha'], 'p. m.'), 'La fecha del inventario es la de entrega, en letras y con hora: ' . $fields['fecha']);
 $assert(!isset($fields['link-pagina']) && str_starts_with((string) $fields['link'], 'https://panel.test/inventario.php'), 'El enlace lleva a la vista pública del panel.');
 $table = (string) $fields['tabla_inventario'];
@@ -165,6 +170,8 @@ foreach ([['medidor_gas' => ''], ['tipo_parqueadero' => 'Inventado'], ['correo_a
 }
 $actFields = $byKey(DeliverySignatureDocuments::act($c + ['contrato' => '859', 'inmueble' => '10670', 'tipo_de_inmueble' => 'Apartamento', 'id_inventario' => '31'], ['inventario' => 'https://panel.test/inv', 'registro' => '']));
 $assert($actFields['fecha-entrega'] === DeliverySignatureDocuments::longDate($c['fecha_entrega']) && $actFields['tipo_de_inmueble_texto'] === 'Apartamento' && $actFields['arrendatario-email'] === 'pedro@example.test', 'Campos del acta con los nombres de la plantilla.');
+$assert(str_contains((string) $actFields['datos'], '| **Fecha y hora de entrega** | 12 de diciembre de 2026, 9:30 a. m. |') && !str_contains((string) $actFields['datos'], 'Categoría'), 'Datos del acta con la hora: ' . $actFields['datos']);
+$assert(str_contains((string) $actFields['servicios'], '| **Energía** | 1187772 | M1 | 32516 | 20/12/2026 |') && str_contains((string) $actFields['servicios'], '| **Gas** | G1 | MG | - | - |') && !str_contains((string) $actFields['servicios'], 'Agua'), 'Servicios del acta: ' . $actFields['servicios']);
 $assert($actFields['fecha_corte_luz'] === '20/12/2026' && $actFields['lectura_inicial_luz'] === '32516' && $actFields['link-inventario'] === 'https://panel.test/inv' && $actFields['fecha_corte_agua'] === 'No aplica', 'Servicios y enlaces del acta.');
 
 // 5. Acta nativa sobre SQLite: crear (cierra el caso, cobro, PPH, meses, despublicación) y webhook.

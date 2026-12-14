@@ -20,10 +20,12 @@ final class DeliverySignatureDocuments
   /**
    * @param array<string,mixed> $row inventario
    * @param array{link:string,registro:string} $links
+   * @param array<string,string> $extra barrio, destinación, tipo de inmueble o de negocio del contrato/caso si el registro no los tiene
    * @return list<array<string,string>>
    */
-  public static function inventory(array $row, array $links): array
+  public static function inventory(array $row, array $links, array $extra = []): array
   {
+    $row = self::withExtra($row, $extra);
     $t = static fn(string $key): string => self::text($row[$key] ?? '');
     $values = [
       'fecha' => self::longDate($row['fecha_entrega'] ?? '', $row['fecha'] ?? ''),
@@ -44,16 +46,18 @@ final class DeliverySignatureDocuments
     $fields = self::textFields($values);
     $fields[] = ['placeholder_key' => 'linderos', 'replace_with_markdown' => self::boundaries($row)];
     $fields[] = ['placeholder_key' => 'tabla_inventario', 'replace_with_markdown' => self::inventoryTables($row)];
-    return $fields;
+    return array_merge($fields, self::dynamicFields($row, 'inventario'));
   }
 
   /**
    * @param array<string,mixed> $row acta de entrega
    * @param array{inventario:string,registro:string} $links
+   * @param array<string,string> $extra
    * @return list<array<string,string>>
    */
-  public static function act(array $row, array $links): array
+  public static function act(array $row, array $links, array $extra = []): array
   {
+    $row = self::withExtra($row, $extra);
     $t = static fn(string $key): string => self::text($row[$key] ?? '');
     $values = [
       'fecha-entrega' => self::longDate($row['fecha_entrega'] ?? '', $row['fecha'] ?? ''),
@@ -71,7 +75,114 @@ final class DeliverySignatureDocuments
       $values['lectura_inicial_' . $service] = $t('lectura_inicial_' . $service);
       $values['fecha_corte_' . $service] = self::shortDate($row['fecha_corte_' . $service] ?? '');
     }
-    return self::textFields($values);
+    return array_merge(self::textFields($values), self::dynamicFields($row, 'acta'));
+  }
+
+  /** @param array<string,mixed> $row @param array<string,string> $extra @return array<string,mixed> */
+  private static function withExtra(array $row, array $extra): array
+  {
+    foreach ($extra as $key => $value) {
+      if (self::text($row[$key] ?? '') === '' || ($key === 'tipo_de_inmueble' && str_starts_with(self::text($row[$key] ?? ''), 'a:'))) {
+        $row[$key] = $value;
+      }
+    }
+    return $row;
+  }
+
+  /**
+   * Tablas que se arman solas con lo que aplica (sin filas "No aplica"): {{datos}} (datos generales y partes),
+   * {{servicios}} (solo los servicios con datos) y {{acuerdos}} (solo los acuerdos escritos).
+   *
+   * @param array<string,mixed> $row @return list<array<string,string>>
+   */
+  private static function dynamicFields(array $row, string $doc): array
+  {
+    return [
+      ['placeholder_key' => 'datos', 'replace_with_markdown' => self::dataTable($row, $doc)],
+      ['placeholder_key' => 'servicios', 'replace_with_markdown' => self::servicesTable($row, $doc)],
+      ['placeholder_key' => 'acuerdos', 'replace_with_markdown' => self::agreementsTable($row)],
+    ];
+  }
+
+  /** @param array<string,mixed> $row */
+  public static function dataTable(array $row, string $doc): string
+  {
+    $t = static fn(string $key): string => self::cell($row[$key] ?? '');
+    $yes = static fn(string $key): bool => strcasecmp(self::text($row[$key] ?? ''), 'Si') === 0;
+    $rows = [
+      [$doc === 'acta' ? 'Fecha y hora de entrega' : 'Fecha', self::longDate($row['fecha_entrega'] ?? '', $row['fecha'] ?? '')],
+      ['Contrato', $t('contrato')],
+      ['Inmueble', $t('inmueble')],
+      ['Tipo de inmueble', self::cell(self::propertyType($row))],
+      ['Destinación', $t('destinacion')],
+      ['Barrio', $t('barrio')],
+      ['Dirección', $t('direccion')],
+    ];
+    if ($doc === 'inventario') {
+      $rows[] = ['Categoría', $t('categoria_inventario')];
+      $rows[] = ['Tipo de inventario', $t('tipo_inventario')];
+    }
+    $rows[] = ['Depósito', $yes('tiene_deposito') ? ($t('depositos') !== '' ? $t('depositos') : 'Sí') : 'No'];
+    $rows[] = ['Parqueadero', $yes('tiene_parqueadero') ? 'Sí' : 'No'];
+    if ($yes('tiene_parqueadero')) {
+      $rows[] = ['Parqueaderos', $t('parqueaderos')];
+      $rows[] = ['Tipo de parqueadero', $t('tipo_parqueadero')];
+      $rows[] = ['# Parqueadero', $t('numero_parqueadero')];
+    }
+    $rows[] = ['Arrendatario', $t('arrendatario')];
+    $rows[] = ['Cédula del arrendatario', $t('cedula_arrendatario')];
+    $rows[] = ['Correo del arrendatario', $t('correo_arrendatario')];
+    $rows[] = ['Celular del arrendatario', $t('celular_arrendatario')];
+    if ($yes('tiene_delegado')) {
+      $rows[] = ['Delegado que recibe', $t('delegado')];
+      $rows[] = ['Cédula del delegado', $t('cedula_delegado')];
+      $rows[] = ['Correo del delegado', $t('correo_delegado')];
+      $rows[] = ['Celular del delegado', $t('celular_delegado')];
+    }
+    $rows[] = ['Arrendador', 'SKC SuCasa Inmobiliaria'];
+    $md = ['| Dato | Información |', '| --- | --- |'];
+    foreach ($rows as [$label, $value]) {
+      if (trim((string) $value) !== '') {
+        $md[] = '| **' . $label . '** | ' . $value . ' |';
+      }
+    }
+    return implode("\n", $md);
+  }
+
+  /** @param array<string,mixed> $row */
+  public static function servicesTable(array $row, string $doc): string
+  {
+    $t = static fn(string $key): string => self::cell($row[$key] ?? '');
+    $act = $doc === 'acta';
+    $md = [$act ? '| Servicio | NIC / póliza / contrato | Medidor | Lectura inicial | Fecha de corte |' : '| Servicio | NIC / póliza / contrato | Medidor |',
+      $act ? '| --- | --- | --- | --- | --- |' : '| --- | --- | --- |'];
+    $count = 0;
+    foreach (['luz' => 'Energía', 'agua' => 'Agua', 'gas' => 'Gas'] as $key => $label) {
+      $cells = [$t($key), $t('medidor_' . $key)];
+      if ($act) {
+        $cells[] = $t('lectura_inicial_' . $key);
+        $cells[] = self::shortDate($row['fecha_corte_' . $key] ?? '');
+      }
+      if (implode('', $cells) === '') {
+        continue;
+      }
+      $count++;
+      $md[] = '| **' . $label . '** | ' . implode(' | ', array_map(static fn(string $c): string => $c !== '' ? $c : '-', $cells)) . ' |';
+    }
+    return $count > 0 ? implode("\n", $md) : self::NOT_APPLICABLE;
+  }
+
+  /** @param array<string,mixed> $row */
+  public static function agreementsTable(array $row): string
+  {
+    $md = ['| Acuerdos con | Acuerdo |', '| --- | --- |'];
+    foreach (InventorySchema::agreements() as $label => $column) {
+      $text = self::cell($row[$column] ?? '');
+      if ($text !== '') {
+        $md[] = '| **' . $label . '** | ' . $text . ' |';
+      }
+    }
+    return count($md) > 2 ? implode("\n", $md) : 'Ninguno';
   }
 
   /** Arrendatario, delegado, parqueadero y depósito. @param array<string,mixed> $row @return array<string,string> */

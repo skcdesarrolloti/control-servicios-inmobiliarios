@@ -27,10 +27,51 @@ trait HandlesDeliverySignatures
     $photos = trim((string) ($row['registro_fotografico'] ?? ''));
     $photos = preg_match('#^https?://#i', $photos) === 1 ? $photos : '';
     if ($doc === 'inventario') {
-      return DeliverySignatureDocuments::inventory($row, ['link' => self::signedInventoryPublicUrl((int) $row['_ID']), 'registro' => $photos]);
+      return DeliverySignatureDocuments::inventory($row, ['link' => self::signedInventoryPublicUrl((int) $row['_ID']), 'registro' => $photos], $this->deliverySignatureExtra($row));
     }
     $inventoryId = (int) $this->correctiveReviewDigits((string) ($row['id_inventario'] ?? ''));
-    return DeliverySignatureDocuments::act($row, ['inventario' => $inventoryId > 0 ? self::signedInventoryPublicUrl($inventoryId) : '', 'registro' => $photos]);
+    return DeliverySignatureDocuments::act($row, ['inventario' => $inventoryId > 0 ? self::signedInventoryPublicUrl($inventoryId) : '', 'registro' => $photos], $this->deliverySignatureExtra($row));
+  }
+
+  /**
+   * Barrio, destinación, tipo de inmueble y de negocio del contrato, el caso o el inmueble, para cuando el inventario o
+   * el acta no los guardaron.
+   *
+   * @param array<string,mixed> $row @return array<string,string>
+   */
+  private function deliverySignatureExtra(array $row): array
+  {
+    $sources = [];
+    try {
+      $contractId = (int) $this->correctiveReviewDigits((string) ($row['id_contrato'] ?? ''));
+      $contracts = $this->db->table('jet_cct_contratos_arrendamiento');
+      $contract = $contractId > 0 ? ($this->db->getRow("SELECT * FROM `{$contracts}` WHERE `_ID` = ? LIMIT 1", [$contractId]) ?: []) : [];
+      $ticketId = (int) $this->correctiveReviewDigits((string) ($row['id_ticket'] ?? ''));
+      $ticket = $ticketId > 0 ? ($this->correctiveReviewTicket($ticketId) ?: []) : [];
+      $propertyId = (int) $this->correctiveReviewDigits($this->correctiveReviewFirstText([$contract['id_inmueble_data'] ?? '', $ticket['id_inmueble_data'] ?? '']));
+      $properties = $this->db->table('jet_cct_inmuebles');
+      $property = $propertyId > 0 && $this->table_exists($properties) ? ($this->db->getRow("SELECT * FROM `{$properties}` WHERE `_ID` = ? LIMIT 1", [$propertyId]) ?: []) : [];
+      $sources = [$property, $contract, $ticket];
+    } catch (\Throwable $error) {
+      error_log('[firma-entrega] datos del inmueble: ' . $error->getMessage());
+    }
+    $pick = function (array $keys) use ($sources): string {
+      foreach ($sources as $source) {
+        foreach ($keys as $key) {
+          $value = trim((string) ($source[$key] ?? ''));
+          if ($value !== '' && !str_starts_with($value, 'a:')) {
+            return $value;
+          }
+        }
+      }
+      return '';
+    };
+    return array_filter([
+      'barrio' => $pick(['barrio']),
+      'destinacion' => $pick(['destinacion', 'destinacion_inmueble']),
+      'tipo_de_inmueble' => $pick(['tipo_inmueble', 'tipo_de_inmueble']),
+      'tipo_negocio' => $pick(['tipo_negocio', 'gestion_inmueble']),
+    ], static fn(string $value): bool => $value !== '');
   }
 
   /** @param array<string,mixed> $row @return array{state:string,contract:string,changed:bool,sent:bool,signed:bool} */

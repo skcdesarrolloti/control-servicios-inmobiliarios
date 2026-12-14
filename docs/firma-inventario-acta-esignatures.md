@@ -64,12 +64,30 @@ hacía el JetForm, sin el hook `entregar-inmueble`:
 7. Meses del contrato (`crear-meses-contratos`): `mes_revision_servicios` (+3 meses) y `mes_preventiva` (+1 año).
 8. Correo al propietario (en cola) y aviso interno por **Notificaciones internas** (en lugar de la lista fija de copias).
 
-## Plantillas en eSignatures
+## Tablas dinámicas
 
-- **Inventario** (`1ec80a35…`): arrendador `SKC SuCasa Inmobiliaria`, sin `{{link-pagina}}` (página de WordPress), con
-  `2.2) Linderos` → `{{linderos}}` y `2.3) Inventario del inmueble` → `{{tabla_inventario}}` (cada uno en su línea), y la
-  declaración final vale para arrendatario o delegado. Editada el 13/12/2026.
-- **Acta** (`4aee1926…`): sus campos coinciden con los que envía el panel.
+El panel arma las tablas solo con lo que aplica (sin filas "No aplica"), en Markdown:
+
+- `{{datos}}`: fecha (y hora en el acta), contrato, inmueble, tipo de inmueble, destinación, barrio, dirección,
+  categoría y tipo de inventario (solo inventario), depósito, parqueadero (sus filas solo si tiene), arrendatario,
+  delegado (sus filas solo si hay) y arrendador. Barrio, destinación y tipo salen del registro o, si no los tiene, del
+  inmueble, el contrato o el caso (`deliverySignatureExtra`).
+- `{{servicios}}`: solo los servicios con datos (NIC/póliza/contrato, medidor; en el acta también lectura inicial y fecha
+  de corte).
+- `{{acuerdos}}`: solo los acuerdos escritos; si no hay, "Ninguno".
+
+Se siguen enviando los campos sueltos de las plantillas viejas (`{{contrato}}`, `{{luz}}`…), que solo se usan si la
+plantilla los tiene.
+
+## Plantillas en eSignatures (editadas el 13/12/2026)
+
+- **Inventario** (`1ec80a35…`): 1) `{{datos}}`; 2) enlaces, `2.2) Linderos` → `{{linderos}}` y
+  `2.3) Inventario del inmueble` → `{{tabla_inventario}}`; 3) `{{observaciones}}`; 4) `{{servicios}}`;
+  5) `{{acuerdos}}`; declaración para arrendatario o delegado; arrendador `SKC SuCasa Inmobiliaria`.
+- **Acta** (`4aee1926…`): 1) `{{datos}}`; 2) `{{servicios}}` y la nota de fechas de corte; 3) observaciones;
+  4) garantía de servicios; 5) documentos (5.1 registro, 5.2 inventario); 6) `{{acuerdos}}`. Se corrigió la numeración
+  repetida.
+- Cada campo de tabla va solo en su línea y sin negrita.
 
 ## Decisiones tomadas
 
