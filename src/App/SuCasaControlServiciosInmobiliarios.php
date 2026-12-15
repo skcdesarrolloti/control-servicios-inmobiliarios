@@ -455,6 +455,7 @@ final class SuCasaControlServiciosInmobiliarios
       'metricas_crecimiento' => 'Crecimiento de la empresa',
       'metricas_api_docs' => 'Documentación API externas',
       'mis_presupuestos' => 'Mis presupuestos y ejecuciones',
+      'reportes_gerenciales' => 'Reportes gerenciales',
       'presupuestos_funcionarios' => 'Presupuesto y ejecución de funcionario',
       'credito_propietario' => 'Créditos a propietarios',
       'herramienta_pse' => 'Generar PSE',
@@ -1002,6 +1003,11 @@ final class SuCasaControlServiciosInmobiliarios
       // El simulador de crédito es nuevo: mientras no se guarden permisos que lo conozcan, lo ve quien ve Créditos o el simulador de ingreso neto.
       if (!in_array('herramienta_simulador_credito', $knownTabs, true) && array_intersect(['credito_propietario', 'herramienta_ingreso_neto'], (array) $raw[$cargo]) !== []) {
         $raw[$cargo] = array_merge((array) $raw[$cargo], ['herramienta_simulador_credito']);
+      }
+      // Reportes gerenciales es nuevo: mientras no se guarden permisos que lo conozcan, lo ve quien ve Mis presupuestos
+      // (lo que muestra Reportes depende del cargo, en su Configuración › Visibilidad por cargo).
+      if (!in_array('reportes_gerenciales', $knownTabs, true) && in_array('mis_presupuestos', (array) $raw[$cargo], true)) {
+        $raw[$cargo] = array_merge((array) $raw[$cargo], ['reportes_gerenciales']);
       }
       // Las vistas de costo y el presupuesto de otros funcionarios son sensibles: mientras no se guarden permisos que las conozcan, solo las ven quienes administran permisos.
       if (in_array((string) $cargo, $this->dashboardPermissionAdminCargos(), true)) {

@@ -1720,6 +1720,8 @@ foreach ($rawNavItems as $k => $item) {
                 ['perms' => ['gestor_organizacional'], 'icon' => 'checklist', 'label' => 'Mis funciones', 'url' => $baseUrl . '/index.php?tab=gestor_organizacional&mi_vista=funciones', 'attrs' => ['data-scm-my-view' => 'funciones']],
                 ['perms' => ['vencimientos'], 'icon' => 'calendar_month', 'label' => 'Mis actividades', 'url' => $baseUrl . '/index.php?tab=due&mi_vista=actividades', 'attrs' => ['data-scm-my-view' => 'actividades']],
                 ['perms' => ['mis_presupuestos'], 'icon' => 'query_stats', 'label' => 'Mis presupuestos', 'url' => $baseUrl . '/index.php?tab=mis_presupuestos', 'attrs' => ['data-panel-target' => 'scm-panel-mis-presupuestos', 'data-tab-key' => 'mis_presupuestos']],
+                // Reportes gerenciales: la página firma el enlace con su usuario al hacer clic y abre el tablero en otra pestaña.
+                ['perms' => ['reportes_gerenciales'], 'icon' => 'analytics', 'label' => 'Reportes gerenciales', 'url' => $baseUrl . '/reportes-gerenciales.php', 'attrs' => ['target' => '_blank', 'rel' => 'noopener noreferrer']],
               ];
               foreach ($userMenuLinks as $link):
                 if (!$checkTabPerm($link['perms'])) continue;

@@ -2121,6 +2121,7 @@ trait RendersDashboard
         'metricas_api_docs' => 'Documentación de la API de métricas para Excel, Power BI u otras apps',
         'mis_presupuestos' => '',
         'presupuestos_funcionarios' => 'Permite consultar las metas de los funcionarios configurados en filtros',
+        'reportes_gerenciales' => 'Enlace en el menú de usuario al tablero de Reportes gerenciales (lo que ve allá depende de su cargo)',
       ]],
     ];
     $tabGroups = [];
