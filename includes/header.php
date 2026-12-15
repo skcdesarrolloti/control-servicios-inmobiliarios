@@ -1862,7 +1862,7 @@ foreach ($rawNavItems as $k => $item) {
                       <?php if (!empty($child['external'])): ?>
                       <a
                         <?php echo $navLinkAttrs($childKey, $child); ?>
-                        class="nav-tab-dropdown-item flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all whitespace-nowrap text-slate-700 hover:bg-slate-100 hover:text-slate-900 font-medium"
+                        class="nav-tab-dropdown-item scm-nav-external flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all whitespace-nowrap text-slate-700 font-medium"
                       >
                         <span class="material-symbols-outlined text-[18px] text-slate-500"><?php echo htmlspecialchars($child['icon'], ENT_QUOTES, 'UTF-8'); ?></span>
                         <span class="scm-nav-item-text">

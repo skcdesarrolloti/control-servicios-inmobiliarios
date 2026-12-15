@@ -5943,6 +5943,18 @@ body,
   color: #ffffff !important;
 }
 
+/* Opción externa del desplegable (Reportes gerenciales): no es .nav-tab-pill (no abre un panel), pero lleva el mismo
+   hover oscuro que las demás; sin esto la descripción se pone blanca sobre fondo claro. */
+[data-scm-main-nav] .scm-nav-external:hover,
+[data-scm-main-nav] .scm-nav-external:focus-visible {
+  background-color: #1e3a5f !important;
+  color: #ffffff !important;
+}
+[data-scm-main-nav] .scm-nav-external:hover .material-symbols-outlined,
+[data-scm-main-nav] .scm-nav-external:focus-visible .material-symbols-outlined {
+  color: #ffffff !important;
+}
+
 /* Opciones del desplegable con título y descripción corta, como en el Dashboard Comercial */
 .scm-nav-item-text {
   display: flex;
