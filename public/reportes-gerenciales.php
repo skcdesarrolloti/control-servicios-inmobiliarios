@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * Reportes gerenciales: firma el enlace con el funcionario de la sesión en el momento del clic y redirige al tablero.
  * Reportes muestra lo que ve su cargo (Configuración › Visibilidad por cargo, allá). Requiere el permiso de pestaña
- * `reportes_gerenciales` (Permisos › Métricas), el mismo que muestra el enlace en el menú de usuario.
+ * `reportes_gerenciales` (Permisos › Métricas), el mismo que muestra el enlace en el menú Métricas.
  * Copia de `control-servicios-comerciales/public/reportes-gerenciales.php`, con los permisos de este panel.
  */
 require_once dirname(__DIR__) . '/bootstrap/app.php';

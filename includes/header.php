@@ -1006,6 +1006,20 @@ $rawNavItems = [
         'icon' => 'groups',
         'perms' => ['presupuestos_funcionarios'],
       ],
+      // Enlace externo (no abre un panel): public/reportes-gerenciales.php firma el enlace con el funcionario de la
+      // sesión al hacer clic y abre el tablero en otra pestaña; lo que ve allá depende de su cargo.
+      'reportes_gerenciales' => [
+        'key' => 'reportes_gerenciales',
+        'group' => 'Reportes gerenciales',
+        'group_icon' => 'analytics',
+        'label' => 'Reportes gerenciales',
+        'description' => 'Tablero gerencial (se abre en otra pestaña)',
+        'panel_id' => '',
+        'url' => $baseUrl . '/reportes-gerenciales.php',
+        'icon' => 'analytics',
+        'perms' => ['reportes_gerenciales'],
+        'external' => true,
+      ],
       // Un solo panel (MetricsApiDocsView): cada opción abre su apartado con data-tab-key.
       'api_docs_casos' => [
         'key' => 'api_docs_casos',
@@ -1720,8 +1734,6 @@ foreach ($rawNavItems as $k => $item) {
                 ['perms' => ['gestor_organizacional'], 'icon' => 'checklist', 'label' => 'Mis funciones', 'url' => $baseUrl . '/index.php?tab=gestor_organizacional&mi_vista=funciones', 'attrs' => ['data-scm-my-view' => 'funciones']],
                 ['perms' => ['vencimientos'], 'icon' => 'calendar_month', 'label' => 'Mis actividades', 'url' => $baseUrl . '/index.php?tab=due&mi_vista=actividades', 'attrs' => ['data-scm-my-view' => 'actividades']],
                 ['perms' => ['mis_presupuestos'], 'icon' => 'query_stats', 'label' => 'Mis presupuestos', 'url' => $baseUrl . '/index.php?tab=mis_presupuestos', 'attrs' => ['data-panel-target' => 'scm-panel-mis-presupuestos', 'data-tab-key' => 'mis_presupuestos']],
-                // Reportes gerenciales: la página firma el enlace con su usuario al hacer clic y abre el tablero en otra pestaña.
-                ['perms' => ['reportes_gerenciales'], 'icon' => 'analytics', 'label' => 'Reportes gerenciales', 'url' => $baseUrl . '/reportes-gerenciales.php', 'attrs' => ['target' => '_blank', 'rel' => 'noopener noreferrer']],
               ];
               foreach ($userMenuLinks as $link):
                 if (!$checkTabPerm($link['perms'])) continue;
@@ -1763,6 +1775,10 @@ foreach ($rawNavItems as $k => $item) {
       <!-- Fila 2: Subnavegación Horizontal por Píldoras (Altura 48px) -->
       <?php
       $navLinkAttrs = static function (string $key, array $item): string {
+        // Enlace externo (Reportes gerenciales): otra pestaña y sin panel, así el puente de píldoras no lo intercepta.
+        if (!empty($item['external'])) {
+          return 'href="' . htmlspecialchars((string) $item['url'], ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer"';
+        }
         $attrs = 'href="' . htmlspecialchars((string) $item['url'], ENT_QUOTES, 'UTF-8') . '"'
           . ' data-tab-key="' . htmlspecialchars($key, ENT_QUOTES, 'UTF-8') . '"'
           . ' data-panel-target="' . htmlspecialchars((string) $item['panel_id'], ENT_QUOTES, 'UTF-8') . '"';
@@ -1843,6 +1859,19 @@ foreach ($rawNavItems as $k => $item) {
                         ? 'bg-[#0f1e36] text-white font-semibold'
                         : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900 font-medium';
                       ?>
+                      <?php if (!empty($child['external'])): ?>
+                      <a
+                        <?php echo $navLinkAttrs($childKey, $child); ?>
+                        class="nav-tab-dropdown-item flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all whitespace-nowrap text-slate-700 hover:bg-slate-100 hover:text-slate-900 font-medium"
+                      >
+                        <span class="material-symbols-outlined text-[18px] text-slate-500"><?php echo htmlspecialchars($child['icon'], ENT_QUOTES, 'UTF-8'); ?></span>
+                        <span class="scm-nav-item-text">
+                          <span class="scm-nav-item-label"><?php echo htmlspecialchars($child['label'], ENT_QUOTES, 'UTF-8'); ?></span>
+                          <?php if (!empty($child['description'])): ?><span class="scm-nav-item-desc"><?php echo htmlspecialchars($child['description'], ENT_QUOTES, 'UTF-8'); ?></span><?php endif; ?>
+                        </span>
+                        <span class="material-symbols-outlined text-[15px] text-slate-400 ml-auto" aria-hidden="true">open_in_new</span>
+                      </a>
+                      <?php continue; endif; ?>
                       <a
                         href="<?php echo htmlspecialchars($child['url'], ENT_QUOTES, 'UTF-8'); ?>"
                         data-tab-key="<?php echo htmlspecialchars($childKey, ENT_QUOTES, 'UTF-8'); ?>"
@@ -1920,7 +1949,7 @@ foreach ($rawNavItems as $k => $item) {
                   <span class="scm-nav-mobile-subhead"><?php echo htmlspecialchars($mobileGroup, ENT_QUOTES, 'UTF-8'); ?></span>
                 <?php endif; ?>
                 <?php $isSubActive = $current_page === $childKey; ?>
-                <a <?php echo $navLinkAttrs($childKey, $child); ?> class="nav-tab-pill nav-tab-dropdown-item scm-nav-mobile-link<?php echo $isSubActive ? ' is-active' : ''; ?><?php echo ($mobileGroup !== '' && $mobileGroup !== (string) $child['label']) ? ' is-nested' : ''; ?>"<?php if ($isSubActive): ?> aria-current="page"<?php endif; ?>>
+                <a <?php echo $navLinkAttrs($childKey, $child); ?> class="<?php echo empty($child['external']) ? 'nav-tab-pill ' : ''; ?>nav-tab-dropdown-item scm-nav-mobile-link<?php echo $isSubActive ? ' is-active' : ''; ?><?php echo ($mobileGroup !== '' && $mobileGroup !== (string) $child['label']) ? ' is-nested' : ''; ?>"<?php if ($isSubActive): ?> aria-current="page"<?php endif; ?>>
                   <span class="material-symbols-outlined" aria-hidden="true"><?php echo htmlspecialchars($child['icon'], ENT_QUOTES, 'UTF-8'); ?></span>
                   <span><?php echo htmlspecialchars($child['label'], ENT_QUOTES, 'UTF-8'); ?></span>
                 </a>
