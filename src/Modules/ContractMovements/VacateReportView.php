@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SCM\Modules\ContractMovements;
 
-/** Actividades de Cartera › Informe de desocupaciones: mes, vista previa, informe escrito, envío e historial. */
+/** Actividades de Cartera › Informe de cartera (ocupaciones y desocupaciones): mes, vista previa, informe escrito, envío e historial. */
 final class VacateReportView
 {
   private const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -22,8 +22,8 @@ final class VacateReportView
     }
     return ''
       . '<section class="scm-cm scm-vr" data-scm-vacate-report aria-labelledby="scm-vr-title">'
-      . '<header class="scm-cm-head"><div class="scm-cm-head-copy"><p class="scm-cm-kicker">Actividades de cartera</p><h1 id="scm-vr-title">Informe de desocupaciones</h1>'
-      . '<p class="scm-cm-subtitle">Desocupaciones realizadas, contratos pendientes por desocupar con fecha e imprevistos del mes. Escribe tu análisis, genera el informe y envíalo por correo o WhatsApp a gerencia o a otros funcionarios.</p></div>'
+      . '<header class="scm-cm-head"><div class="scm-cm-head-copy"><p class="scm-cm-kicker">Actividades de cartera</p><h1 id="scm-vr-title">Informe de cartera</h1>'
+      . '<p class="scm-cm-subtitle">Ocupaciones, desocupaciones realizadas, contratos pendientes por desocupar con fecha e imprevistos del mes. Escribe tu análisis, genera el informe y envíalo por correo o WhatsApp a gerencia o a otros funcionarios.</p></div>'
       . '<form class="scm-vr-period" data-scm-vr-period onsubmit="return false;">'
       . '<label class="scm-cm-field"><span>Año</span><select name="year" data-scm-vr-year>' . $years . '</select></label>'
       . '<label class="scm-cm-field"><span>Mes</span><select name="month" data-scm-vr-month>' . $months . '</select></label>'

@@ -119,11 +119,33 @@ $html = VacateReportDocument::render(['id' => 7, 'body' => "Análisis del mes\n<
 $check(str_contains($html, 'Desocupaciones realizadas') && str_contains($html, 'Contratos pendientes por desocupar') && str_contains($html, 'Imprevistos del mes') && str_contains($html, 'Pendientes de meses anteriores'), 'el informe trae las cuatro secciones');
 $check(str_contains($html, '<footer class="vr-sign"><span>Realizado por</span><strong>Royner Guardo - Cartera</strong>') && strrpos($html, 'Realizado por') > strrpos($html, 'Informe del funcionario'), 'quien lo hizo va al final como Realizado por');
 $check(!str_contains($html, '<script>') && !preg_match('/sucursal/i', $html) && str_contains($html, 'SKC SuCasa Inmobiliaria') && str_contains($html, 'class="is-coprop"'), 'escapa el texto, no muestra sucursal y marca la copropiedad');
-$check(VacateReportService::pdfName(['id' => 7, 'data' => ['periodo' => 'diciembre de 2026']]) === 'Informe-desocupaciones-diciembre-2026.pdf', 'el PDF adjunto se nombra con el periodo');
+$check(VacateReportService::pdfName(['id' => 7, 'data' => ['periodo' => 'diciembre de 2026']]) === 'Informe-cartera-diciembre-2026.pdf', 'el PDF adjunto se nombra con el periodo');
 $service = file_get_contents(dirname(__DIR__) . '/src/Modules/ContractMovements/VacateReportService.php');
 $check(str_contains($service, "'payload' => ['attachments' => [['path' => \$pdf['path'], 'name' => \$pdf['name']]]]") && str_contains($service, "['type' => 'header', 'parameters' => [['type' => 'document', 'document' => ['link' => \$pdf['url'], 'filename' => \$pdf['name']]]]]"), 'el PDF va adjunto en el correo y como documento del WhatsApp');
-$template = json_decode((string) file_get_contents(dirname(__DIR__) . '/docs/whatsapp-informe-desocupaciones-template.json'), true);
-$check($template['components'][0]['type'] === 'HEADER' && $template['components'][0]['format'] === 'DOCUMENT' && substr_count($template['components'][1]['text'], '{{') === 6, 'la plantilla de WhatsApp lleva el PDF en el encabezado y las seis variables del cuerpo');
+$template = json_decode((string) file_get_contents(dirname(__DIR__) . '/docs/whatsapp-informe-cartera-template.json'), true);
+$check($template['components'][0]['type'] === 'HEADER' && $template['components'][0]['format'] === 'DOCUMENT' && substr_count($template['components'][1]['text'], '{{') === 7 && $template['name'] === 'scm_informe_cartera_v1' && VacateReportService::WHATSAPP_TEMPLATE === 'scm_informe_cartera_v1', 'la plantilla scm_informe_cartera_v1 lleva el PDF en el encabezado y las siete variables del cuerpo');
+$bodyStart = strpos($service, "['type' => 'body', 'parameters' => [");
+$bodyParams = $bodyStart === false ? '' : substr($service, $bodyStart, strpos($service, "['type' => 'button'", $bodyStart) - $bodyStart);
+$check(substr_count($bodyParams, "['type' => 'text', 'text' =>") === 7, 'el WhatsApp envía las siete variables del cuerpo');
+// Informe de cartera: ocupaciones y desocupaciones con la tabla completa de Cartera.
+$cols = ['id', 'contrato', 'estado', 'ingreso', 'egreso', 'fin', 'canon', 'tipo', 'destinacion', 'gestion', 'funcionario', 'direccion', 'arrendatario', 'inmueble', 'entrega', 'inicio', 'recibo', 'admin', 'meses', 'dias_gracia', 'dias_gracia_fuente', 'estado_simi', 'obs_simi', 'derechos', 'tasa_admin'];
+$move = static fn(array $values): array => array_combine($cols, $values) + ['funcionario_nombre' => 'Ana Funcionaria'];
+$detail = [
+  'ocupaciones' => [
+    $move([10, '688', 'entregado', '2026-12-02', null, '2027-12-01', 1500000, 'Apartamento', 'Vivienda', '', '7', 'CL 1', 'Ana', '501', null, '2026-12-02', null, 200000, 12, 15, 'mandato', 'Correcto', '', 10, 8.5]) + ['fecha' => '2026-12-02', 'fecha_respaldo' => true],
+    $move([30, '900', 'entregado', '2026-12-09', null, '2027-12-08', 3000000, 'Local', 'Comercio', '', '7', 'CR 2', 'Tienda SAS', '510', '2026-12-09', '2026-12-09', null, 0, 12, null, '', '', '', null, null]) + ['fecha' => '2026-12-09', 'fecha_respaldo' => false],
+  ],
+  'desocupaciones' => [
+    $move([13, '702', 'recibido', '2025-06-01', '2026-12-05', '2027-06-01', 900000, 'Casa', 'Vivienda', '', '7', 'KR 9', 'Luis', '502', '2025-06-01', '2025-06-01', '2026-12-05', 0, 24, null, '', 'Incorrecto', 'Canon distinto', null, null]) + ['fecha' => '2026-12-05', 'fecha_respaldo' => false, 'permanencia' => 18],
+  ],
+  'simi_enabled' => true,
+];
+$full = ContractVacatePlan::withMovements($report, $detail, $contracts);
+$check($full['totales']['ocupaciones'] === 2 && $full['totales']['canon_ocupaciones'] === 4500000 && $full['resumen_ocupaciones']['vivienda'] === 1 && $full['resumen_ocupaciones']['comercio'] === 1 && $full['resumen_ocupaciones']['promedio'] === 2250000, 'ocupaciones del mes con el resumen de vivienda y comercio de Cartera');
+$check($full['ocupaciones'][0]['copropiedad'] === 'Conjunto Alto Faro' && $full['realizadas'][0]['origen_label'] === 'Caso de recibo #11336' && $full['realizadas'][0]['imprevisto'] && $full['realizadas'][0]['permanencia'] === 18, 'las desocupaciones conservan origen, imprevisto y copropiedad del plan');
+$fullHtml = VacateReportDocument::render(['id' => 8, 'body' => 'Análisis', 'data' => $full]);
+$check(str_contains($fullHtml, 'Informe de cartera · diciembre de 2026') && str_contains($fullHtml, 'Ocupaciones del mes') && str_contains($fullHtml, '<th>Fecha entrega</th>') && str_contains($fullHtml, '<th class="is-num">Días de gracia</th>') && str_contains($fullHtml, '<th>Estado actual</th>') && str_contains($fullHtml, '<th class="is-num">Permanencia</th>'), 'el informe trae las tablas completas de ocupaciones y desocupaciones');
+$check(str_contains($fullHtml, 'inicio del contrato') && str_contains($fullHtml, '15 días<small>mandato</small>') && str_contains($fullHtml, '8,5%') && str_contains($fullHtml, 'Canon distinto') && str_contains($fullHtml, 'Total · 2 contratos') && str_contains($fullHtml, '$ 4.700.000'), 'las filas muestran fecha de respaldo, días de gracia, porcentajes, SIMI y totales');
 $css = VacateReportDocument::styles();
 $check(str_contains($css, "url(\"../fonts/noto-sans.ttf\")"), 'el PDF usa la fuente local, sin depender de internet');
 $check(str_contains($css, '@media print') && str_contains($css, '@page') && str_contains($css, 'page-break-inside:avoid') && str_contains($css, '.vr-actions{display:none!important}'), 'la impresión es compacta, oculta acciones y no corta filas ni la firma');

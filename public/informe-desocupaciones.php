@@ -21,7 +21,7 @@ $escape = static fn(mixed $value): string => htmlspecialchars((string) $value, E
 $reportId = (int) ($_GET['numero'] ?? 0);
 $expires = (int) ($_GET['expires'] ?? 0);
 $signature = is_string($_GET['sig'] ?? null) ? trim($_GET['sig']) : '';
-$title = 'Informe de desocupaciones';
+$title = 'Informe de cartera';
 $content = '<article class="vr-doc"><h1>No disponible</h1><p>No fue posible cargar el informe.</p></article>';
 $status = 500;
 
@@ -37,7 +37,7 @@ try {
       $content = '<article class="vr-doc"><h1>Informe no encontrado</h1><p>Verifica el enlace recibido.</p></article>';
     } else {
       $status = 200;
-      $title = 'Informe de desocupaciones · ' . (string) ($report['data']['periodo'] ?? '');
+      $title = 'Informe de cartera · ' . (string) ($report['data']['periodo'] ?? '');
       $logo = (defined('SCM_BASE_URL') ? rtrim((string) SCM_BASE_URL, '/') : '') . '/assets/img/cropped-ISOLOGO-WEB.png';
       $content = VacateReportDocument::render($report, $logo);
     }

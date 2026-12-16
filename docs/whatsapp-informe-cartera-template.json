@@ -1,5 +1,5 @@
 {
-  "name": "scm_informe_desocupaciones_v1",
+  "name": "scm_informe_cartera_v1",
   "language": "es_CO",
   "category": "UTILITY",
   "parameter_format": "POSITIONAL",
@@ -9,19 +9,20 @@
       "format": "DOCUMENT",
       "example": {
         "header_handle": [
-          "Informe-desocupaciones-diciembre-2026.pdf"
+          "Informe-cartera-diciembre-2026.pdf"
         ]
       }
     },
     {
       "type": "BODY",
-      "text": "Hola {{1}}.\n\n{{2}} te compartió el informe de desocupaciones de {{3}}.\n\nRealizadas: {{4}}.\nPendientes por desocupar: {{5}}.\nImprevistos: {{6}}.\n\nAdjuntamos el informe en PDF. También puedes consultarlo en el botón.",
+      "text": "Hola {{1}}.\n\n{{2}} te compartió el informe de cartera de {{3}}.\n\nOcupaciones: {{4}}.\nDesocupaciones realizadas: {{5}}.\nPendientes por desocupar: {{6}}.\nImprevistos: {{7}}.\n\nAdjuntamos el informe en PDF. También puedes consultarlo en el botón.",
       "example": {
         "body_text": [
           [
             "Gerente General",
             "Coordinadora de Cartera",
             "diciembre de 2026",
+            "5",
             "3",
             "9",
             "2"

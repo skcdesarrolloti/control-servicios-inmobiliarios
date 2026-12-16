@@ -79,6 +79,53 @@ final class ContractMovementsReport
    */
   public function snapshot(): array
   {
+    [$out, $names, $simiEnabled, $schema] = $this->contractRows();
+    return [
+      'columns' => self::COLUMNS,
+      'rows' => $out,
+      // Contratos por terminar: recibos, cartas contestadas y avisos de desocupación unidos por contrato.
+      'vacates' => (new ContractVacatePlan($this->db))->entries(),
+      'increases' => (new ContractIncreases($this->db))->all(),
+      'funcionarios' => $names,
+      'simi_enabled' => $simiEnabled,
+      'correctable' => ContractSimiAudit::correctableKeys($this->db, $schema),
+      'generated_at' => time(),
+    ];
+  }
+
+  /**
+   * Ocupaciones y desocupaciones de un mes con las mismas columnas del detalle de Cartera (informe de cartera).
+   * Ocupación: fecha de entrega o inicio del contrato. Desocupación: contrato recibido en su fecha de recibo o fin.
+   * @return array{ocupaciones:list<array<string,mixed>>,desocupaciones:list<array<string,mixed>>,simi_enabled:bool}
+   */
+  public function monthDetail(int $year, int $month): array
+  {
+    [$rows, $names, $simiEnabled] = $this->contractRows();
+    $prefix = sprintf('%04d-%02d', $year, $month);
+    $out = ['ocupaciones' => [], 'desocupaciones' => [], 'simi_enabled' => $simiEnabled];
+    foreach ($rows as $values) {
+      $row = array_combine(self::COLUMNS, $values);
+      $row['funcionario_nombre'] = $row['funcionario'] !== '' ? ($names[$row['funcionario']] ?? 'Funcionario ' . $row['funcionario']) : '';
+      if ($row['ingreso'] !== null && str_starts_with($row['ingreso'], $prefix)) {
+        $out['ocupaciones'][] = $row + ['fecha' => $row['ingreso'], 'fecha_respaldo' => $row['entrega'] === null];
+      }
+      if ($row['estado'] === 'recibido' && $row['egreso'] !== null && str_starts_with($row['egreso'], $prefix)) {
+        $stay = null;
+        if ($row['ingreso'] !== null) {
+          $stay = max(0, (int) round((strtotime($row['egreso']) - strtotime($row['ingreso'])) / (30.4375 * 86400)));
+        }
+        $out['desocupaciones'][] = $row + ['fecha' => $row['egreso'], 'fecha_respaldo' => $row['recibo'] === null, 'permanencia' => $stay];
+      }
+    }
+    foreach (['ocupaciones', 'desocupaciones'] as $key) {
+      usort($out[$key], static fn(array $a, array $b): int => [$a['fecha'], $a['contrato']] <=> [$b['fecha'], $b['contrato']]);
+    }
+    return $out;
+  }
+
+  /** @return array{0:list<list<int|string|null>>,1:array<string,string>,2:bool,3:SchemaInspector} */
+  private function contractRows(): array
+  {
     $table = $this->db->table('jet_cct_contratos_arrendamiento');
     $closings = $this->db->table('jet_cct_cierres');
     $mandates = $this->db->table('jet_cct_contrato_mandato');
@@ -118,17 +165,7 @@ final class ContractMovementsReport
       }
     }
 
-    return [
-      'columns' => self::COLUMNS,
-      'rows' => $out,
-      // Contratos por terminar: recibos, cartas contestadas y avisos de desocupación unidos por contrato.
-      'vacates' => (new ContractVacatePlan($this->db))->entries(),
-      'increases' => (new ContractIncreases($this->db))->all(),
-      'funcionarios' => $this->employeeNames(array_keys($employeeIds)),
-      'simi_enabled' => $simiEnabled,
-      'correctable' => ContractSimiAudit::correctableKeys($this->db, $schema),
-      'generated_at' => time(),
-    ];
+    return [$out, $this->employeeNames(array_keys($employeeIds)), $simiEnabled, $schema];
   }
 
   /**

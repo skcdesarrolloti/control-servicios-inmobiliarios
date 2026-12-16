@@ -457,7 +457,7 @@ final class SuCasaControlServiciosInmobiliarios
       'cartera_desocupaciones' => 'Desocupaciones',
       'metricas_por_terminar' => 'Contratos por terminar',
       'metricas_aumentos' => 'Aumentos',
-      'cartera_informe_desocupaciones' => 'Informe de desocupaciones',
+      'cartera_informe_desocupaciones' => 'Informe de cartera',
       'metricas_crecimiento' => 'Crecimiento de la empresa',
       'metricas_api_docs' => 'Documentación API externas',
       'mis_presupuestos' => 'Mis presupuestos y ejecuciones',
@@ -673,8 +673,8 @@ final class SuCasaControlServiciosInmobiliarios
             'channel' => 'Email interno en cola',
           ],
           'informe_desocupaciones' => [
-            'label' => 'Informe de desocupaciones (destinatarios sugeridos)',
-            'description' => 'Funcionarios que salen marcados al enviar el informe mensual de desocupaciones desde Actividades de Cartera (por ejemplo, gerencia). Quien envía puede quitar o agregar funcionarios y escoger correo o WhatsApp.',
+            'label' => 'Informe de cartera (destinatarios sugeridos)',
+            'description' => 'Funcionarios que salen marcados al enviar el informe mensual de cartera (ocupaciones y desocupaciones) desde Actividades de Cartera (por ejemplo, gerencia). Quien envía puede quitar o agregar funcionarios y escoger correo o WhatsApp.',
             'channel' => 'Correo y WhatsApp en cola',
           ],
           'contrato_desistido' => [

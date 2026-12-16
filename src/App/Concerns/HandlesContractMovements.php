@@ -35,12 +35,12 @@ trait HandlesContractMovements
     return $groups;
   }
 
-  /** Informe de desocupaciones: cifras del mes, vista previa, informes generados y funcionarios para el envío. */
+  /** Informe de cartera: ocupaciones y desocupaciones del mes, vista previa, informes generados y funcionarios para el envío. */
   public function ajax_handler_vacate_report_data(): void
   {
     $this->verifyCsrf();
     if (!$this->canAccessDashboardTab('cartera_informe_desocupaciones')) {
-      $this->jsonFail('No tienes permiso para el informe de desocupaciones.');
+      $this->jsonFail('No tienes permiso para el informe de cartera.');
     }
     $year = max(2000, min(2100, (int) ($_POST['year'] ?? date('Y'))));
     $month = max(1, min(12, (int) ($_POST['month'] ?? date('n'))));
@@ -55,7 +55,7 @@ trait HandlesContractMovements
       ]);
     } catch (\Throwable $exception) {
       error_log('[vacate-report-data] ' . $exception->getMessage());
-      $this->jsonFail('No se pudo consultar el informe de desocupaciones.');
+      $this->jsonFail('No se pudo consultar el informe de cartera.');
     }
   }
 
@@ -63,7 +63,7 @@ trait HandlesContractMovements
   {
     $this->verifyCsrf();
     if (!$this->canAccessDashboardTab('cartera_informe_desocupaciones')) {
-      $this->jsonFail('No tienes permiso para generar el informe de desocupaciones.');
+      $this->jsonFail('No tienes permiso para generar el informe de cartera.');
     }
     $service = new VacateReportService($this->db);
     try {
@@ -93,7 +93,7 @@ trait HandlesContractMovements
   {
     $this->verifyCsrf();
     if (!$this->canAccessDashboardTab('cartera_informe_desocupaciones')) {
-      $this->jsonFail('No tienes permiso para enviar el informe de desocupaciones.');
+      $this->jsonFail('No tienes permiso para enviar el informe de cartera.');
     }
     $service = new VacateReportService($this->db);
     $recipients = array_values(array_filter(array_map('intval', (array) ($_POST['recipients'] ?? [])), static fn(int $id): bool => $id > 0));

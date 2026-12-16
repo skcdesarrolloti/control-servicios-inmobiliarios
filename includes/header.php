@@ -707,8 +707,8 @@ $rawNavItems = [
       ],
       'cartera_informe_desocupaciones' => [
         'key' => 'cartera_informe_desocupaciones',
-        'label' => 'Informe de desocupaciones',
-        'description' => 'Realizadas, pendientes e imprevistos del mes',
+        'label' => 'Informe de cartera',
+        'description' => 'Ocupaciones, desocupaciones e imprevistos del mes',
         'panel_id' => 'scm-panel-informe-desocupaciones',
         'url' => $baseUrl . '/index.php?tab=cartera_informe_desocupaciones',
         'icon' => 'summarize',

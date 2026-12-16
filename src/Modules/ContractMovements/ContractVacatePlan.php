@@ -63,7 +63,62 @@ final class ContractVacatePlan
   /** @return array<string,mixed> Realizadas, pendientes e imprevistos del mes (hora Colombia). */
   public function month(int $year, int $month, ?DateTimeImmutable $today = null): array
   {
-    return self::monthReport($this->entries(), $this->contracts(), $year, $month, $today ?? self::today());
+    $report = self::monthReport($this->entries(), $this->contracts(), $year, $month, $today ?? self::today());
+    return self::withMovements($report, (new ContractMovementsReport($this->db))->monthDetail($year, $month), $this->contracts());
+  }
+
+  /**
+   * Informe de cartera: suma las ocupaciones del mes y reemplaza las desocupaciones realizadas por el detalle completo
+   * de Cartera › Ocupaciones / Desocupaciones (mismas columnas), conservando origen, copropiedad e imprevisto del plan.
+   * @param array<string,mixed> $report monthReport()
+   * @param array{ocupaciones:list<array<string,mixed>>,desocupaciones:list<array<string,mixed>>,simi_enabled?:bool} $detail
+   * @param array<int,array<string,mixed>> $contracts
+   * @return array<string,mixed>
+   */
+  public static function withMovements(array $report, array $detail, array $contracts): array
+  {
+    $plan = [];
+    foreach ((array) $report['realizadas'] as $item) {
+      $plan[(string) $item['id_contrato']] = $item;
+    }
+    $coprop = static fn(array $row): string => self::copropiedad($contracts[(int) ($row['id'] ?? 0)] ?? []);
+    $report['ocupaciones'] = array_map(static fn(array $row): array => $row + ['copropiedad' => $coprop($row)], $detail['ocupaciones']);
+    $report['realizadas'] = array_map(static function (array $row) use ($plan, $coprop): array {
+      $fromPlan = $plan[(string) $row['id']] ?? [];
+      return $row + [
+        'id_contrato' => (string) $row['id'],
+        'copropiedad' => $coprop($row),
+        'origen_label' => (string) ($fromPlan['origen_label'] ?? 'Recibido sin aviso previo'),
+        'motivo' => (string) ($fromPlan['motivo'] ?? ''),
+        'imprevisto' => !empty($fromPlan['imprevisto']),
+        'imprevisto_motivo' => (string) ($fromPlan['imprevisto_motivo'] ?? ''),
+      ];
+    }, $detail['desocupaciones']);
+    $report['simi_enabled'] = (bool) ($detail['simi_enabled'] ?? false);
+    $report['resumen_ocupaciones'] = self::summary($report['ocupaciones']);
+    $report['resumen_realizadas'] = self::summary($report['realizadas']);
+    $report['totales']['ocupaciones'] = count($report['ocupaciones']);
+    $report['totales']['canon_ocupaciones'] = $report['resumen_ocupaciones']['canon'];
+    $report['totales']['realizadas'] = count($report['realizadas']);
+    $report['totales']['canon_realizadas'] = $report['resumen_realizadas']['canon'];
+    return $report;
+  }
+
+  /**
+   * Los mismos KPI de la vista de Cartera: total, canon promedio y vivienda / comercio con su canon promedio.
+   * @param list<array<string,mixed>> $rows
+   * @return array{total:int,canon:int,promedio:int,vivienda:int,promedio_vivienda:int,comercio:int,promedio_comercio:int}
+   */
+  private static function summary(array $rows): array
+  {
+    $of = static fn(string $use): array => array_values(array_filter($rows, static fn(array $row): bool => ($row['destinacion'] ?? '') === $use));
+    $avg = static fn(array $list): int => $list === [] ? 0 : (int) round(array_sum(array_map(static fn(array $row): int => (int) ($row['canon'] ?? 0), $list)) / count($list));
+    $canon = array_sum(array_map(static fn(array $row): int => (int) ($row['canon'] ?? 0), $rows));
+    return [
+      'total' => count($rows), 'canon' => $canon, 'promedio' => $avg($rows),
+      'vivienda' => count($of('Vivienda')), 'promedio_vivienda' => $avg($of('Vivienda')),
+      'comercio' => count($of('Comercio')), 'promedio_comercio' => $avg($of('Comercio')),
+    ];
   }
 
   /** @return array<int,array<string,mixed>> */

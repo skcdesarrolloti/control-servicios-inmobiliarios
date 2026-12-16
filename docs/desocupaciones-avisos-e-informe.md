@@ -24,7 +24,7 @@ Lo usan:
 - **Actividades contractuales › Contratos por terminar**: cada tarjeta muestra la salida prevista y la copropiedad, y suma los contratos que salen en el mes aunque su `fin_contrato` sea de otro mes.
 - El popup **Contratos por desocupar del mes** (antes solo recibos).
 - El popup grande **Bloquear en copropiedad · inmuebles por salir**.
-- El **Informe de desocupaciones**.
+- El **Informe de cartera** (sus pendientes, imprevistos y atrasadas).
 
 No cambia el estado de contratos ni de casos.
 
@@ -39,19 +39,19 @@ No cambia el estado de contratos ni de casos.
 
 Activar por cargo en **Permisos por cargo › Alertas › Contratos › Bloquear en copropiedad · inmuebles por salir**. Lista los inmuebles en propiedad horizontal que salen en los próximos 30 días (o ya debían salir este mes) para hacer el bloqueo en el programa contable. Solo avisa: no registra nada.
 
-## Informe de desocupaciones
+## Informe de cartera
 
-**Actividades de Cartera › Informe de desocupaciones** (permiso de pestaña `cartera_informe_desocupaciones`). El funcionario escoge el mes, revisa la vista previa (realizadas, pendientes con fecha, imprevistos y atrasadas de los 90 días anteriores), escribe su análisis sobre un borrador con las cifras y genera el informe. Al generarlo se guardan las cifras de ese momento (`wp_scm_vacate_reports`) y se crea el **PDF** del informe con `HtmlPdfRenderer` (el mismo servicio de las actas; CSS `public/assets/css/vacate-report.css` con la fuente local Noto Sans). Si el servicio de PDF no responde, el informe se guarda igual y el PDF se intenta de nuevo al enviarlo; sin PDF no se envía. Luego lo envía por correo (con el PDF **adjunto** y un botón al enlace en línea) y/o WhatsApp (con el PDF como **documento** del mensaje) a los funcionarios que escoja: salen marcados los de **Notificaciones internas › Contratos › Informe de desocupaciones (destinatarios sugeridos)**, por ejemplo gerencia.
+**Actividades de Cartera › Informe de cartera** (permiso de pestaña `cartera_informe_desocupaciones`). El funcionario escoge el mes, revisa la vista previa: **ocupaciones** y **desocupaciones realizadas** con la tabla completa de Cartera › Ocupaciones / Desocupaciones (fecha, contrato, inmueble, dirección, arrendatario, tipo, destinación, funcionario, duración, días de gracia o permanencia, % derechos, % administración, canon, administración, total, estado, estado y observaciones SIMI, con totales y el resumen de vivienda y comercio), pendientes por desocupar con fecha, imprevistos y atrasadas de los 90 días anteriores, escribe su análisis sobre un borrador con las cifras y genera el informe. Al generarlo se guardan las cifras de ese momento (`wp_scm_vacate_reports`) y se crea el **PDF** del informe con `HtmlPdfRenderer` (el mismo servicio de las actas; CSS `public/assets/css/vacate-report.css` con la fuente local Noto Sans). Si el servicio de PDF no responde, el informe se guarda igual y el PDF se intenta de nuevo al enviarlo; sin PDF no se envía. Luego lo envía por correo (con el PDF **adjunto** y un botón al enlace en línea) y/o WhatsApp (con el PDF como **documento** del mensaje) a los funcionarios que escoja: salen marcados los de **Notificaciones internas › Contratos › Informe de cartera (destinatarios sugeridos)**, por ejemplo gerencia.
 
 El informe se abre en `public/informe-desocupaciones.php`: con sesión del panel abre directo; sin sesión exige el enlace firmado (`expires` + `sig`, 180 días). No muestra sucursal, cierra con **Realizado por** y tiene impresión compacta.
 
-## Plantilla de WhatsApp `scm_informe_desocupaciones_v1`
+## Plantilla de WhatsApp `scm_informe_cartera_v1`
 
-Mientras Meta no la apruebe, los WhatsApp del informe fallan en la cola; los correos salen igual. Definición para la API: `docs/whatsapp-informe-desocupaciones-template.json`.
+Mientras Meta no la apruebe, los WhatsApp del informe fallan en la cola; los correos salen igual. Definición para la API: `docs/whatsapp-informe-cartera-template.json`.
 
 1. Meta Business Suite › **Administrador de WhatsApp › Plantillas de mensajes › Crear plantilla** (la misma cuenta del panel).
 2. Categoría: **Utilidad**.
-3. Nombre: `scm_informe_desocupaciones_v1`.
+3. Nombre: `scm_informe_cartera_v1`.
 4. Idioma: **Español (COL)**.
 5. Tipo de variables: **Número**.
 6. Encabezado: **Documento**. Meta pide un PDF de muestra: sube cualquier PDF (por ejemplo, uno generado desde el panel). El panel envía el PDF real de cada informe.
@@ -60,16 +60,17 @@ Mientras Meta no la apruebe, los WhatsApp del informe fallan en la cola; los cor
 ```text
 Hola {{1}}.
 
-{{2}} te compartió el informe de desocupaciones de {{3}}.
+{{2}} te compartió el informe de cartera de {{3}}.
 
-Realizadas: {{4}}.
-Pendientes por desocupar: {{5}}.
-Imprevistos: {{6}}.
+Ocupaciones: {{4}}.
+Desocupaciones realizadas: {{5}}.
+Pendientes por desocupar: {{6}}.
+Imprevistos: {{7}}.
 
 Adjuntamos el informe en PDF. También puedes consultarlo en el botón.
 ```
 
-   Ejemplos: `{{1}}` Gerente General · `{{2}}` Coordinadora de Cartera · `{{3}}` diciembre de 2026 · `{{4}}` 3 · `{{5}}` 9 · `{{6}}` 2.
+   Ejemplos: `{{1}}` Gerente General · `{{2}}` Coordinadora de Cartera · `{{3}}` diciembre de 2026 · `{{4}}` 5 · `{{5}}` 3 · `{{6}}` 9 · `{{7}}` 2.
 
 8. Pie de página: `SKC SuCasa Inmobiliaria`.
 9. Botón **Visitar sitio web**: texto `Ver informe`, URL **Dinámica** `https://sucasainmobiliaria.com.co/{{1}}`, ejemplo `control-servicios-inmobiliarios/public/informe-desocupaciones.php?numero=7&expires=1797000000&sig=0a1b2c`.

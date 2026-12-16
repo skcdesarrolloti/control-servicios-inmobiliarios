@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  // Actividades de Cartera › Informe de desocupaciones: el mes se consulta en el servidor (ContractVacatePlan),
+  // Actividades de Cartera › Informe de cartera (ocupaciones y desocupaciones): el mes se consulta en el servidor (ContractVacatePlan),
   // el funcionario escribe su análisis, genera el informe (se guardan las cifras) y lo envía por correo o WhatsApp.
   var MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
   var moneyFormat = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
@@ -26,14 +26,20 @@
   function draftText(data) {
     var t = data.totales || {};
     var lines = [];
-    lines.push("Informe de desocupaciones de " + data.periodo + ".");
+    lines.push("Informe de cartera de " + data.periodo + ": ocupaciones y desocupaciones.");
     lines.push("");
-    lines.push("1. Desocupaciones realizadas: " + (t.realizadas || 0) + " contrato(s) recibido(s), con un canon mensual de " + moneyFormat.format(t.canon_realizadas || 0) + ".");
+    var occ = data.resumen_ocupaciones;
+    if (occ) {
+      lines.push("1. Ocupaciones: " + (t.ocupaciones || 0) + " contrato(s) nuevo(s), con un canon mensual de " + moneyFormat.format(t.canon_ocupaciones || 0) +
+        (occ.total ? " (canon promedio " + moneyFormat.format(occ.promedio) + "; vivienda " + occ.vivienda + ", comercio " + occ.comercio + ")" : "") + ".");
+      lines.push("");
+    }
+    lines.push((occ ? "2" : "1") + ". Desocupaciones realizadas: " + (t.realizadas || 0) + " contrato(s) recibido(s), con un canon mensual de " + moneyFormat.format(t.canon_realizadas || 0) + ".");
     (data.realizadas || []).forEach(function (row) {
       lines.push("   - Contrato #" + row.contrato + " · " + (row.direccion || row.inmueble) + " · recibido el " + dmy(row.fecha) + ".");
     });
     lines.push("");
-    lines.push("2. Contratos pendientes por desocupar: " + (t.pendientes || 0) + ", con un canon mensual de " + moneyFormat.format(t.canon_pendientes || 0) + (t.con_copropiedad ? " (" + t.con_copropiedad + " en copropiedad, con bloqueo en el programa contable)" : "") + ".");
+    lines.push((occ ? "3" : "2") + ". Contratos pendientes por desocupar: " + (t.pendientes || 0) + ", con un canon mensual de " + moneyFormat.format(t.canon_pendientes || 0) + (t.con_copropiedad ? " (" + t.con_copropiedad + " en copropiedad, con bloqueo en el programa contable)" : "") + ".");
     (data.pendientes || []).forEach(function (row) {
       lines.push("   - Contrato #" + row.contrato + " · " + (row.direccion || row.inmueble) + " · sale el " + dmy(row.fecha) + " (" + row.origen_label + ")" + (row.vencida ? " · fecha vencida" : "") + ".");
     });
@@ -41,7 +47,7 @@
       lines.push("   Pendientes de meses anteriores sin recibir: " + data.atrasadas.length + ".");
     }
     lines.push("");
-    lines.push("3. Imprevistos: " + (t.imprevistos || 0) + ".");
+    lines.push((occ ? "4" : "3") + ". Imprevistos: " + (t.imprevistos || 0) + ".");
     (data.imprevistos || []).forEach(function (row) {
       lines.push("   - Contrato #" + row.contrato + " (" + row.situacion.toLowerCase() + "): " + row.imprevisto_motivo + ".");
     });
@@ -136,9 +142,9 @@
     }
 
     function reportButtons(report) {
-      return '<button type="button" class="scm-cm-btn" data-scm-open-iframe data-iframe-url="' + esc(report.url) + '" data-iframe-title="Informe de desocupaciones · ' + esc(report.periodo) + '">' +
+      return '<button type="button" class="scm-cm-btn" data-scm-open-iframe data-iframe-url="' + esc(report.url) + '" data-iframe-title="Informe de cartera · ' + esc(report.periodo) + '">' +
         '<span class="material-symbols-outlined" aria-hidden="true">visibility</span><span>Ver</span></button>' +
-        (report.pdf_url ? '<button type="button" class="scm-cm-btn" data-scm-open-iframe data-iframe-url="' + esc(report.pdf_url) + '" data-iframe-title="PDF · Informe de desocupaciones ' + esc(report.periodo) + '">' +
+        (report.pdf_url ? '<button type="button" class="scm-cm-btn" data-scm-open-iframe data-iframe-url="' + esc(report.pdf_url) + '" data-iframe-title="PDF · Informe de cartera ' + esc(report.periodo) + '">' +
           '<span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span><span>PDF</span></button>' : "") +
         '<button type="button" class="scm-cm-btn scm-vr-primary" data-scm-vr-send="' + esc(report.id) + '"><span class="material-symbols-outlined" aria-hidden="true">send</span><span>Enviar</span></button>';
     }
@@ -203,7 +209,7 @@
           '<fieldset class="scm-vr-channels"><legend>Canales</legend><label><input type="checkbox" value="email" checked> Correo</label><label><input type="checkbox" value="whatsapp"> WhatsApp</label></fieldset>' +
           '<input type="search" class="scm-vr-search" placeholder="Buscar funcionario o cargo" data-scm-vr-search autocomplete="off">' +
           '<div class="scm-vr-people">' + (people || '<p class="scm-cm-muted">No hay funcionarios activos.</p>') + "</div>" +
-          "<small>El PDF del informe va adjunto en el correo y como documento en el WhatsApp. Los marcados como sugeridos se configuran en Notificaciones internas › Contratos › Informe de desocupaciones; puedes quitar o agregar funcionarios para este envío.</small></div>",
+          "<small>El PDF del informe va adjunto en el correo y como documento en el WhatsApp. Los marcados como sugeridos se configuran en Notificaciones internas › Contratos › Informe de cartera; puedes quitar o agregar funcionarios para este envío.</small></div>",
         width: "min(640px, 96vw)",
         showCloseButton: true,
         showCancelButton: true,

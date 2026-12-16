@@ -16,7 +16,7 @@ use SCM\Support\SmsQueue;
 use SCM\Support\StoredFileService;
 
 /**
- * Informe de desocupaciones (Actividades de Cartera): el funcionario de cartera escoge el mes, escribe su informe
+ * Informe de cartera (Actividades de Cartera): ocupaciones y desocupaciones del mes. El funcionario escoge el mes, escribe su informe
  * y lo envía por correo o WhatsApp a gerencia u otros funcionarios. Cada informe guarda las cifras del momento en
  * que se generó, así lo que se envió no cambia aunque luego se marquen recibidos o se registren avisos.
  * El enlace del informe va firmado (expires + sig): sin sesión del panel, el número solo no lo abre.
@@ -24,7 +24,7 @@ use SCM\Support\StoredFileService;
 final class VacateReportService
 {
   public const INTERNAL_ACTION = 'informe_desocupaciones';
-  public const WHATSAPP_TEMPLATE = 'scm_informe_desocupaciones_v1';
+  public const WHATSAPP_TEMPLATE = 'scm_informe_cartera_v1';
   private const LINK_DAYS = 180;
 
   public function __construct(private Database $db) {}
@@ -115,7 +115,7 @@ final class VacateReportService
     }
     $logoPath = dirname(__DIR__, 3) . '/public/assets/img/cropped-ISOLOGO-WEB.png';
     $logo = is_readable($logoPath) ? 'data:image/png;base64,' . base64_encode((string) file_get_contents($logoPath)) : '';
-    $bytes = HtmlPdfRenderer::render(VacateReportDocument::render($report, $logo), 'Informe de desocupaciones · ' . (string) ($report['data']['periodo'] ?? ''), [
+    $bytes = HtmlPdfRenderer::render(VacateReportDocument::render($report, $logo), 'Informe de cartera · ' . (string) ($report['data']['periodo'] ?? ''), [
       'stylesheets' => [VacateReportDocument::stylesheetPath()],
       'external_fonts' => false, 'body_class' => 'vr-pdf', 'wrapper_class' => 'vr-pdf-root', 'container_class' => 'vr-pdf-page',
       'allow_fallback' => false,
@@ -135,12 +135,12 @@ final class VacateReportService
     return ['path' => $path, 'url' => $url, 'name' => $name];
   }
 
-  /** @param array<string,mixed> $report Nombre del adjunto: Informe-desocupaciones-diciembre-2026.pdf */
+  /** @param array<string,mixed> $report Nombre del adjunto: Informe-cartera-diciembre-2026.pdf */
   public static function pdfName(array $report): string
   {
     $period = (string) ($report['data']['periodo'] ?? ((int) ($report['month'] ?? 0) . '-' . (int) ($report['year'] ?? 0)));
     $slug = trim((string) preg_replace('/[^A-Za-z0-9]+/', '-', str_replace(' de ', ' ', $period)), '-');
-    return 'Informe-desocupaciones-' . ($slug !== '' ? $slug : (string) ($report['id'] ?? '')) . '.pdf';
+    return 'Informe-cartera-' . ($slug !== '' ? $slug : (string) ($report['id'] ?? '')) . '.pdf';
   }
 
   /** @return array<string,mixed>|null */
@@ -192,7 +192,7 @@ final class VacateReportService
 
   /**
    * Envía el informe a los funcionarios escogidos. Los correos llevan el PDF adjunto y el enlace firmado; el WhatsApp usa la
-   * plantilla scm_informe_desocupaciones_v1 con el PDF como documento del encabezado y botón de URL dinámica.
+   * plantilla scm_informe_cartera_v1 con el PDF como documento del encabezado y botón de URL dinámica.
    *
    * @param list<int> $recipientIds _ID de jet_cct_funcionarios (activo = Si)
    * @param list<string> $channels email | whatsapp
@@ -230,9 +230,10 @@ final class VacateReportService
         }
       }
       if ($emails !== []) {
-        $subject = 'Informe de desocupaciones · ' . $period;
-        $body = '<p style="margin:0 0 14px;line-height:1.65;"><b>' . EmailTemplate::e($sender) . '</b> compartió el informe de desocupaciones de <b>' . EmailTemplate::e($period) . '</b>.</p>'
+        $subject = 'Informe de cartera · ' . $period;
+        $body = '<p style="margin:0 0 14px;line-height:1.65;"><b>' . EmailTemplate::e($sender) . '</b> compartió el informe de cartera (ocupaciones y desocupaciones) de <b>' . EmailTemplate::e($period) . '</b>.</p>'
           . '<table role="presentation" style="border-collapse:collapse;margin:0 0 16px;">'
+          . (isset($totals['ocupaciones']) ? self::emailRow('Ocupaciones', (string) $totals['ocupaciones']) : '')
           . self::emailRow('Desocupaciones realizadas', (string) ($totals['realizadas'] ?? 0))
           . self::emailRow('Pendientes por desocupar', (string) ($totals['pendientes'] ?? 0))
           . self::emailRow('Imprevistos', (string) ($totals['imprevistos'] ?? 0))
@@ -259,7 +260,7 @@ final class VacateReportService
           $out['skipped'][] = $person['name'] . ' (sin celular)';
           continue;
         }
-        $ok = $queue->enqueue($person['phone'], $person['name'], 'Informe de desocupaciones de ' . $period . ': ' . $url, [
+        $ok = $queue->enqueue($person['phone'], $person['name'], 'Informe de cartera de ' . $period . ': ' . $url, [
           'source_module' => 'informe_desocupaciones',
           'campaign_tag' => 'informe_desocupaciones',
           'categoria_mensaje' => 'informacion',
@@ -274,6 +275,7 @@ final class VacateReportService
               ['type' => 'text', 'text' => $person['name']],
               ['type' => 'text', 'text' => $sender],
               ['type' => 'text', 'text' => $period],
+              ['type' => 'text', 'text' => (string) ($totals['ocupaciones'] ?? 0)],
               ['type' => 'text', 'text' => (string) ($totals['realizadas'] ?? 0)],
               ['type' => 'text', 'text' => (string) ($totals['pendientes'] ?? 0)],
               ['type' => 'text', 'text' => (string) ($totals['imprevistos'] ?? 0)],

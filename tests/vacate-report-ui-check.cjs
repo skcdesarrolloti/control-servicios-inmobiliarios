@@ -18,6 +18,9 @@ const fixture = JSON.parse(execFileSync('php', ['-r', `
   ];
   $letters = [['_ID' => 9, 'id_ticket' => '10830', 'id_contrato' => '1', 'contrato' => '688', 'tema_ayuda' => 'No prorroga de contrato', 'estado' => 'Cerrado', 'estado_administrativo' => 'Finalizado', 'fecha_terminacion_contrato' => $ts('2026-12-10'), 'cct_created' => '2026-09-30']];
   $data = P::monthReport(P::merge($contracts, [], $letters, []), $contracts, 2026, 12, new DateTimeImmutable('2026-12-16'));
+  $cols = ['id','contrato','estado','ingreso','egreso','fin','canon','tipo','destinacion','gestion','funcionario','direccion','arrendatario','inmueble','entrega','inicio','recibo','admin','meses','dias_gracia','dias_gracia_fuente','estado_simi','obs_simi','derechos','tasa_admin'];
+  $occ = array_combine($cols, [3, '905', 'entregado', '2026-12-04', null, '2027-12-03', 2000000, 'Apartamento', 'Vivienda', '', '7', 'CL 50 # 1-2', 'Marta Ruiz', '520', '2026-12-04', '2026-12-04', null, 150000, 12, 15, 'contrato', 'Correcto', '', 10, 8]) + ['fecha' => '2026-12-04', 'fecha_respaldo' => false, 'funcionario_nombre' => 'Ana Funcionaria'];
+  $data = P::withMovements($data, ['ocupaciones' => [$occ], 'desocupaciones' => [], 'simi_enabled' => true], $contracts);
   echo json_encode(['shell' => (new V())->renderShell(2026, 12), 'data' => $data, 'preview_html' => D::render(['data' => $data])]);
 `], { encoding: 'utf8' }));
 
@@ -59,7 +62,9 @@ const calls = [];
   await page.waitForFunction(() => document.querySelector('[data-scm-vr-preview]').textContent.includes('Desocupaciones realizadas'));
 
   const draft = await page.inputValue('[data-scm-vr-body]');
-  assert.match(draft, /Informe de desocupaciones de diciembre de 2026/, 'the draft starts with the period');
+  assert.match(draft, /Informe de cartera de diciembre de 2026/, 'the draft starts with the period');
+  assert.match(draft, /1\. Ocupaciones: 1 contrato\(s\) nuevo\(s\)/, 'the draft counts the occupations');
+  assert.match(await page.textContent('[data-scm-vr-preview]'), /Ocupaciones del mes[\s\S]*Marta Ruiz[\s\S]*Ana Funcionaria/, 'the preview shows the full occupations table');
   assert.match(draft, /Contrato #688 .* sale el 10\/12\/2026 \(Carta de no prórroga respondida #10830\)/, 'pending exits list their origin');
   assert.match(draft, /1 en copropiedad, con bloqueo en el programa contable/, 'the draft reminds the copropiedad block');
   assert.match(draft, /Contrato #702 \(realizada\): Sale \d+ días antes del fin del contrato/, 'unplanned exits are explained');
