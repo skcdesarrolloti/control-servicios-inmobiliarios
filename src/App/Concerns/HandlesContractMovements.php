@@ -79,10 +79,13 @@ trait HandlesContractMovements
       error_log('[vacate-report-save] ' . $exception->getMessage());
       $this->jsonFail('No se pudo generar el informe.');
     }
+    $history = $service->recent();
+    $saved = array_values(array_filter($history, static fn(array $item): bool => (int) $item['id'] === (int) $report['id']))[0] ?? [];
+    $pdfUrl = (string) ($saved['pdf_url'] ?? '');
     $this->jsonOk([
-      'message' => 'Informe #' . $report['id'] . ' generado.',
-      'report' => ['id' => $report['id'], 'periodo' => $report['data']['periodo'] ?? '', 'url' => VacateReportService::panelUrl((int) $report['id'])],
-      'history' => $service->recent(),
+      'message' => 'Informe #' . $report['id'] . ' generado' . ($pdfUrl !== '' ? ' con su PDF.' : '. El PDF se generará al enviarlo (el servicio de PDF no respondió).'),
+      'report' => ['id' => $report['id'], 'periodo' => $report['data']['periodo'] ?? '', 'url' => VacateReportService::panelUrl((int) $report['id']), 'pdf_url' => $pdfUrl],
+      'history' => $history,
     ]);
   }
 

@@ -41,7 +41,7 @@ Activar por cargo en **Permisos por cargo › Alertas › Contratos › Bloquear
 
 ## Informe de desocupaciones
 
-**Actividades de Cartera › Informe de desocupaciones** (permiso de pestaña `cartera_informe_desocupaciones`). El funcionario escoge el mes, revisa la vista previa (realizadas, pendientes con fecha, imprevistos y atrasadas de los 90 días anteriores), escribe su análisis sobre un borrador con las cifras y genera el informe. Al generarlo se guardan las cifras de ese momento (`wp_scm_vacate_reports`). Luego lo envía por correo y/o WhatsApp a los funcionarios que escoja: salen marcados los de **Notificaciones internas › Contratos › Informe de desocupaciones (destinatarios sugeridos)**, por ejemplo gerencia.
+**Actividades de Cartera › Informe de desocupaciones** (permiso de pestaña `cartera_informe_desocupaciones`). El funcionario escoge el mes, revisa la vista previa (realizadas, pendientes con fecha, imprevistos y atrasadas de los 90 días anteriores), escribe su análisis sobre un borrador con las cifras y genera el informe. Al generarlo se guardan las cifras de ese momento (`wp_scm_vacate_reports`) y se crea el **PDF** del informe con `HtmlPdfRenderer` (el mismo servicio de las actas; CSS `public/assets/css/vacate-report.css` con la fuente local Noto Sans). Si el servicio de PDF no responde, el informe se guarda igual y el PDF se intenta de nuevo al enviarlo; sin PDF no se envía. Luego lo envía por correo (con el PDF **adjunto** y un botón al enlace en línea) y/o WhatsApp (con el PDF como **documento** del mensaje) a los funcionarios que escoja: salen marcados los de **Notificaciones internas › Contratos › Informe de desocupaciones (destinatarios sugeridos)**, por ejemplo gerencia.
 
 El informe se abre en `public/informe-desocupaciones.php`: con sesión del panel abre directo; sin sesión exige el enlace firmado (`expires` + `sig`, 180 días). No muestra sucursal, cierra con **Realizado por** y tiene impresión compacta.
 
@@ -54,7 +54,7 @@ Mientras Meta no la apruebe, los WhatsApp del informe fallan en la cola; los cor
 3. Nombre: `scm_informe_desocupaciones_v1`.
 4. Idioma: **Español (COL)**.
 5. Tipo de variables: **Número**.
-6. Encabezado: ninguno.
+6. Encabezado: **Documento**. Meta pide un PDF de muestra: sube cualquier PDF (por ejemplo, uno generado desde el panel). El panel envía el PDF real de cada informe.
 7. Cuerpo (tal cual, con sus saltos de línea):
 
 ```text
@@ -66,7 +66,7 @@ Realizadas: {{4}}.
 Pendientes por desocupar: {{5}}.
 Imprevistos: {{6}}.
 
-Consulta el informe completo en el botón.
+Adjuntamos el informe en PDF. También puedes consultarlo en el botón.
 ```
 
    Ejemplos: `{{1}}` Gerente General · `{{2}}` Coordinadora de Cartera · `{{3}}` diciembre de 2026 · `{{4}}` 3 · `{{5}}` 9 · `{{6}}` 2.

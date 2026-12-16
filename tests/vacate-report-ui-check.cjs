@@ -40,8 +40,8 @@ const calls = [];
     let data;
     if (action === 'data') data = { data: fixture.data, preview_html: fixture.preview_html, history, staff };
     if (action === 'save') {
-      history = [{ id: 7, periodo: 'diciembre de 2026', totales: fixture.data.totales, por: 'Cartera', creado: '16/12/2026 10:00', envios: [], url: '/informe-desocupaciones.php?numero=7' }];
-      data = { message: 'Informe #7 generado.', report: { id: 7, periodo: 'diciembre de 2026', url: '/informe-desocupaciones.php?numero=7' }, history };
+      history = [{ id: 7, periodo: 'diciembre de 2026', totales: fixture.data.totales, por: 'Cartera', creado: '16/12/2026 10:00', envios: [], url: '/informe-desocupaciones.php?numero=7', pdf_url: '/file.php?n=informe.pdf&s=x' }];
+      data = { message: 'Informe #7 generado.', report: { id: 7, periodo: 'diciembre de 2026', url: '/informe-desocupaciones.php?numero=7', pdf_url: '/file.php?n=informe.pdf&s=x' }, history };
     }
     if (action === 'send') {
       history[0].envios = [{ at: '16/12/2026 10:05', by: 'Cartera', channels: ['email', 'whatsapp'], to: ['Gerente General'] }];
@@ -73,11 +73,13 @@ const calls = [];
   assert.match(await page.textContent('[data-scm-vr-result]'), /Informe #7 generado/);
   assert.match(calls.find((call) => call.action === 'save').body, /Se gestionó la cesión del contrato 702/, 'the written report is sent to the server');
   assert.equal(await page.getAttribute('[data-scm-vr-result] [data-scm-open-iframe]', 'data-iframe-url'), '/informe-desocupaciones.php?numero=7', 'the report opens inside the panel');
+  assert.equal(await page.getAttribute('[data-scm-vr-result] [data-scm-open-iframe]:nth-child(2)', 'data-iframe-url'), '/file.php?n=informe.pdf&s=x', 'the PDF opens inside the panel too');
   console.log('OK generating keeps the written report and links it');
 
   if (await page.evaluate(() => !!window.Swal)) {
     await page.click('[data-scm-vr-result] [data-scm-vr-send]');
     await page.waitForSelector('.scm-vr-people');
+    assert.match(await page.textContent('.scm-vr-send'), /PDF del informe va adjunto/, 'the popup says the PDF is attached');
     assert.deepEqual(await page.$$eval('.scm-vr-person input', (inputs) => inputs.map((input) => input.checked)), [true, false], 'suggested recipients come checked');
     await page.check('.scm-vr-channels input[value="whatsapp"]');
     await page.fill('[data-scm-vr-search]', 'cartera');

@@ -14,7 +14,7 @@ header('Cache-Control: no-store, private');
 header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
-header("Content-Security-Policy: default-src 'none'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self' data:; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
 header('X-Robots-Tag: noindex, nofollow');
 
 $escape = static fn(mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -57,12 +57,13 @@ session_write_close();
   <title><?php echo $escape($title); ?> · SKC SuCasa Inmobiliaria</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/vacate-report.css?v=<?php echo $escape((string) @filemtime(VacateReportDocument::stylesheetPath())); ?>">
   <style>
     body{margin:0;padding:24px 12px;background:#eef2f7;font-family:Poppins,system-ui,sans-serif}
     .vr-actions{max-width:1100px;margin:0 auto 12px;display:flex;justify-content:flex-end}
     .vr-actions button{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border:0;border-radius:10px;background:#0f1e36;color:#fff;font:600 13px Poppins,system-ui,sans-serif;cursor:pointer}
     .vr-actions button:hover{background:#1E3C76}
-    <?php echo VacateReportDocument::styles(); ?>
+
   </style>
 </head>
 <body>

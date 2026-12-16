@@ -20,7 +20,7 @@ final class VacateReportView
     foreach (self::MONTHS as $index => $name) {
       $months .= '<option value="' . ($index + 1) . '"' . ($index + 1 === $month ? ' selected' : '') . '>' . $h($name) . '</option>';
     }
-    return '<style>' . VacateReportDocument::styles() . '</style>'
+    return ''
       . '<section class="scm-cm scm-vr" data-scm-vacate-report aria-labelledby="scm-vr-title">'
       . '<header class="scm-cm-head"><div class="scm-cm-head-copy"><p class="scm-cm-kicker">Actividades de cartera</p><h1 id="scm-vr-title">Informe de desocupaciones</h1>'
       . '<p class="scm-cm-subtitle">Desocupaciones realizadas, contratos pendientes por desocupar con fecha e imprevistos del mes. Escribe tu análisis, genera el informe y envíalo por correo o WhatsApp a gerencia o a otros funcionarios.</p></div>'

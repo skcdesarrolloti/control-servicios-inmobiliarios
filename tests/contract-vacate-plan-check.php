@@ -119,7 +119,13 @@ $html = VacateReportDocument::render(['id' => 7, 'body' => "Análisis del mes\n<
 $check(str_contains($html, 'Desocupaciones realizadas') && str_contains($html, 'Contratos pendientes por desocupar') && str_contains($html, 'Imprevistos del mes') && str_contains($html, 'Pendientes de meses anteriores'), 'el informe trae las cuatro secciones');
 $check(str_contains($html, '<footer class="vr-sign"><span>Realizado por</span><strong>Royner Guardo - Cartera</strong>') && strrpos($html, 'Realizado por') > strrpos($html, 'Informe del funcionario'), 'quien lo hizo va al final como Realizado por');
 $check(!str_contains($html, '<script>') && !preg_match('/sucursal/i', $html) && str_contains($html, 'SKC SuCasa Inmobiliaria') && str_contains($html, 'class="is-coprop"'), 'escapa el texto, no muestra sucursal y marca la copropiedad');
+$check(VacateReportService::pdfName(['id' => 7, 'data' => ['periodo' => 'diciembre de 2026']]) === 'Informe-desocupaciones-diciembre-2026.pdf', 'el PDF adjunto se nombra con el periodo');
+$service = file_get_contents(dirname(__DIR__) . '/src/Modules/ContractMovements/VacateReportService.php');
+$check(str_contains($service, "'payload' => ['attachments' => [['path' => \$pdf['path'], 'name' => \$pdf['name']]]]") && str_contains($service, "['type' => 'header', 'parameters' => [['type' => 'document', 'document' => ['link' => \$pdf['url'], 'filename' => \$pdf['name']]]]]"), 'el PDF va adjunto en el correo y como documento del WhatsApp');
+$template = json_decode((string) file_get_contents(dirname(__DIR__) . '/docs/whatsapp-informe-desocupaciones-template.json'), true);
+$check($template['components'][0]['type'] === 'HEADER' && $template['components'][0]['format'] === 'DOCUMENT' && substr_count($template['components'][1]['text'], '{{') === 6, 'la plantilla de WhatsApp lleva el PDF en el encabezado y las seis variables del cuerpo');
 $css = VacateReportDocument::styles();
+$check(str_contains($css, "url(\"../fonts/noto-sans.ttf\")"), 'el PDF usa la fuente local, sin depender de internet');
 $check(str_contains($css, '@media print') && str_contains($css, '@page') && str_contains($css, 'page-break-inside:avoid') && str_contains($css, '.vr-actions{display:none!important}'), 'la impresión es compacta, oculta acciones y no corta filas ni la firma');
 
 echo 'Contract vacate plan checks passed.' . PHP_EOL;

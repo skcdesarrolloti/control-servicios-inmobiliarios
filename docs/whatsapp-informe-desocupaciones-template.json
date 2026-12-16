@@ -5,8 +5,17 @@
   "parameter_format": "POSITIONAL",
   "components": [
     {
+      "type": "HEADER",
+      "format": "DOCUMENT",
+      "example": {
+        "header_handle": [
+          "Informe-desocupaciones-diciembre-2026.pdf"
+        ]
+      }
+    },
+    {
       "type": "BODY",
-      "text": "Hola {{1}}.\n\n{{2}} te compartió el informe de desocupaciones de {{3}}.\n\nRealizadas: {{4}}.\nPendientes por desocupar: {{5}}.\nImprevistos: {{6}}.\n\nConsulta el informe completo en el botón.",
+      "text": "Hola {{1}}.\n\n{{2}} te compartió el informe de desocupaciones de {{3}}.\n\nRealizadas: {{4}}.\nPendientes por desocupar: {{5}}.\nImprevistos: {{6}}.\n\nAdjuntamos el informe en PDF. También puedes consultarlo en el botón.",
       "example": {
         "body_text": [
           [

@@ -8,10 +8,12 @@ use SCM\Core\Database;
 use SCM\Support\EmailQueue;
 use SCM\Support\EmailTemplate;
 use SCM\Support\FuncionarioOptions;
+use SCM\Support\HtmlPdfRenderer;
 use SCM\Support\InternalNotificationRecipients;
 use SCM\Support\SchemaInspector;
 use SCM\Support\SharedButtonUrl;
 use SCM\Support\SmsQueue;
+use SCM\Support\StoredFileService;
 
 /**
  * Informe de desocupaciones (Actividades de Cartera): el funcionario de cartera escoge el mes, escribe su informe
@@ -34,7 +36,12 @@ final class VacateReportService
 
   public function ensureSchema(): void
   {
-    if ((new SchemaInspector($this->db))->tableExists($this->table())) {
+    $schema = new SchemaInspector($this->db);
+    if ($schema->tableExists($this->table())) {
+      // Tabla de negocio propia (no CCT): el PDF llegó después de la primera versión del informe.
+      if (!$schema->columnExists($this->table(), 'pdf_file')) {
+        $this->db->pdo()->exec("ALTER TABLE `{$this->table()}` ADD COLUMN pdf_file VARCHAR(190) NOT NULL DEFAULT '' AFTER sent_json");
+      }
       return;
     }
     $this->db->pdo()->exec("CREATE TABLE IF NOT EXISTS `{$this->table()}` (
@@ -48,6 +55,7 @@ final class VacateReportService
       created_by_cargo VARCHAR(190) NOT NULL DEFAULT '',
       created_at BIGINT NOT NULL,
       sent_json MEDIUMTEXT NOT NULL,
+      pdf_file VARCHAR(190) NOT NULL DEFAULT '',
       KEY report_period(year, month)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
   }
@@ -81,7 +89,58 @@ final class VacateReportService
       'created_at' => time(),
       'sent_json' => '[]',
     ]);
-    return $this->get((int) $this->db->lastInsertId()) ?? throw new \RuntimeException('No se pudo guardar el informe.');
+    $report = $this->get((int) $this->db->lastInsertId()) ?? throw new \RuntimeException('No se pudo guardar el informe.');
+    // El PDF sale al generar el informe; si el servicio de PDF falla, se vuelve a intentar al enviar.
+    try {
+      $this->pdf($report);
+      $report = $this->get($report['id']) ?? $report;
+    } catch (\Throwable $error) {
+      error_log('[informe-desocupaciones-pdf] #' . $report['id'] . ': ' . $error->getMessage());
+    }
+    return $report;
+  }
+
+  /**
+   * PDF del informe (las cifras guardadas al generarlo). Lo crea una vez y lo reutiliza en cada envío.
+   * @param array<string,mixed> $report
+   * @return array{path:string,url:string,name:string}
+   */
+  public function pdf(array $report): array
+  {
+    $files = StoredFileService::fromRuntime();
+    $name = self::pdfName($report);
+    $stored = (string) ($report['pdf_file'] ?? '');
+    if ($stored !== '' && ($path = $files->pathFor($stored)) !== null) {
+      return ['path' => $path, 'url' => $files->urlFor($stored), 'name' => $name];
+    }
+    $logoPath = dirname(__DIR__, 3) . '/public/assets/img/cropped-ISOLOGO-WEB.png';
+    $logo = is_readable($logoPath) ? 'data:image/png;base64,' . base64_encode((string) file_get_contents($logoPath)) : '';
+    $bytes = HtmlPdfRenderer::render(VacateReportDocument::render($report, $logo), 'Informe de desocupaciones · ' . (string) ($report['data']['periodo'] ?? ''), [
+      'stylesheets' => [VacateReportDocument::stylesheetPath()],
+      'external_fonts' => false, 'body_class' => 'vr-pdf', 'wrapper_class' => 'vr-pdf-root', 'container_class' => 'vr-pdf-page',
+      'allow_fallback' => false,
+    ]);
+    if ($bytes === null) {
+      throw new \DomainException('No se pudo generar el PDF del informe. Verifica el servicio de PDF e intenta nuevamente.');
+    }
+    $url = $files->storePdfBytes($bytes);
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+    $stored = basename((string) ($query['n'] ?? ''));
+    $path = $files->pathFor($stored);
+    if ($stored === '' || $path === null) {
+      throw new \RuntimeException('No se pudo guardar el PDF del informe.');
+    }
+    $this->ensureSchema();
+    $this->db->update($this->table(), ['pdf_file' => $stored], ['id' => (int) $report['id']]);
+    return ['path' => $path, 'url' => $url, 'name' => $name];
+  }
+
+  /** @param array<string,mixed> $report Nombre del adjunto: Informe-desocupaciones-diciembre-2026.pdf */
+  public static function pdfName(array $report): string
+  {
+    $period = (string) ($report['data']['periodo'] ?? ((int) ($report['month'] ?? 0) . '-' . (int) ($report['year'] ?? 0)));
+    $slug = trim((string) preg_replace('/[^A-Za-z0-9]+/', '-', str_replace(' de ', ' ', $period)), '-');
+    return 'Informe-desocupaciones-' . ($slug !== '' ? $slug : (string) ($report['id'] ?? '')) . '.pdf';
   }
 
   /** @return array<string,mixed>|null */
@@ -101,12 +160,18 @@ final class VacateReportService
       return [];
     }
     $rows = $this->db->getResults("SELECT * FROM `{$this->table()}` ORDER BY `id` DESC LIMIT " . max(1, min(100, $limit)));
-    return array_map(static function (array $row): array {
+    $files = null;
+    return array_map(static function (array $row) use (&$files): array {
       $report = self::decode($row);
+      $pdfUrl = '';
+      if ($report['pdf_file'] !== '') {
+        $files ??= StoredFileService::fromRuntime();
+        $pdfUrl = $files->urlFor($report['pdf_file']);
+      }
       return [
         'id' => $report['id'], 'periodo' => $report['data']['periodo'] ?? '', 'year' => $report['year'], 'month' => $report['month'],
         'totales' => $report['data']['totales'] ?? [], 'por' => $report['created_by_name'], 'creado' => date('d/m/Y H:i', $report['created_at']),
-        'envios' => $report['sent'], 'url' => self::panelUrl($report['id']),
+        'envios' => $report['sent'], 'url' => self::panelUrl($report['id']), 'pdf_url' => $pdfUrl,
       ];
     }, $rows);
   }
@@ -121,12 +186,13 @@ final class VacateReportService
       'data' => is_array($data) ? $data : [], 'sent' => is_array($sent) ? $sent : [],
       'created_by' => (string) $row['created_by'], 'created_by_name' => (string) $row['created_by_name'],
       'created_by_cargo' => (string) $row['created_by_cargo'], 'created_at' => (int) $row['created_at'],
+      'pdf_file' => (string) ($row['pdf_file'] ?? ''),
     ];
   }
 
   /**
-   * Envía el informe a los funcionarios escogidos. Los correos llevan el enlace firmado; el WhatsApp usa la
-   * plantilla scm_informe_desocupaciones_v1 con botón de URL dinámica.
+   * Envía el informe a los funcionarios escogidos. Los correos llevan el PDF adjunto y el enlace firmado; el WhatsApp usa la
+   * plantilla scm_informe_desocupaciones_v1 con el PDF como documento del encabezado y botón de URL dinámica.
    *
    * @param list<int> $recipientIds _ID de jet_cct_funcionarios (activo = Si)
    * @param list<string> $channels email | whatsapp
@@ -145,6 +211,8 @@ final class VacateReportService
     if ($people === []) {
       throw new \DomainException('Escoge al menos un funcionario activo.');
     }
+    // El PDF viaja adjunto en el correo y como documento del WhatsApp: sin PDF no se envía.
+    $pdf = $this->pdf($report);
     $url = self::signedUrl($id);
     $totals = (array) ($report['data']['totales'] ?? []);
     $period = (string) ($report['data']['periodo'] ?? '');
@@ -171,11 +239,13 @@ final class VacateReportService
           . self::emailRow('Pendientes en copropiedad', (string) ($totals['con_copropiedad'] ?? 0))
           . '</table>'
           . '<p style="margin:0 0 6px;line-height:1.65;white-space:pre-line;">' . EmailTemplate::e(mb_substr($report['body'], 0, 1200, 'UTF-8')) . (mb_strlen($report['body'], 'UTF-8') > 1200 ? '…' : '') . '</p>'
-          . '<p style="margin:16px 0 0;text-align:center;">' . EmailTemplate::buttons([['url' => $url, 'label' => 'Ver informe completo']]) . '</p>';
+          . '<p style="margin:12px 0 0;line-height:1.65;color:#475569;">El informe completo va adjunto en PDF (' . EmailTemplate::e($pdf['name']) . ').</p>'
+          . '<p style="margin:16px 0 0;text-align:center;">' . EmailTemplate::buttons([['url' => $url, 'label' => 'Ver informe en línea']]) . '</p>';
         $out['email'] = (new EmailQueue($this->db))->enqueue(array_values($emails), $subject, EmailTemplate::render($subject, $body), [
           'source_module' => 'informe_desocupaciones',
           'internal_cc' => [],
           'destination_name' => 'Equipo interno',
+          'payload' => ['attachments' => [['path' => $pdf['path'], 'name' => $pdf['name']]]],
           'dedupe_key' => 'informe_desocupaciones_' . $id . '_' . $stamp,
           'meta' => ['report_id' => $id, 'internal_action' => self::INTERNAL_ACTION],
         ]);
@@ -199,6 +269,7 @@ final class VacateReportService
           'template_name' => self::WHATSAPP_TEMPLATE,
           'template_language' => 'es_CO',
           'template_components' => [
+            ['type' => 'header', 'parameters' => [['type' => 'document', 'document' => ['link' => $pdf['url'], 'filename' => $pdf['name']]]]],
             ['type' => 'body', 'parameters' => [
               ['type' => 'text', 'text' => $person['name']],
               ['type' => 'text', 'text' => $sender],

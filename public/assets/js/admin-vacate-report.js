@@ -138,6 +138,8 @@
     function reportButtons(report) {
       return '<button type="button" class="scm-cm-btn" data-scm-open-iframe data-iframe-url="' + esc(report.url) + '" data-iframe-title="Informe de desocupaciones · ' + esc(report.periodo) + '">' +
         '<span class="material-symbols-outlined" aria-hidden="true">visibility</span><span>Ver</span></button>' +
+        (report.pdf_url ? '<button type="button" class="scm-cm-btn" data-scm-open-iframe data-iframe-url="' + esc(report.pdf_url) + '" data-iframe-title="PDF · Informe de desocupaciones ' + esc(report.periodo) + '">' +
+          '<span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span><span>PDF</span></button>' : "") +
         '<button type="button" class="scm-cm-btn scm-vr-primary" data-scm-vr-send="' + esc(report.id) + '"><span class="material-symbols-outlined" aria-hidden="true">send</span><span>Enviar</span></button>';
     }
 
@@ -201,7 +203,7 @@
           '<fieldset class="scm-vr-channels"><legend>Canales</legend><label><input type="checkbox" value="email" checked> Correo</label><label><input type="checkbox" value="whatsapp"> WhatsApp</label></fieldset>' +
           '<input type="search" class="scm-vr-search" placeholder="Buscar funcionario o cargo" data-scm-vr-search autocomplete="off">' +
           '<div class="scm-vr-people">' + (people || '<p class="scm-cm-muted">No hay funcionarios activos.</p>') + "</div>" +
-          "<small>Los marcados como sugeridos se configuran en Notificaciones internas › Contratos › Informe de desocupaciones. Puedes quitar o agregar funcionarios para este envío.</small></div>",
+          "<small>El PDF del informe va adjunto en el correo y como documento en el WhatsApp. Los marcados como sugeridos se configuran en Notificaciones internas › Contratos › Informe de desocupaciones; puedes quitar o agregar funcionarios para este envío.</small></div>",
         width: "min(640px, 96vw)",
         showCloseButton: true,
         showCancelButton: true,
