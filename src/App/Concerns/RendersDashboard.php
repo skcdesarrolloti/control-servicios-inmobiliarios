@@ -233,6 +233,8 @@ trait RendersDashboard
       'metricas_aumentos' => 'scm-panel-movimientos-contratos',
       'cartera_ocupaciones' => 'scm-panel-movimientos-contratos',
       'cartera_desocupaciones' => 'scm-panel-movimientos-contratos',
+      'cartera_informe_desocupaciones' => 'scm-panel-informe-desocupaciones',
+      'scm-panel-informe-desocupaciones' => 'scm-panel-informe-desocupaciones',
       'scm-panel-movimientos-contratos' => 'scm-panel-movimientos-contratos',
       'contract_owners' => 'scm-panel-funcionario-contratos',
       'scm-panel-funcionario-contratos' => 'scm-panel-funcionario-contratos',
@@ -701,6 +703,11 @@ trait RendersDashboard
         'lease_contract_view' => self::AJAX_LEASE_CONTRACT_VIEW,
         'lease_contract_send' => self::AJAX_LEASE_CONTRACT_SEND,
         'lease_contract_desist' => self::AJAX_LEASE_CONTRACT_DESIST,
+        'lease_contract_vacate' => self::AJAX_LEASE_CONTRACT_VACATE,
+        'lease_contract_vacate_void' => self::AJAX_LEASE_CONTRACT_VACATE_VOID,
+        'vacate_report_data' => self::AJAX_VACATE_REPORT_DATA,
+        'vacate_report_save' => self::AJAX_VACATE_REPORT_SAVE,
+        'vacate_report_send' => self::AJAX_VACATE_REPORT_SEND,
         'lease_contract_create' => self::AJAX_LEASE_CONTRACT_CREATE,
         'lease_contract_resend_acts' => self::AJAX_LEASE_CONTRACT_RESEND_ACTS,
         'lease_contract_annexes_ok' => self::AJAX_LEASE_CONTRACT_ANNEXES_OK,
@@ -1533,6 +1540,13 @@ trait RendersDashboard
         </div>
       <?php endif; ?>
 
+      <?php if (in_array('cartera_informe_desocupaciones', $dashboardAllowedTabs, true)): ?>
+        <div class="scm-tab-panel<?php echo $initialTab === 'scm-panel-informe-desocupaciones' ? ' active' : ''; ?>" id="scm-panel-informe-desocupaciones" data-permission-tab="cartera_informe_desocupaciones" data-scm-loaded="0">
+          <?php $vacateReportToday = new \DateTimeImmutable('today', new \DateTimeZone('America/Bogota')); ?>
+          <?php echo (new \SCM\Modules\ContractMovements\VacateReportView())->renderShell((int) $vacateReportToday->format('Y'), (int) $vacateReportToday->format('n')); ?>
+        </div>
+      <?php endif; ?>
+
         <?php if (in_array('mis_presupuestos', $dashboardAllowedTabs, true)): ?>
         <div class="scm-tab-panel<?php echo $initialTab === 'scm-panel-mis-presupuestos' ? ' active' : ''; ?>" id="scm-panel-mis-presupuestos" data-permission-tab="mis_presupuestos" data-scm-loaded="0">
           <?php $budgetToday = new \DateTimeImmutable('today', new \DateTimeZone('America/Bogota')); ?>
@@ -1693,6 +1707,7 @@ trait RendersDashboard
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-delivery-process.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-delivery-process.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-closing-sheets.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-closing-sheets.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-contract-movements.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-contract-movements.js'))); ?>" defer></script>
+    <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-vacate-report.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-vacate-report.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-api-docs.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-api-docs.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-case-metrics.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-case-metrics.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-quote-metrics.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-quote-metrics.js'))); ?>" defer></script>
@@ -2004,7 +2019,7 @@ trait RendersDashboard
         $groupsHtml .= '<span>' . esc_html(str_replace(['Email interno en cola','Email interno'],['CC por correo','CC por correo'],(string) ($item['channel'] ?? 'CC por correo'))) . '</span>';
         $groupsHtml .= '</div>';
         $groupsHtml .= '<p>' . esc_html((string) ($item['description'] ?? '')) . '</p>';
-        $groupsHtml .= '<select name="settings[' . esc_attr($action) . '][]" class="select select-bordered select-sm scm-select" multiple size="4">' . $buildOptions($selectedIds, in_array($action, ['servicios_publicos_critico','servicios_publicos_pago_reportado','servicios_publicos_critico_calendario','contrato_recibo_automatico','contrato_recibo_manual','contrato_no_salida','nuevo_caso_panel','hoja_cierre_creada','hoja_cierre_por_responder','hoja_cierre_respondida','negocio_desistido'], true)) . '</select>';
+        $groupsHtml .= '<select name="settings[' . esc_attr($action) . '][]" class="select select-bordered select-sm scm-select" multiple size="4">' . $buildOptions($selectedIds, in_array($action, ['servicios_publicos_critico','servicios_publicos_pago_reportado','servicios_publicos_critico_calendario','contrato_recibo_automatico','contrato_recibo_manual','contrato_no_salida','nuevo_caso_panel','hoja_cierre_creada','hoja_cierre_por_responder','hoja_cierre_respondida','negocio_desistido','aviso_desocupacion','informe_desocupaciones'], true)) . '</select>';
         $groupsHtml .= '</div>';
       }
       $groupsHtml .= '</section>';
@@ -2088,6 +2103,7 @@ trait RendersDashboard
         'cartera_desocupaciones' => '',
         'metricas_por_terminar' => '',
         'metricas_aumentos' => '',
+        'cartera_informe_desocupaciones' => '',
       ]],
       ['label' => 'Actividades contractuales', 'tabs' => [
         'contratos_arrendamiento' => '',

@@ -188,6 +188,84 @@ final class LeaseAnnexesService
   }
 
   /**
+   * Aviso de desocupación (Contratos de arrendamiento › Más › Avisar desocupación): lo guarda, deja el rastro en el
+   * historial del contrato y del inmueble y avisa a los funcionarios del evento interno `aviso_desocupacion`.
+   *
+   * @param array{employee_id:string,name:string,cargo:string,phone:string} $sender
+   * @return array{message:string,internal:int}
+   */
+  public function registerVacateNotice(int $contractId, string $date, string $reason, string $note, array $sender): array
+  {
+    $contract = $this->contract($contractId);
+    $notices = new \SCM\Modules\ContractMovements\ContractVacateNotices($this->db);
+    $notices->ensureSchema();
+    $pdo = $this->db->pdo();
+    $pdo->beginTransaction();
+    try {
+      $result = $notices->create($contract, $date, $reason, $note, $sender);
+      $dateLabel = \SCM\Modules\ContractMovements\ContractVacatePlan::dmy($date);
+      $summary = 'Aviso de desocupación del contrato #' . (string) ($contract['contrato'] ?? $contractId) . ': el arrendatario sale el ' . $dateLabel
+        . '. Motivo: ' . \SCM\Modules\ContractMovements\ContractVacateNotices::reasonLabel($reason) . '.'
+        . ($note !== '' ? ' Observación: ' . $note : '')
+        . ($result['replaced'] > 0 ? ' Reemplaza el aviso anterior.' : '');
+      $now = time();
+      $this->insertTrace($contract, 'Aviso de desocupación', 'Contractual', $summary, $sender, $now);
+      $pdo->commit();
+    } catch (\Throwable $error) {
+      if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+      }
+      throw $error;
+    }
+
+    $internal = $this->queueVacateNoticeEmail($contract, 'Aviso de desocupación · contrato #' . (string) ($contract['contrato'] ?? $contractId), $summary, $sender, 'aviso_desocupacion_' . $result['id']);
+    return ['message' => 'Aviso de desocupación registrado: sale el ' . $dateLabel . '.' . ($internal > 0 ? ' Avisos internos en cola: ' . $internal . '.' : ''), 'internal' => $internal];
+  }
+
+  /**
+   * Anula un aviso de desocupación con su razón (el panel pide confirmación) y lo deja en el historial.
+   *
+   * @param array{employee_id:string,name:string,cargo:string,phone:string} $sender
+   */
+  public function voidVacateNotice(int $contractId, int $noticeId, string $reason, array $sender): string
+  {
+    $contract = $this->contract($contractId);
+    $notice = (new \SCM\Modules\ContractMovements\ContractVacateNotices($this->db))->void($noticeId, $reason, $sender, $contractId);
+    $summary = 'Aviso de desocupación del contrato #' . (string) ($contract['contrato'] ?? $contractId) . ' anulado (salida prevista el '
+      . \SCM\Modules\ContractMovements\ContractVacatePlan::dmy((string) ($notice['vacate_date'] ?? '')) . '). Razón: ' . trim($reason);
+    $this->insertTrace($contract, 'Aviso de desocupación anulado', 'Contractual', $summary, $sender, time());
+    $this->queueVacateNoticeEmail($contract, 'Aviso de desocupación anulado · contrato #' . (string) ($contract['contrato'] ?? $contractId), $summary, $sender, 'aviso_desocupacion_anulado_' . $noticeId);
+    return 'Aviso de desocupación anulado.';
+  }
+
+  /** @param array<string,mixed> $contract @param array{employee_id:string,name:string} $sender */
+  private function queueVacateNoticeEmail(array $contract, string $subject, string $summary, array $sender, string $dedupe): int
+  {
+    $recipients = InternalNotificationRecipients::emailsForAction($this->db, 'aviso_desocupacion');
+    if ($recipients === []) {
+      return 0;
+    }
+    $copropiedad = \SCM\Modules\ContractMovements\ContractVacatePlan::copropiedad($contract);
+    $body = '<p style="margin:0 0 14px;line-height:1.65;">' . EmailTemplate::e($summary) . '</p>'
+      . '<p style="margin:0;line-height:1.65;">Inmueble <b>' . EmailTemplate::e((string) ($contract['inmueble'] ?? '')) . '</b> · ' . EmailTemplate::e((string) ($contract['direccion'] ?? ''))
+      . '<br>Arrendatario: ' . EmailTemplate::e((string) ($contract['arrendatario'] ?? '-')) . ' · Propietario: ' . EmailTemplate::e((string) ($contract['propietario'] ?? '-'))
+      . ($copropiedad !== '' ? '<br><b>Copropiedad: ' . EmailTemplate::e($copropiedad) . '</b>. Recuerda bloquear la salida en el programa contable.' : '')
+      . '<br>Registrado por <b>' . EmailTemplate::e($sender['name']) . '</b>.</p>';
+    try {
+      return (new EmailQueue($this->db))->enqueue($recipients, $subject, EmailTemplate::render($subject, $body), [
+        'source_module' => 'contratos_arrendamiento',
+        'internal_cc' => [],
+        'destination_name' => 'Equipo interno',
+        'dedupe_key' => $dedupe,
+        'meta' => ['contract_id' => (int) ($contract['_ID'] ?? 0), 'internal_action' => 'aviso_desocupacion'],
+      ]);
+    } catch (\Throwable $error) {
+      error_log('[aviso_desocupacion] #' . (string) ($contract['_ID'] ?? '') . ': ' . $error->getMessage());
+      return 0;
+    }
+  }
+
+  /**
    * Marca los anexos como al día sin enviar nada (contratos recibidos cuyos anexos se gestionaron por fuera del panel).
    *
    * @param array{employee_id:string,name:string,cargo:string,phone:string} $sender

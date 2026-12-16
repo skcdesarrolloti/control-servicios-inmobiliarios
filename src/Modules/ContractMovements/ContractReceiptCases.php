@@ -14,7 +14,7 @@ use SCM\Core\Database;
  */
 final class ContractReceiptCases
 {
-  private const CLOSED_STATES = ['cerrado', 'cerrada', 'resuelto', 'resuelta', 'finalizado', 'finalizada'];
+  public const CLOSED_STATES = ['cerrado', 'cerrada', 'resuelto', 'resuelta', 'finalizado', 'finalizada'];
   private const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
   public function __construct(private Database $db) {}

@@ -48,6 +48,14 @@ trait HandlesLeaseContracts
         'desistir' => $this->canUseDashboardAction('contract_desist')
           ? ['Marcar contrato desistido', $renderer->renderDesistForm($contract, $service->desistReasons())]
           : throw new \DomainException('No tienes permiso para marcar contratos como desistidos.'),
+        'aviso-desocupacion' => $this->canUseDashboardAction('contract_vacate_notice')
+          ? ['Aviso de desocupación', $renderer->renderVacateNoticeForm(
+            $contract,
+            (new \SCM\Modules\ContractMovements\ContractVacateNotices($this->db))->forContract((int) $contract['_ID']),
+            \SCM\Modules\ContractMovements\ContractVacateNotices::REASONS,
+            \SCM\Modules\ContractMovements\ContractVacatePlan::copropiedad($contract)
+          )]
+          : throw new \DomainException('No tienes permiso para avisar desocupaciones.'),
         default => throw new \DomainException('Vista no disponible.'),
       };
     } catch (\DomainException $error) {
@@ -195,6 +203,50 @@ trait HandlesLeaseContracts
       $this->jsonFail($error instanceof \DomainException ? $error->getMessage() : 'No se pudo marcar el contrato como desistido.');
     }
     $this->jsonOk(['message' => $result['message']]);
+  }
+
+  public function ajax_handler_lease_contract_vacate_notice(): void
+  {
+    $this->verifyCsrf();
+    if (!$this->canAccessDashboardTab('contratos_arrendamiento') || !$this->canUseDashboardAction('contract_vacate_notice')) {
+      $this->jsonFail('No tienes permiso para avisar desocupaciones.');
+    }
+    $contractId = (int) ($_POST['contract_id'] ?? 0);
+    $note = mb_substr(trim(strip_tags(wp_unslash((string) ($_POST['observacion'] ?? '')))), 0, 1000);
+    try {
+      $result = (new LeaseAnnexesService($this->db))->registerVacateNotice(
+        $contractId,
+        trim(sanitize_text_field(wp_unslash((string) ($_POST['fecha_desocupacion'] ?? '')))),
+        sanitize_key((string) ($_POST['motivo'] ?? '')),
+        $note,
+        $this->lease_contract_sender()
+      );
+    } catch (\Throwable $error) {
+      error_log('[lease_contract_vacate_notice] #' . $contractId . ': ' . $error->getMessage());
+      $this->jsonFail($error instanceof \DomainException ? $error->getMessage() : 'No se pudo registrar el aviso de desocupación.');
+    }
+    $this->jsonOk(['message' => $result['message']]);
+  }
+
+  public function ajax_handler_lease_contract_vacate_notice_void(): void
+  {
+    $this->verifyCsrf();
+    if (!$this->canAccessDashboardTab('contratos_arrendamiento') || !$this->canUseDashboardAction('contract_vacate_notice')) {
+      $this->jsonFail('No tienes permiso para anular avisos de desocupación.');
+    }
+    $contractId = (int) ($_POST['contract_id'] ?? 0);
+    try {
+      $message = (new LeaseAnnexesService($this->db))->voidVacateNotice(
+        $contractId,
+        (int) ($_POST['notice_id'] ?? 0),
+        mb_substr(trim(strip_tags(wp_unslash((string) ($_POST['razon'] ?? '')))), 0, 1000),
+        $this->lease_contract_sender()
+      );
+    } catch (\Throwable $error) {
+      error_log('[lease_contract_vacate_notice_void] #' . $contractId . ': ' . $error->getMessage());
+      $this->jsonFail($error instanceof \DomainException ? $error->getMessage() : 'No se pudo anular el aviso de desocupación.');
+    }
+    $this->jsonOk(['message' => $message]);
   }
 
   /** @return array{url:string,path:string}|null */

@@ -2102,8 +2102,8 @@ trait HandlesTicketWorkflowActions
         $groups = array_merge($groups, array_map(static fn(array $group): array => $group + ['popup' => 'Créditos a propietarios'], $this->ownerCreditAlertGroups($keys)));
       }
       // La casilla del cargo es el permiso: cartera lo necesita sin tener acceso a contratos ni métricas.
-      if (in_array('contratos_por_desocupar', $keys, true)) {
-        $groups = array_merge($groups, $this->contractMoveOutAlertGroups());
+      if (array_intersect(['contratos_por_desocupar', 'copropiedad_por_salir'], $keys) !== []) {
+        $groups = array_merge($groups, $this->contractMoveOutAlertGroups($keys));
       }
       $this->jsonOk(['groups' => $groups]);
     } catch (\Throwable $error) {
@@ -4104,7 +4104,7 @@ trait HandlesTicketWorkflowActions
     $payload = $controller->buildContratosArrendamientoPayload($_POST);
     $items = (array)($payload['items'] ?? []);
     $view = new \SCM\Modules\LeaseContracts\LeaseContractsView();
-    $table = $view->renderTable($items, $this->canUseDashboardAction('contract_annexes_send'), $this->canUseDashboardAction('contract_desist'), $this->canUseDashboardAction('contract_create'));
+    $table = $view->renderTable($items, $this->canUseDashboardAction('contract_annexes_send'), $this->canUseDashboardAction('contract_desist'), $this->canUseDashboardAction('contract_create'), $this->canUseDashboardAction('contract_vacate_notice'));
     $pagination = $view->renderPagination((array)($payload['pagination'] ?? []));
     $this->jsonOk([
       'bucket' => (string)($payload['bucket'] ?? ''),
@@ -5823,6 +5823,7 @@ trait HandlesTicketWorkflowActions
       'id_propietario', 'id_arrendatario', 'inicio_contrato', 'fin_contrato', 'valor_canon', 'id_carta_aumento_canon', 'destinacion_inmueble',
       'valor_administracion', 'id_empleado', 'id_funcionario', 'id_asesor', 'id_comercial',
       'id_captador', 'funcionario_creador', 'id_funcionario_creador', 'cct_author_id',
+      'propiedad_horizontal', 'copropiedad', 'id_copropiedad',
     ];
     $select = [];
     foreach ($columns as $column) {
@@ -5843,15 +5844,63 @@ trait HandlesTicketWorkflowActions
       return [];
     }
 
+    // Plan de desocupaciones: recibo, carta contestada o aviso. Marca cada contrato y suma los que salen en este
+    // mes aunque su fin_contrato diga otra fecha (prórrogas sin actualizar, salidas anticipadas).
+    $plan = [];
+    try {
+      $plan = (new \SCM\Modules\ContractMovements\ContractVacatePlan($this->db))->byContract();
+    } catch (\Throwable $exception) {
+      error_log('[contracts_ending_vacate_plan] ' . $exception->getMessage());
+    }
+    $monthKey = sprintf('%04d-%02d', $year, $month);
+    $seen = [];
+    foreach ($rows as $row) {
+      if (is_array($row)) {
+        $seen[(string) ($row['_ID'] ?? '')] = true;
+      }
+    }
+    $extraIds = [];
+    foreach ($plan as $contractId => $entry) {
+      if (!empty($entry['abierto']) && str_starts_with((string) $entry['fin'], $monthKey) && !isset($seen[(string) $contractId]) && ctype_digit((string) $contractId)) {
+        $extraIds[] = (int) $contractId;
+      }
+    }
+    if ($extraIds !== []) {
+      $extraRows = $this->db->getResults(
+        'SELECT ' . implode(', ', $select) . " FROM `{$table}` WHERE `_ID` IN (" . implode(', ', array_fill(0, count($extraIds), '?')) . "){$activeSql}",
+        $extraIds
+      );
+      foreach ($extraRows as $extraRow) {
+        $extraRow['_vacate_only'] = true;
+        $rows[] = $extraRow;
+      }
+    }
+
     $items = [];
     foreach ($rows as $row) {
       if (!is_array($row)) {
         continue;
       }
       $item = $this->contractEndingListItem($row);
-      if ($item !== []) {
-        $items[] = $item;
+      if ($item === []) {
+        continue;
       }
+      $entry = $plan[(string) ($row['_ID'] ?? '')] ?? [];
+      $item['copropiedad'] = \SCM\Modules\ContractMovements\ContractVacatePlan::copropiedad($row);
+      $item['vacate'] = $entry !== [] && !empty($entry['abierto']) ? [
+        'date' => (string) $entry['fin'],
+        'label' => \SCM\Modules\ContractMovements\ContractVacatePlan::dmy((string) $entry['fin']),
+        'origin' => (string) $entry['origen_label'],
+        'reason' => (string) $entry['motivo'],
+        'unplanned' => (string) $entry['imprevisto_motivo'],
+      ] : null;
+      if (!empty($row['_vacate_only'])) {
+        // Sale en el mes consultado: se agrupa aquí aunque su fecha fin del contrato sea de otro mes.
+        $item['vacate_only'] = true;
+        $item['month_key'] = $monthKey;
+        $item['month_label'] = $this->contractEndingMonthLabel((int) strtotime($monthKey . '-01'));
+      }
+      $items[] = $item;
     }
     return $items;
   }

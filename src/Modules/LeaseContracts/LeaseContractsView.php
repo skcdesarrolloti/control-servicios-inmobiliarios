@@ -88,7 +88,7 @@ final class LeaseContractsView
   }
 
   /** @param array<int,array<string,mixed>> $rows */
-  public function renderTable(array $rows, bool $canSend, bool $canDesist = false, bool $canCreate = false): string
+  public function renderTable(array $rows, bool $canSend, bool $canDesist = false, bool $canCreate = false, bool $canVacate = false): string
   {
     $ui = UI::class;
     if ($rows === []) {
@@ -125,7 +125,7 @@ final class LeaseContractsView
         ? '<span class="!sp-text-service-muted">Sin fechas</span>'
         : '<span class="!sp-block">' . esc_html($start) . '</span><small class="' . $muted . '">hasta ' . esc_html($end) . '</small>') . '</td>';
       $html .= '<td class="' . $td . ' !sp-whitespace-nowrap">' . $this->annexesBadge($sent, $unassigned || $estado === 'desistido') . '</td>';
-      $html .= '<td class="' . $td . '">' . $this->renderActions($row, $id, $code, $estado, $sent, $unassigned, $attrs, $canSend, $canDesist, $canCreate) . '</td></tr>';
+      $html .= '<td class="' . $td . '">' . $this->renderActions($row, $id, $code, $estado, $sent, $unassigned, $attrs, $canSend, $canDesist, $canCreate, $canVacate) . '</td></tr>';
     }
     return $html . '</tbody></table></div>';
   }
@@ -136,7 +136,7 @@ final class LeaseContractsView
    *
    * @param array<string,mixed> $row
    */
-  private function renderActions(array $row, string $id, string $code, string $estado, bool $sent, bool $unassigned, string $attrs, bool $canSend, bool $canDesist, bool $canCreate): string
+  private function renderActions(array $row, string $id, string $code, string $estado, bool $sent, bool $unassigned, string $attrs, bool $canSend, bool $canDesist, bool $canCreate, bool $canVacate = false): string
   {
     $ui = UI::class;
     $desisted = $estado === 'desistido';
@@ -173,6 +173,10 @@ final class LeaseContractsView
       $more .= $this->menuItem(($hasActs ? 'Reenviar' : 'Enviar') . ' actas copropiedad', 'Acta de ingreso y carta a la administración', 'building', $lease('actas-copropiedad'));
     }
     $more .= $this->menuItem('Crear caso', 'Nuevo caso con este contrato', 'edit', $lease('caso'));
+    // El arrendatario avisa que desocupa: lo lleva a Contratos por terminar del mes de salida.
+    if ($canVacate && $id !== '' && in_array($estado, ['entregado', 'por recibir'], true)) {
+      $more .= $this->menuItem('Avisar desocupación', 'El arrendatario informó que va a desocupar', 'calendar', $lease('aviso-desocupacion'));
+    }
     if ($canReceive && $next !== 'recibido') {
       $more .= $this->menuItem('Marcar recibido', 'El inmueble se devolvió al terminar el contrato', 'check', $received);
     }
@@ -598,6 +602,58 @@ final class LeaseContractsView
       . '<div class="!sp-flex !sp-flex-wrap !sp-justify-end !sp-gap-2"><button type="button" class="' . $ui::SECONDARY . '" data-lease-modal-close>Cancelar</button>'
       . '<button type="submit" class="!sp-inline-flex !sp-items-center !sp-gap-2 !sp-px-4 !sp-py-2.5 !sp-rounded-lg !sp-bg-rose-600 !sp-text-white !sp-border !sp-border-solid !sp-border-rose-600 !sp-text-xs !sp-font-semibold !sp-font-sans !sp-cursor-pointer hover:!sp-bg-rose-700 focus-visible:!sp-ring-2 focus-visible:!sp-ring-rose-300 disabled:!sp-opacity-50" data-lease-desist-submit>' . $ui::icon('close') . 'Marcar como desistido</button></div>'
       . '</form>';
+  }
+
+  /**
+   * Aviso de desocupación: fecha prevista y motivo. Lleva el contrato a Contratos por terminar del mes; no cambia el contrato.
+   *
+   * @param array<string,mixed> $c contrato
+   * @param list<array<string,mixed>> $notices avisos del contrato (activos y anulados)
+   * @param array<string,array{label:string,planned:bool}> $reasons
+   */
+  public function renderVacateNoticeForm(array $c, array $notices, array $reasons, string $copropiedad): string
+  {
+    $ui = UI::class;
+    $v = static fn(string $key): string => trim((string) ($c[$key] ?? ''));
+    $fin = UI::date($c['fin_contrato'] ?? '');
+    $options = '<option value="">Selecciona el motivo</option>';
+    foreach ($reasons as $key => $reason) {
+      $options .= '<option value="' . esc_attr($key) . '">' . esc_html($reason['label']) . ($reason['planned'] ? '' : ' · imprevisto') . '</option>';
+    }
+    $history = '';
+    foreach ($notices as $notice) {
+      $active = (string) ($notice['status'] ?? '') === 'activo';
+      $date = (string) ($notice['vacate_date'] ?? '');
+      $dateLabel = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $m) === 1 ? $m[3] . '/' . $m[2] . '/' . $m[1] : $date;
+      $meta = 'Registrado por ' . (trim((string) ($notice['created_by_name'] ?? '')) ?: 'funcionario') . ' el ' . date('d/m/Y H:i', (int) ($notice['created_at'] ?? 0));
+      if (!$active) {
+        $meta .= ' · Anulado por ' . (trim((string) ($notice['voided_by_name'] ?? '')) ?: 'funcionario') . ((int) ($notice['voided_at'] ?? 0) > 0 ? ' el ' . date('d/m/Y H:i', (int) $notice['voided_at']) : '') . ': ' . trim((string) ($notice['void_reason'] ?? ''));
+      }
+      $history .= '<li class="!sp-flex !sp-flex-wrap !sp-items-start !sp-justify-between !sp-gap-2 !sp-p-3 !sp-rounded-lg !sp-border !sp-border-solid ' . ($active ? '!sp-border-amber-200 !sp-bg-amber-50' : '!sp-border-slate-200 !sp-bg-slate-50 !sp-opacity-60') . '">'
+        . '<div class="!sp-min-w-0"><strong class="!sp-block !sp-text-xs">' . ($active ? 'Aviso vigente · ' : 'Anulado · ') . 'sale el ' . esc_html($dateLabel) . '</strong>'
+        . '<span class="!sp-block !sp-text-[11px]">' . esc_html(\SCM\Modules\ContractMovements\ContractVacateNotices::reasonLabel((string) ($notice['reason'] ?? ''))) . (trim((string) ($notice['note'] ?? '')) !== '' ? ' · ' . esc_html((string) $notice['note']) : '') . '</span>'
+        . '<small class="!sp-block !sp-mt-1 !sp-text-[10px] !sp-text-service-muted">' . esc_html($meta) . '</small></div>'
+        . ($active ? '<button type="button" class="' . self::MODAL_BUTTON . '" data-lease-vacate-void="' . esc_attr((string) ($notice['id'] ?? '')) . '" data-contract-id="' . esc_attr($v('_ID')) . '">' . $ui::icon('close', '!sp-w-3 !sp-h-3') . 'Anular aviso</button>' : '')
+        . '</li>';
+    }
+    return '<div class="!sp-space-y-4">'
+      . '<div class="!sp-p-4 !sp-rounded-xl !sp-border !sp-border-solid !sp-border-amber-200 !sp-bg-amber-50 !sp-text-[11px] !sp-leading-relaxed !sp-text-amber-800"><strong class="!sp-block !sp-mb-1">El arrendatario del contrato #' . esc_html($v('contrato')) . ' informó que va a desocupar.</strong>'
+      . 'Estado: <strong>' . esc_html($v('estado') !== '' ? $v('estado') : 'Sin estado') . '</strong> · Fin del contrato: <strong>' . esc_html($fin) . '</strong> · ' . esc_html($v('direccion')) . '. '
+      . 'El aviso lleva el contrato a <strong>Contratos por terminar</strong> en el mes de salida y, si el motivo no estaba previsto, al informe de <strong>imprevistos</strong>. No cambia el contrato ni crea casos; queda en el historial del contrato y del inmueble.'
+      . ($copropiedad !== '' ? '<span class="!sp-block !sp-mt-2 !sp-font-bold">Inmueble en copropiedad (' . esc_html($copropiedad) . '): recuerda bloquear la salida en el programa contable.</span>' : '') . '</div>'
+      . ($history !== '' ? '<div><span class="' . $ui::LABEL . '">Avisos registrados</span><ul class="!sp-list-none !sp-m-0 !sp-p-0 !sp-space-y-2">' . $history . '</ul></div>' : '')
+      . '<form class="!sp-space-y-4" data-lease-vacate-form autocomplete="off" novalidate>'
+      . '<input type="hidden" name="contract_id" value="' . esc_attr($v('_ID')) . '">'
+      . '<div class="' . $ui::CARD . ' !sp-p-5 !sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-2 !sp-gap-4">'
+      . '<label class="!sp-block"><span class="' . $ui::LABEL . '">Fecha prevista de desocupación <em class="!sp-text-rose-600 !sp-not-italic">*</em></span><input type="date" class="' . $ui::INPUT . '" name="fecha_desocupacion" required></label>'
+      . '<label class="!sp-block"><span class="' . $ui::LABEL . '">Motivo <em class="!sp-text-rose-600 !sp-not-italic">*</em></span><select class="' . $ui::INPUT . '" name="motivo" required>' . $options . '</select></label>'
+      . '<label class="!sp-block sm:!sp-col-span-2"><span class="' . $ui::LABEL . '">Observación</span><textarea class="' . $ui::INPUT . ' !sp-h-auto !sp-py-2" name="observacion" rows="3" maxlength="1000" placeholder="Cómo se recibió el aviso, acuerdos con el propietario, valor de la multa... (obligatoria si el motivo es Otro)"></textarea></label>'
+      . ($history !== '' ? '<p class="!sp-m-0 sm:!sp-col-span-2 !sp-text-[11px] !sp-text-service-muted">Si ya hay un aviso vigente, el nuevo lo reemplaza y el anterior queda anulado en el historial.</p>' : '')
+      . '</div>'
+      . '<p class="!sp-hidden !sp-m-0 !sp-p-3 !sp-rounded-lg !sp-border !sp-border-solid !sp-border-rose-200 !sp-bg-rose-50 !sp-text-[11px] !sp-text-rose-700" data-lease-vacate-error role="alert"></p>'
+      . '<div class="!sp-flex !sp-flex-wrap !sp-justify-end !sp-gap-2"><button type="button" class="' . $ui::SECONDARY . '" data-lease-modal-close>Cancelar</button>'
+      . '<button type="submit" class="' . $ui::PRIMARY . '" data-lease-vacate-submit>' . $ui::icon('calendar') . 'Registrar aviso de desocupación</button></div>'
+      . '</form></div>';
   }
 
   /** @param array<string,mixed> $result */

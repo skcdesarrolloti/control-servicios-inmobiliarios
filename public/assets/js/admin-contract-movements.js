@@ -3,7 +3,7 @@
 
   // Los contratos llegan en una sola petición y todo lo demás (vistas, filtros,
   // drill-down por mes, tablas y CSV) se calcula aquí, sin volver al servidor.
-  var CACHE_KEY = "scm-contract-movements-v6";
+  var CACHE_KEY = "scm-contract-movements-v7";
   var CACHE_TTL_MS = 10 * 60 * 1000;
   var PAGE_SIZE = 15;
   var MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -35,7 +35,7 @@
     por_terminar: {
       title: "Contratos por terminar",
       tab: "metricas_por_terminar",
-      subtitle: "Contratos por recibir con caso de recibo abierto, según la fecha de terminación que registró el área contractual.",
+      subtitle: "Contratos que se desocupan en el periodo: casos de recibo abiertos, cartas de terminación o no prórroga ya contestadas y avisos de desocupación. En ámbar, los inmuebles en copropiedad para bloquear en el programa contable.",
     },
     aumentos: {
       title: "Aumentos",
@@ -176,8 +176,8 @@
       });
       return { items: linked, years: Object.keys(itemYears).map(Number).sort(function (a, b) { return b - a; }) };
     }
-    // Por terminar solo muestra lo que falta por recibir: caso abierto y contrato que no figure ya como recibido.
-    var receipts = linkToContract((snapshot.receipts || []).filter(function (item) {
+    // Por terminar solo muestra lo que falta por recibir: recibo abierto, carta contestada o aviso, y contrato que no figure ya como recibido.
+    var receipts = linkToContract((snapshot.vacates || []).filter(function (item) {
       return item.abierto && contractOf(item).estado !== "recibido";
     }), "fin");
     var increases = linkToContract(snapshot.increases || [], "fecha");
@@ -565,34 +565,44 @@
       var shown = scope.shown;
       var today = todayIso();
       var canon = sumOf(shown, "canon");
-      var countOf = function (destination) {
-        return shown.filter(function (row) { return row.destinacion === destination; }).length;
-      };
+      var coprop = shown.filter(function (row) { return !!row.copropiedad; }).length;
       var kpis = '<div class="scm-cm-kpis scm-cm-kpis-6">';
       kpis += kpi("Contratos por terminar", num(shown.length), esc(scope.year ? scope.label : "Histórico completo"), "desoc");
       kpis += kpi("Fecha vencida sin recibir", num(shown.filter(function (row) { return row.fin < today; }).length), "La fecha ya pasó y sigue abierto", "stock");
       kpis += kpi("Canon que termina", compactMoney(canon), esc(money(canon) + " mensual"));
       kpis += kpi("Administración que termina", compactMoney(sumOf(shown, "admin")), esc(money(sumOf(shown, "admin")) + " mensual"));
-      kpis += kpi("Vivienda", num(countOf("Vivienda")), "");
-      kpis += kpi("Comercio", num(countOf("Comercio")), "");
+      kpis += kpi("En copropiedad", num(coprop), "Bloquear en el programa contable", coprop ? "coprop" : "");
+      kpis += kpi("Imprevistos", num(shown.filter(function (row) { return row.imprevisto; }).length), "Multa, permiso o salida anticipada");
       state.kpiHtml = kpis + "</div>";
 
       state.detailKind = "ending";
       state.detailEvents = shown.slice()
         .sort(function (a, b) { return a.fin < b.fin ? -1 : a.fin > b.fin ? 1 : 0; })
         .map(function (row) { return { row: row, date: row.fin }; });
-      return card("Detalle · " + scope.label, "<div data-scm-cm-detail></div>", "is-wide");
+      var legend = coprop ? '<p class="scm-cm-note is-coprop"><span class="material-symbols-outlined" aria-hidden="true">apartment</span>' +
+        esc(num(coprop) + (coprop === 1 ? " inmueble está" : " inmuebles están") + " en copropiedad (filas en ámbar): recuerda bloquear la salida en el programa contable.") + "</p>" : "";
+      return legend + card("Detalle · " + scope.label, "<div data-scm-cm-detail></div>", "is-wide");
+    }
+
+    // Origen de la fecha (aviso, recibo o carta) y las demás fuentes del mismo contrato como apoyo.
+    function originCell(row) {
+      var others = (row.fuentes || []).slice(1).map(function (source) { return source.label + " (" + formatDate(source.fecha) + ")"; });
+      return esc(row.origen_label || row.caso || "—") +
+        (row.motivo ? '<small class="scm-cm-source">' + esc(row.motivo) + "</small>" : "") +
+        (others.length ? '<small class="scm-cm-source">También: ' + esc(others.join(" · ")) + "</small>" : "");
     }
 
     function endingTableHtml(slice, events) {
       var rows = events.map(function (event) { return event.row; });
       var today = todayIso();
-      return '<div class="scm-cm-table-wrap"><table class="scm-cm-table scm-cm-detail"><thead><tr><th>Fecha terminación</th><th>Caso</th><th>Contrato</th><th>Inmueble</th><th>Dirección</th><th>Arrendatario</th><th>Tipo</th><th>Destinación</th><th>Funcionario</th>' +
+      return '<div class="scm-cm-table-wrap"><table class="scm-cm-table scm-cm-detail"><thead><tr><th>Fecha de salida</th><th>Origen</th><th>Contrato</th><th>Inmueble</th><th>Dirección</th><th>Arrendatario</th><th>Tipo</th><th>Destinación</th><th>Funcionario</th>' +
         '<th class="is-num">Canon</th><th class="is-num">Administración</th><th class="is-num">Total</th></tr></thead><tbody>' +
         slice.map(function (event) {
           var row = event.row;
-          return "<tr><td>" + esc(formatDate(row.fin)) + (row.fin < today ? '<small class="scm-cm-source is-bad">Fecha vencida</small>' : "") + "</td><td>" + esc(row.caso) + "</td><td>" + esc(row.contrato) + "</td><td>" + esc(row.inmueble) +
-            '</td><td class="is-address">' + esc(row.direccion) + '</td><td class="is-name">' + esc(row.arrendatario) + "</td><td>" + esc(row.tipo || "—") + "</td><td>" + esc(row.destinacion || "—") + "</td><td>" + esc(row.funcionarioNombre || "—") +
+          return '<tr' + (row.copropiedad ? ' class="is-coprop"' : "") + "><td>" + esc(formatDate(row.fin)) + (row.fin < today ? '<small class="scm-cm-source is-bad">Fecha vencida</small>' : "") +
+            (row.imprevisto ? '<span class="scm-cm-badge is-unplanned" title="' + esc(row.imprevisto_motivo) + '">Imprevisto</span>' : "") + "</td><td>" + originCell(row) + "</td><td>" + esc(row.contrato) + "</td><td>" + esc(row.inmueble) +
+            '</td><td class="is-address">' + esc(row.direccion) + (row.copropiedad ? '<span class="scm-cm-badge is-coprop">Copropiedad · ' + esc(row.copropiedad) + "</span>" : "") +
+            '</td><td class="is-name">' + esc(row.arrendatario) + "</td><td>" + esc(row.tipo || "—") + "</td><td>" + esc(row.destinacion || "—") + "</td><td>" + esc(row.funcionarioNombre || "—") +
             '</td><td class="is-num">' + esc(money(row.canon)) + '</td><td class="is-num">' + (row.admin ? esc(money(row.admin)) : '<span class="scm-cm-muted">No aplica</span>') + '</td><td class="is-num is-total">' + esc(money((row.canon || 0) + (row.admin || 0))) + "</td></tr>";
         }).join("") +
         '</tbody><tfoot><tr><td colspan="9">Total · ' + esc(num(rows.length) + (rows.length === 1 ? " contrato" : " contratos")) + '</td><td class="is-num">' + esc(money(sumOf(rows, "canon"))) + '</td><td class="is-num">' + esc(money(sumOf(rows, "admin"))) + '</td><td class="is-num is-total">' + esc(money(sumOf(rows, "canon") + sumOf(rows, "admin"))) + "</td></tr></tfoot></table></div>";
@@ -965,10 +975,10 @@
         });
         name = "ocupaciones-vs-desocupaciones-" + year;
       } else if (state.view === "por_terminar") {
-        lines = [["Fecha terminacion", "Caso", "Contrato", "Inmueble", "Direccion", "Arrendatario", "Tipo inmueble", "Destinacion", "Funcionario", "Canon", "Administracion", "Total"]];
+        lines = [["Fecha de salida", "Origen", "Motivo", "Caso de recibo", "Contrato", "Inmueble", "Direccion", "Arrendatario", "Copropiedad", "Imprevisto", "Tipo inmueble", "Destinacion", "Funcionario", "Canon", "Administracion", "Total"]];
         state.detailEvents.forEach(function (event) {
           var row = event.row;
-          lines.push([row.fin, row.caso, row.contrato, row.inmueble, row.direccion, row.arrendatario, row.tipo, row.destinacion, row.funcionarioNombre, row.canon, row.admin || 0, (row.canon || 0) + (row.admin || 0)]);
+          lines.push([row.fin, row.origen_label || "", row.motivo || "", row.caso || "", row.contrato, row.inmueble, row.direccion, row.arrendatario, row.copropiedad || "", row.imprevisto ? row.imprevisto_motivo : "", row.tipo, row.destinacion, row.funcionarioNombre, row.canon, row.admin || 0, (row.canon || 0) + (row.admin || 0)]);
         });
         name = "contratos-por-terminar-" + year + (state.month ? "-" + String(state.month).padStart(2, "0") : "");
       } else if (state.view === "aumentos") {

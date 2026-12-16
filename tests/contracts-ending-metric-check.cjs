@@ -11,17 +11,18 @@ const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStar
 const [nextY, nextM] = month === 12 ? [year + 1, 1] : [year, month + 1];
 const columns = ['id', 'contrato', 'estado', 'ingreso', 'egreso', 'fin', 'canon', 'tipo', 'destinacion', 'gestion', 'funcionario', 'direccion', 'arrendatario', 'inmueble', 'entrega', 'inicio', 'recibo', 'admin', 'meses', 'dias_gracia', 'dias_gracia_fuente', 'estado_simi', 'obs_simi', 'derechos', 'tasa_admin'];
 const contract = (id, funcionario, canon) => [id, String(1000 + id), 'entregado', iso(year - 1, 1, 10), null, iso(year + 1, 1, 1), canon, 'Apartamento', 'Vivienda', '', funcionario, 'CL ' + id, 'Inquilino ' + id, String(500 + id), iso(year - 1, 1, 10), iso(year - 1, 1, 10), null, 100000, 12, null, '', '', '', null, null];
-const receipt = (id, fin, abierto, estado) => ({ caso: String(9000 + id), id_contrato: String(id), contrato: String(1000 + id), inmueble: String(500 + id), direccion: 'CL ' + id, arrendatario: 'Inquilino ' + id, fin, abierto, estado });
+// Plan de desocupaciones (ContractVacatePlan): recibo abierto, carta contestada o aviso; abierto = contrato aún sin recibir.
+const vacate = (id, fin, abierto, origen, extra = {}) => ({ caso: origen.startsWith('Caso de recibo') ? String(9000 + id) : '', id_contrato: String(id), contrato: String(1000 + id), inmueble: String(500 + id), direccion: 'CL ' + id, arrendatario: 'Inquilino ' + id, fin, abierto, origen_label: origen, fuentes: [{ tipo: 'recibo', fecha: fin, ref: String(9000 + id), label: origen, detalle: '' }], motivo: '', imprevisto: false, imprevisto_motivo: '', copropiedad: '', ...extra });
 const increase = (id, fecha, tipo, anterior, nuevo, extra = {}) => ({ fecha, vigencia: '', tipo_aumento: tipo, id_contrato: String(id), contrato: String(1000 + id), inmueble: String(500 + id), direccion: 'CL ' + id, arrendatario: 'Inquilino ' + id, anterior, nuevo, diferencia: nuevo - anterior, porcentaje: 5, calculado: false, retroactivo: '', ...extra });
 const snapshot = {
   columns,
   rows: [contract(1, '7', 2000000), contract(2, '7', 1500000), contract(3, '8', 1000000), contract(4, '8', 900000), Object.assign(contract(5, '8', 800000), { 2: 'recibido' })],
-  receipts: [
-    receipt(1, iso(year, month, 15), true, 'Por recibir'),
-    receipt(2, iso(year, month, 16), false, 'Recibido'),
-    receipt(3, iso(year, month, 20), true, 'Por recibir'),
-    receipt(4, iso(nextY, nextM, 3), true, 'Por recibir'),
-    receipt(5, iso(year, month, 21), true, 'Por recibir'),
+  vacates: [
+    vacate(1, iso(year, month, 15), true, 'Caso de recibo #9001'),
+    vacate(2, iso(year, month, 16), false, 'Caso de recibo #9002'),
+    vacate(3, iso(year, month, 20), true, 'Carta de terminación respondida #9003', { copropiedad: 'Edificio Mar Azul', imprevisto: true, imprevisto_motivo: 'Paga la indemnización de 3 cánones' }),
+    vacate(4, iso(nextY, nextM, 3), true, 'Caso de recibo #9004'),
+    vacate(5, iso(year, month, 21), true, 'Caso de recibo #9005'),
   ],
   increases: [
     increase(1, iso(year, month, 2), 'canon', 2000000, 2100000),
@@ -70,7 +71,14 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   let values = await kpis();
   assert.equal(values['Contratos por terminar'], '2', 'closed cases and contracts already received do not count');
   assert.deepEqual(await column(2), ['1001', '1003'], 'only open cases show, ordered by the receipt date');
-  assert.deepEqual(await column(1), ['9001', '9003'], 'each row shows its case');
+  const origins = await column(1);
+  assert.match(origins[0], /^Caso de recibo #9001/, 'each row shows where its date comes from');
+  assert.match(origins[1], /^Carta de terminación respondida #9003/, 'an answered letter counts even without a receipt case');
+  assert.equal(values['En copropiedad'], '1', 'the copropiedad KPI counts the rows to block');
+  assert.equal(values['Imprevistos'], '1', 'unplanned exits are counted');
+  assert.deepEqual(await page.$$eval('[data-scm-cm-detail] tbody tr', (trs) => trs.map((tr) => tr.classList.contains('is-coprop'))), [false, true], 'copropiedad rows get their own color');
+  assert.match(await page.textContent('[data-scm-cm-detail] tbody tr:last-child'), /Copropiedad · Edificio Mar Azul/);
+  assert.match(await page.textContent('[data-scm-cm-content]'), /bloquear la salida en el programa contable/, 'the legend reminds to block it');
   assert.match(await page.textContent('[data-scm-cm-detail] tbody tr:first-child'), /Ana Funcionaria/, 'contract data fills what the case does not have');
   assert.doesNotMatch(await page.textContent('[data-scm-cm-content]'), /Resumen mensual|Recibido/, 'there is no monthly summary nor received contracts');
   assert.equal(await page.locator('[data-scm-cm-sub-filter]').count(), 0, 'everything listed is pending, so there is no status filter');

@@ -399,6 +399,16 @@
 }
 #scm-app .scm-cm-note .material-symbols-outlined { font-size: 18px; }
 
+/* Contratos por terminar: inmuebles en copropiedad (bloquear en el contable) e imprevistos */
+#scm-app .scm-cm-kpi.is-coprop { border-left-color: #d97706; background: #fffbeb; }
+#scm-app .scm-cm-kpi.is-coprop strong { color: #b45309; }
+#scm-app .scm-cm-note.is-coprop { border: 1px solid #fcd34d; font-weight: 600; }
+#scm-app .scm-cm-table tbody tr.is-coprop td { background: #fef3c7; }
+#scm-app .scm-cm-table tbody tr.is-coprop td:first-child { box-shadow: inset 4px 0 0 #d97706; }
+#scm-app .scm-cm-table tbody tr.is-coprop:hover td { background: #fde68a; }
+#scm-app .scm-cm-badge.is-coprop { display: inline-block; margin-top: 4px; background: #d97706; color: #fff; white-space: normal; }
+#scm-app .scm-cm-badge.is-unplanned { display: inline-block; margin-top: 4px; background: #ede9fe; color: #6d28d9; }
+
 @media (max-width: 1280px) {
   #scm-app .scm-cm-kpis-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -561,3 +571,39 @@
 .swal2-popup.scm-cm-simi-swal .scm-cm-simi-input b { color: #94a3b8; font-size: 12px; font-weight: 600; }
 .swal2-popup.scm-cm-simi-swal .scm-cm-simi-input input { flex: 1 1 auto; min-width: 0; height: 34px; border: 0; outline: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: #0f172a; }
 @media (max-width: 560px) { .swal2-popup.scm-cm-simi-swal .scm-cm-simi-fields > div { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Actividades contractuales › Contratos por terminar: salida prevista y copropiedad */
+#scm-app .scm-contracts-ending-row.is-coprop { border-color: #f59e0b; background: #fffbeb; box-shadow: inset 5px 0 0 #d97706; }
+#scm-app .scm-ending-vacate { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: #eef2ff; color: #1e3a8a; font-size: 11.5px; }
+#scm-app .scm-ending-vacate b { font-weight: 700; }
+#scm-app .scm-ending-vacate em { flex-basis: 100%; font-style: normal; font-weight: 600; color: #6d28d9; }
+#scm-app .scm-ending-vacate.is-unplanned { background: #f5f3ff; }
+#scm-app .scm-ending-coprop { margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: #d97706; color: #fff; font-size: 11.5px; font-weight: 700; }
+
+/* Actividades de Cartera › Informe de desocupaciones */
+#scm-app .scm-vr-period { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+#scm-app .scm-vr-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 16px; align-items: start; }
+#scm-app .scm-vr-preview .vr-doc { border-radius: 16px; }
+#scm-app .scm-vr-compose { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 10px; }
+#scm-app .scm-vr-help { margin: 0; font-size: 12px; line-height: 1.5; color: var(--cm-muted); }
+#scm-app .scm-vr-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--cm-navy); }
+#scm-app .scm-vr-textarea { width: 100%; box-sizing: border-box; min-height: 300px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 12px; background: #f8fafc; font-family: inherit; font-size: 12.5px; line-height: 1.55; color: var(--cm-ink); resize: vertical; }
+#scm-app .scm-vr-textarea:focus { outline: 2px solid #F8CF4A; border-color: var(--cm-navy); background: #fff; }
+#scm-app .scm-vr-compose-actions, #scm-app .scm-vr-row-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+#scm-app .scm-cm-btn.scm-vr-primary { background: var(--cm-navy); border-color: var(--cm-navy); color: #fff; }
+#scm-app .scm-cm-btn.scm-vr-primary:hover { background: #1E3C76; }
+#scm-app .scm-cm-btn.scm-vr-primary:disabled { opacity: .5; cursor: not-allowed; }
+#scm-app .scm-vr-result { padding: 10px 12px; border: 1px solid #bbf7d0; border-radius: 12px; background: #f0fdf4; }
+#scm-app .scm-vr-result p { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 12.5px; font-weight: 600; color: #047857; }
+@media (max-width: 1100px) { #scm-app .scm-vr-grid { grid-template-columns: 1fr; } #scm-app .scm-vr-compose { position: static; } }
+.swal2-popup.scm-cm-simi-swal .scm-vr-send { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.swal2-popup.scm-cm-simi-swal .scm-vr-channels { display: flex; gap: 16px; margin: 0; padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 13px; }
+.swal2-popup.scm-cm-simi-swal .scm-vr-channels legend { padding: 0 4px; font-size: 11px; font-weight: 700; color: #64748b; }
+.swal2-popup.scm-cm-simi-swal .scm-vr-search { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 13px; }
+.swal2-popup.scm-cm-simi-swal .scm-vr-people { max-height: 300px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 10px; }
+.swal2-popup.scm-cm-simi-swal .scm-vr-person { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #f1f5f9; cursor: pointer; }
+.swal2-popup.scm-cm-simi-swal .scm-vr-person[hidden] { display: none; }
+.swal2-popup.scm-cm-simi-swal .scm-vr-person strong { display: block; font-size: 13px; color: #0f1e36; }
+.swal2-popup.scm-cm-simi-swal .scm-vr-person strong em { font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: 99px; background: #fef3c7; color: #b45309; }
+.swal2-popup.scm-cm-simi-swal .scm-vr-person small { display: block; font-size: 11px; color: #64748b; }
+.swal2-popup.scm-cm-simi-swal .scm-vr-send > small { font-size: 11px; color: #64748b; }

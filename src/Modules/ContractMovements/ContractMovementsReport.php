@@ -22,7 +22,7 @@ use SCM\Support\SchemaInspector;
  * - Desocupación: contrato Recibido en su fecha de recibo o, si falta, en el
  *   fin del contrato.
  * - Por desocupar: contrato Por recibir con su fin de contrato previsto.
- * - Por terminar: casos de recibo según la fecha de terminación que registra contractual (ContractReceiptCases).
+ * - Por terminar: plan de desocupaciones (ContractVacatePlan): recibos, cartas contestadas y avisos de desocupación.
  * - Aumentos: cartas de aumento de canon y administración (ContractIncreases).
  * Los desistidos y los que siguen por entregar nunca ocuparon el inmueble.
  */
@@ -121,7 +121,8 @@ final class ContractMovementsReport
     return [
       'columns' => self::COLUMNS,
       'rows' => $out,
-      'receipts' => (new ContractReceiptCases($this->db))->all(),
+      // Contratos por terminar: recibos, cartas contestadas y avisos de desocupación unidos por contrato.
+      'vacates' => (new ContractVacatePlan($this->db))->entries(),
       'increases' => (new ContractIncreases($this->db))->all(),
       'funcionarios' => $this->employeeNames(array_keys($employeeIds)),
       'simi_enabled' => $simiEnabled,

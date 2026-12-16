@@ -306,7 +306,7 @@ if (empty($current_page) || $current_page === 'tickets') {
     $current_page = 'contratos_arrendamiento';
   } elseif (in_array($tabParam, ['administrativas', 'actividades_administrativas', 'scm-panel-actividades-administrativas'], true)) {
     $current_page = 'administrativas';
-  } elseif (in_array($tabParam, ['ocupaciones', 'desocupaciones', 'ocupaciones_vs_desocupaciones', 'metricas_por_terminar', 'metricas_aumentos', 'cartera_ocupaciones', 'cartera_desocupaciones'], true)) {
+  } elseif (in_array($tabParam, ['ocupaciones', 'desocupaciones', 'ocupaciones_vs_desocupaciones', 'metricas_por_terminar', 'metricas_aumentos', 'cartera_ocupaciones', 'cartera_desocupaciones', 'cartera_informe_desocupaciones'], true)) {
     $current_page = $tabParam;
   } elseif (in_array($tabParam, ['metricas', 'dashboard', 'metricas_casos', 'scm-panel-metricas', 'scm-panel-metricas-casos'], true)) {
     $current_page = 'dashboard';
@@ -704,6 +704,15 @@ $rawNavItems = [
         'url' => $baseUrl . '/index.php?tab=metricas_aumentos',
         'icon' => 'price_change',
         'perms' => ['metricas_aumentos'],
+      ],
+      'cartera_informe_desocupaciones' => [
+        'key' => 'cartera_informe_desocupaciones',
+        'label' => 'Informe de desocupaciones',
+        'description' => 'Realizadas, pendientes e imprevistos del mes',
+        'panel_id' => 'scm-panel-informe-desocupaciones',
+        'url' => $baseUrl . '/index.php?tab=cartera_informe_desocupaciones',
+        'icon' => 'summarize',
+        'perms' => ['cartera_informe_desocupaciones'],
       ],
     ],
   ],

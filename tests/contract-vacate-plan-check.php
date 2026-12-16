@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+// Plan de desocupaciones, avisos, informe y popups: datos sintéticos, sin base de datos ni envíos reales.
+require dirname(__DIR__) . '/vendor/autoload.php';
+date_default_timezone_set('America/Bogota');
+if (!defined('SCM_APP_SECRET')) define('SCM_APP_SECRET', 'synthetic-vacate-secret');
+if (!defined('SCM_BASE_URL')) define('SCM_BASE_URL', 'https://panel.example.test/public');
+
+use SCM\Core\Database;
+use SCM\Modules\ContractMovements\ContractVacateNotices;
+use SCM\Modules\ContractMovements\ContractVacatePlan;
+use SCM\Modules\ContractMovements\VacateReportDocument;
+use SCM\Modules\ContractMovements\VacateReportService;
+
+$check = static function (bool $condition, string $message): void {
+  if (!$condition) throw new RuntimeException($message);
+  echo 'PASS: ' . $message . PHP_EOL;
+};
+$ts = static fn(string $date): string => (string) (new DateTimeImmutable($date . ' 00:00:00', new DateTimeZone('America/Bogota')))->getTimestamp();
+$byId = static function (array $entries): array {
+  $out = [];
+  foreach ($entries as $entry) $out[$entry['id_contrato']] = $entry;
+  return $out;
+};
+
+$contracts = [
+  10 => ['_ID' => 10, 'contrato' => '688', 'estado' => 'Entregado', 'fin_contrato' => $ts('2026-12-10'), 'propiedad_horizontal' => 'Si', 'copropiedad' => 'Conjunto Alto Faro', 'arrendatario' => 'Ana', 'direccion' => 'CL 1', 'inmueble' => '501', 'valor_canon' => '1.000.000'],
+  11 => ['_ID' => 11, 'contrato' => '700', 'estado' => 'Entregado', 'fin_contrato' => $ts('2027-05-30'), 'propiedad_horizontal' => 'No', 'valor_canon' => '2.000.000'],
+  12 => ['_ID' => 12, 'contrato' => '701', 'estado' => 'Por recibir', 'fin_contrato' => $ts('2026-12-20'), 'propiedad_horizontal' => '', 'id_copropiedad' => '33', 'copropiedad' => ''],
+  13 => ['_ID' => 13, 'contrato' => '702', 'estado' => 'Recibido', 'fin_contrato' => $ts('2027-06-01'), 'fecha_recibo' => $ts('2026-12-05'), 'valor_canon' => '900.000'],
+  14 => ['_ID' => 14, 'contrato' => '703', 'estado' => 'Entregado', 'fin_contrato' => $ts('2026-12-28')],
+  15 => ['_ID' => 15, 'contrato' => '704', 'estado' => 'Entregado', 'fin_contrato' => $ts('2026-12-15')],
+  16 => ['_ID' => 16, 'contrato' => '705', 'estado' => 'Entregado', 'fin_contrato' => $ts('2026-10-25')],
+];
+$letters = [
+  // Carta de no prórroga contestada y sin recibo: sale en el mes de su fecha de terminación.
+  ['_ID' => 900, 'id_ticket' => '10830', 'id_contrato' => '10', 'contrato' => '688', 'tema_ayuda' => 'No prorroga de contrato', 'estado' => 'Cerrado', 'estado_administrativo' => 'Finalizado', 'fecha_terminacion_contrato' => $ts('2026-12-10'), 'cct_created' => '2026-09-30 10:00:00'],
+  // Sin contestar: aún no anuncia una salida.
+  ['_ID' => 901, 'id_ticket' => '11600', 'id_contrato' => '11', 'contrato' => '700', 'tema_ayuda' => 'Terminacion de contrato', 'estado' => 'Nuevo', 'estado_administrativo' => 'Nuevo', 'fecha_terminacion_contrato' => '', 'cct_created' => '2026-12-02 10:00:00'],
+  // Contestada sin fecha en el caso: usa el fin del contrato. Llega por el número de contrato.
+  ['_ID' => 902, 'id_ticket' => '11469', 'id_contrato' => '', 'contrato' => '703', 'tema_ayuda' => 'Terminación de contrato', 'estado' => 'Cerrado', 'estado_administrativo' => 'Finalizado', 'cct_created' => '2026-11-20 10:00:00', 'solicitud_estado' => 'Dentro de término'],
+  // Anulada: nunca cuenta.
+  ['_ID' => 903, 'id_ticket' => '11700', 'id_contrato' => '15', 'contrato' => '704', 'tema_ayuda' => 'No prorroga de contrato', 'estado' => 'Anulado', 'estado_administrativo' => 'Finalizado', 'fecha_terminacion_contrato' => $ts('2026-12-15'), 'cct_created' => '2026-11-20 10:00:00'],
+  // Contestada, pero luego hubo recibo con otra fecha: manda el recibo.
+  ['_ID' => 904, 'id_ticket' => '11800', 'id_contrato' => '12', 'contrato' => '701', 'tema_ayuda' => 'No prorroga de contrato', 'estado' => 'Cerrado', 'estado_administrativo' => 'Finalizado', 'fecha_terminacion_contrato' => $ts('2026-12-20'), 'cct_created' => '2026-12-12 10:00:00'],
+];
+$receipts = [
+  ['_ID' => 950, 'id_ticket' => '11677', 'id_contrato' => '12', 'contrato' => '701', 'estado' => 'Nuevo', 'estado_administrativo' => 'Nuevo', 'fecha_terminacion_contrato' => $ts('2026-12-18'), 'cct_created' => '2026-12-01 09:00:00'],
+  // Recibo cerrado de un contrato que sigue entregado: no anuncia salida.
+  ['_ID' => 951, 'id_ticket' => '11097', 'id_contrato' => '11', 'contrato' => '700', 'estado' => 'Cerrado', 'estado_administrativo' => 'Finalizado', 'fecha_terminacion_contrato' => $ts('2026-10-31'), 'cct_created' => '2026-10-22 09:00:00'],
+  // Recibo cerrado de un contrato recibido: explica su origen.
+  ['_ID' => 952, 'id_ticket' => '11336', 'id_contrato' => '13', 'contrato' => '702', 'estado' => 'Cerrado', 'estado_administrativo' => 'Recibido', 'fecha_terminacion_contrato' => $ts('2026-12-05'), 'cct_created' => '2026-11-09 09:00:00'],
+  // Recibo abierto de un mes anterior sin recibir: pendiente atrasado.
+  ['_ID' => 953, 'id_ticket' => '11312', 'id_contrato' => '16', 'contrato' => '705', 'estado' => 'Nuevo', 'estado_administrativo' => 'Nuevo', 'fecha_terminacion_contrato' => $ts('2026-11-30'), 'cct_created' => '2026-11-05 09:00:00'],
+];
+$notices = [
+  // Aviso de multa de tres cánones, más reciente que la carta: imprevisto y manda su fecha.
+  ['id' => 1, 'contract_id' => 11, 'contrato' => '700', 'vacate_date' => '2026-12-22', 'reason' => 'indemnizacion', 'note' => 'Paga 3 cánones', 'created_by_name' => 'Cartera', 'created_at' => strtotime('2026-12-10 08:00:00')],
+  // Aviso antes del recibo del contrato 12: el recibo es más reciente y manda.
+  ['id' => 2, 'contract_id' => 12, 'contrato' => '701', 'vacate_date' => '2026-12-31', 'reason' => 'fin_contrato', 'note' => '', 'created_by_name' => 'Cartera', 'created_at' => strtotime('2026-11-15 08:00:00')],
+];
+
+$entries = $byId(ContractVacatePlan::merge($contracts, $receipts, $letters, $notices));
+$check(isset($entries['10']) && $entries['10']['fin'] === '2026-12-10' && $entries['10']['origen'] === 'no_prorroga' && $entries['10']['origen_label'] === 'Carta de no prórroga respondida #10830', 'una carta contestada sin recibo sale en el mes en que termina');
+$check($entries['10']['copropiedad'] === 'Conjunto Alto Faro' && $entries['12']['copropiedad'] === 'Copropiedad', 'propiedad horizontal o id de copropiedad marcan el inmueble');
+$check(isset($entries['14']) && $entries['14']['fin'] === '2026-12-28' && str_contains($entries['14']['fuentes'][0]['detalle'], 'dentro de término'), 'una carta sin fecha en el caso usa el fin del contrato y se cruza por número de contrato');
+$check(!isset($entries['15']), 'una carta anulada no cuenta');
+$check($entries['11']['fin'] === '2026-12-22' && $entries['11']['origen'] === 'aviso' && $entries['11']['imprevisto'] && str_contains($entries['11']['imprevisto_motivo'], 'indemnización'), 'el aviso de multa manda la fecha y es imprevisto (la carta sin contestar y el recibo cerrado no cuentan)');
+$check($entries['12']['fin'] === '2026-12-18' && $entries['12']['origen'] === 'recibo' && $entries['12']['caso'] === '11677' && count($entries['12']['fuentes']) === 3, 'entre aviso, recibo y carta manda el aviso o recibo más reciente, y las demás quedan como apoyo');
+$check($entries['13']['abierto'] === false && $entries['13']['recibo'] === '2026-12-05', 'un contrato recibido queda cerrado con su fecha de recibo');
+
+$early = $byId(ContractVacatePlan::merge([20 => ['_ID' => 20, 'contrato' => '800', 'estado' => 'Entregado', 'fin_contrato' => $ts('2027-04-16')]], [['_ID' => 960, 'id_ticket' => '1', 'id_contrato' => '20', 'contrato' => '800', 'estado' => 'Nuevo', 'fecha_terminacion_contrato' => $ts('2026-12-12'), 'cct_created' => '2026-12-11 08:00:00']], [], []));
+$check($early['20']['imprevisto'] && str_contains($early['20']['imprevisto_motivo'], 'antes del fin del contrato (16/04/2027)'), 'salir más de 15 días antes del fin del contrato es imprevisto');
+$onTime = $byId(ContractVacatePlan::merge([21 => ['_ID' => 21, 'contrato' => '801', 'estado' => 'Entregado', 'fin_contrato' => $ts('2026-12-20')]], [['_ID' => 961, 'id_ticket' => '2', 'id_contrato' => '21', 'contrato' => '801', 'estado' => 'Nuevo', 'fecha_terminacion_contrato' => $ts('2026-12-08'), 'cct_created' => '2026-12-01 08:00:00']], [], []));
+$check(!$onTime['21']['imprevisto'], 'salir hasta 15 días antes del fin no es imprevisto');
+
+$today = new DateTimeImmutable('2026-12-16', new DateTimeZone('America/Bogota'));
+$list = ContractVacatePlan::merge($contracts, $receipts, $letters, $notices);
+$report = ContractVacatePlan::monthReport($list, $contracts, 2026, 12, $today);
+$check(array_column($report['realizadas'], 'contrato') === ['702'] && $report['realizadas'][0]['origen_label'] === 'Caso de recibo #11336' && $report['realizadas'][0]['imprevisto'], 'realizadas: recibidos del mes con su origen; el que sale meses antes del fin es imprevisto');
+$check(array_column($report['pendientes'], 'contrato') === ['688', '701', '700', '703'], 'pendientes: los del mes sin recibir, en orden de fecha');
+$check($report['pendientes'][0]['vencida'] === true && $report['pendientes'][3]['vencida'] === false, 'la fecha ya pasada se marca vencida');
+$check(array_column($report['atrasadas'], 'contrato') === ['705'], 'atrasadas: debían salir en los 90 días anteriores y siguen sin recibir');
+$check(array_column($report['imprevistos'], 'contrato') === ['702', '700'] && $report['imprevistos'][0]['situacion'] === 'Realizada' && $report['imprevistos'][1]['situacion'] === 'Pendiente', 'imprevistos: realizadas y pendientes no planeadas');
+$check($report['totales']['con_copropiedad'] === 2 && $report['totales']['canon_realizadas'] === 900000 && $report['periodo'] === 'diciembre de 2026', 'totales del mes');
+
+$popup = ContractVacatePlan::moveOutAlertGroups($list, $contracts, $today);
+$check(count($popup) === 2 && $popup[0]['count'] === 4 && $popup[1]['label'] === 'Ya recibidos este mes' && $popup[0]['popup_action'] === null, 'el popup del mes lista por recibir y recibidos; sin permiso no hay botón a la vista');
+$check(str_contains($popup[0]['rows'][0]['meta'], 'Carta de no prórroga respondida #10830'), 'el popup dice de dónde sale cada contrato');
+$check(ContractVacatePlan::moveOutAlertGroups([], [], $today) === [], 'sin pendientes no hay popup');
+$coprop = ContractVacatePlan::copropiedadAlertGroups($list, $today, true);
+$check(count($coprop) === 1 && $coprop[0]['count'] === 2 && $coprop[0]['popup'] === 'Bloquear en copropiedad · inmuebles por salir' && $coprop[0]['show_all'] === true, 'el popup grande de copropiedad lista los de propiedad horizontal por salir');
+$check($coprop[0]['rows'][0]['title'] === 'Contrato #688 · Conjunto Alto Faro' && $coprop[0]['rows'][0]['badge'] === 'Debía salir hace 6 días' && $coprop[0]['popup_action']['tab'] === 'metricas_por_terminar', 'cada fila trae copropiedad y días');
+$check(ContractVacatePlan::copropiedadAlertGroups($list, new DateTimeImmutable('2027-03-01', new DateTimeZone('America/Bogota'))) === [], 'fuera de la ventana de 30 días no hay popup de copropiedad');
+
+// Avisos: validaciones antes de tocar la base de datos.
+$notice = new ContractVacateNotices(new Database(new PDO('sqlite::memory:')));
+$actor = ['employee_id' => '1047', 'name' => 'Cartera'];
+$error = static function (callable $fn): string {
+  try { $fn(); } catch (DomainException $e) { return $e->getMessage(); }
+  return '';
+};
+$future = (new DateTimeImmutable('+20 days', new DateTimeZone('America/Bogota')))->format('Y-m-d');
+$check(str_contains($error(fn() => $notice->create(['_ID' => 1, 'estado' => 'Recibido'], $future, 'fin_contrato', '', $actor)), 'Entregados o Por recibir'), 'solo se avisa la desocupación de contratos vigentes');
+$check(str_contains($error(fn() => $notice->create(['_ID' => 1, 'estado' => 'Entregado'], '2026-13-40', 'fin_contrato', '', $actor)), 'fecha prevista'), 'la fecha debe ser válida');
+$check(str_contains($error(fn() => $notice->create(['_ID' => 1, 'estado' => 'Entregado'], '2020-01-01', 'fin_contrato', '', $actor)), 'últimos 60 días'), 'la fecha no puede ser muy antigua');
+$check(str_contains($error(fn() => $notice->create(['_ID' => 1, 'estado' => 'Entregado'], $future, 'inventado', '', $actor)), 'motivo'), 'el motivo debe ser de la lista');
+$check(str_contains($error(fn() => $notice->create(['_ID' => 1, 'estado' => 'Entregado'], $future, 'otro', '', $actor)), 'observación'), 'el motivo Otro exige observación');
+$check(ContractVacateNotices::isPlanned('fin_contrato') && !ContractVacateNotices::isPlanned('permiso_propietario') && !ContractVacateNotices::isPlanned('indemnizacion'), 'solo el fin de contrato es salida planeada');
+
+// Enlace firmado del informe y documento.
+$url = VacateReportService::signedUrl(7);
+parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+$check(str_starts_with($url, 'https://panel.example.test/public/informe-desocupaciones.php?numero=7&expires=') && VacateReportService::signatureValid(7, (int) $query['expires'], (string) $query['sig']), 'el enlace del informe va firmado');
+$check(!VacateReportService::signatureValid(8, (int) $query['expires'], (string) $query['sig']) && !VacateReportService::signatureValid(7, time() - 10, VacateReportService::signature(7, time() - 10)), 'cambiar el número o usar un enlace vencido no abre el informe');
+$html = VacateReportDocument::render(['id' => 7, 'body' => "Análisis del mes\n<script>x</script>", 'data' => $report, 'created_by_name' => 'Royner Guardo', 'created_by_cargo' => 'Cartera', 'created_at' => time()]);
+$check(str_contains($html, 'Desocupaciones realizadas') && str_contains($html, 'Contratos pendientes por desocupar') && str_contains($html, 'Imprevistos del mes') && str_contains($html, 'Pendientes de meses anteriores'), 'el informe trae las cuatro secciones');
+$check(str_contains($html, '<footer class="vr-sign"><span>Realizado por</span><strong>Royner Guardo - Cartera</strong>') && strrpos($html, 'Realizado por') > strrpos($html, 'Informe del funcionario'), 'quien lo hizo va al final como Realizado por');
+$check(!str_contains($html, '<script>') && !preg_match('/sucursal/i', $html) && str_contains($html, 'SKC SuCasa Inmobiliaria') && str_contains($html, 'class="is-coprop"'), 'escapa el texto, no muestra sucursal y marca la copropiedad');
+$css = VacateReportDocument::styles();
+$check(str_contains($css, '@media print') && str_contains($css, '@page') && str_contains($css, 'page-break-inside:avoid') && str_contains($css, '.vr-actions{display:none!important}'), 'la impresión es compacta, oculta acciones y no corta filas ni la firma');
+
+echo 'Contract vacate plan checks passed.' . PHP_EOL;

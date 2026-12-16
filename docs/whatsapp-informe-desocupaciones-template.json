@@ -1,0 +1,41 @@
+{
+  "name": "scm_informe_desocupaciones_v1",
+  "language": "es_CO",
+  "category": "UTILITY",
+  "parameter_format": "POSITIONAL",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}.\n\n{{2}} te compartió el informe de desocupaciones de {{3}}.\n\nRealizadas: {{4}}.\nPendientes por desocupar: {{5}}.\nImprevistos: {{6}}.\n\nConsulta el informe completo en el botón.",
+      "example": {
+        "body_text": [
+          [
+            "Gerente General",
+            "Coordinadora de Cartera",
+            "diciembre de 2026",
+            "3",
+            "9",
+            "2"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "SKC SuCasa Inmobiliaria"
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "URL",
+          "text": "Ver informe",
+          "url": "https://sucasainmobiliaria.com.co/{{1}}",
+          "example": [
+            "control-servicios-inmobiliarios/public/informe-desocupaciones.php?numero=7&expires=1797000000&sig=0a1b2c"
+          ]
+        }
+      ]
+    }
+  ]
+}

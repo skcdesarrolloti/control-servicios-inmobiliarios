@@ -318,6 +318,8 @@
     var actionLeaseContractView = actions.lease_contract_view || "";
     var actionLeaseContractSend = actions.lease_contract_send || "";
     var actionLeaseContractDesist = actions.lease_contract_desist || "";
+    var actionLeaseContractVacate = actions.lease_contract_vacate || "";
+    var actionLeaseContractVacateVoid = actions.lease_contract_vacate_void || "";
     var actionLeaseContractCreate = actions.lease_contract_create || "";
     var actionLeaseContractResendActs = actions.lease_contract_resend_acts || "";
     var actionLeaseContractAnnexesOk = actions.lease_contract_annexes_ok || "";
@@ -18873,7 +18875,7 @@
       if (importForm) importForm.hidden = !data.can_write || contractsEndingView !== 'ending';
       var help = panel.querySelector('[data-contracts-ending-help]');
       if (help) help.innerHTML = {
-        ending:'Contratos con fecha fin en el mes consultado.',
+        ending:'Contratos con fecha fin en el mes consultado y los que salen este mes por caso de recibo, carta de terminación o no prórroga contestada o aviso de desocupación. En ámbar, los inmuebles en copropiedad.',
         renewal:contractsEndingIcon('info') + '<p>Registra la probabilidad de renovación desde Por terminar. <b>Valor ponderado = canon mensual × probabilidad.</b> Si hay carta de aumento de canon, se usa el canon incrementado. Al 100 % no se crea retención ni recibo automático.</p>',
         'no-exit':'Registra reportes de no salida y programa recordatorios internos antes de la fecha fin. Puedes consultar todos los contratos o solo los reportados.',
         receipt:contractsEndingIcon('info') + '<p><b>Regla operativa:</b> Se crea un caso de recibo 15 días antes de la fecha fin. Requiere responsable activo; se omite renovación al 100 % y no salida reportada.</p>'
@@ -18953,7 +18955,11 @@
           var daysLeft = Number(row.days_left || 0), daysLabel = daysLeft < 0 ? Math.abs(daysLeft) + ' días vencido' : daysLeft + ' días restantes';
           var propertyType = (row.property_details || {}).tipo_inmueble;
           var ficha = '<button type="button" class="scm-ending-button scm-ending-ficha" data-ending-property="' + escHtml(row.contract_pk) + '">' + contractsEndingIcon('document') + 'Ver ficha</button>';
-          return '<article class="scm-contracts-ending-row"><div class="scm-contracts-ending-date"><span>Fin: ' + escHtml(row.fin_contrato_label || '-') + '</span><small class="' + (daysLeft < 0 ? 'is-expired' : daysLeft <= 15 ? 'is-soon' : '') + '">' + contractsEndingIcon('clock') + escHtml(daysLabel) + '</small></div><div class="scm-contracts-ending-main"><div class="scm-ending-contract-title"><strong>Contrato #' + escHtml(row.contrato || row.contract_pk || '-') + '</strong>' + (propertyType ? '<span class="scm-ending-type">' + escHtml(propertyType) + '</span>' : '') + '</div>' + (row.arrendatario ? '<p>' + contractsEndingIcon('person') + '<span><b>Arrendatario:</b> ' + escHtml(row.arrendatario) + '</span></p>' : '') + (row.propietario ? '<p>' + contractsEndingIcon('person') + '<span><b>Propietario:</b> ' + escHtml(row.propietario) + '</span></p>' : '') + '<small class="scm-ending-address">' + contractsEndingIcon('location') + '<span>' + escHtml([row.inmueble ? 'Inmueble ' + row.inmueble : '', row.direccion || ''].filter(Boolean).join(' · ')) + '</span></small>' + details + '</div><div class="scm-contracts-ending-actions"><div class="scm-ending-row-primary">' + ficha + ticketButton + '</div><div class="scm-ending-row-secondary">' + configure + historyButton(row.contract_pk) + '</div></div></article>';
+          // Salida prevista por recibo, carta contestada o aviso, y copropiedad para bloquear en el contable.
+          var vacate = row.vacate || null;
+          var vacateHtml = (vacate ? '<div class="scm-ending-vacate' + (vacate.unplanned ? ' is-unplanned' : '') + '"><b>Sale el ' + escHtml(vacate.label) + '</b><span>' + escHtml(vacate.origin) + (vacate.reason ? ' · ' + escHtml(vacate.reason) : '') + '</span>' + (vacate.unplanned ? '<em>Imprevisto: ' + escHtml(vacate.unplanned) + '</em>' : '') + '</div>' : '') +
+            (row.copropiedad ? '<div class="scm-ending-coprop">Copropiedad · ' + escHtml(row.copropiedad) + ' — bloquear la salida en el programa contable</div>' : '');
+          return '<article class="scm-contracts-ending-row' + (row.copropiedad ? ' is-coprop' : '') + '"><div class="scm-contracts-ending-date"><span>Fin: ' + escHtml(row.fin_contrato_label || '-') + '</span><small class="' + (daysLeft < 0 ? 'is-expired' : daysLeft <= 15 ? 'is-soon' : '') + '">' + contractsEndingIcon('clock') + escHtml(daysLabel) + '</small></div><div class="scm-contracts-ending-main"><div class="scm-ending-contract-title"><strong>Contrato #' + escHtml(row.contrato || row.contract_pk || '-') + '</strong>' + (propertyType ? '<span class="scm-ending-type">' + escHtml(propertyType) + '</span>' : '') + '</div>' + (row.arrendatario ? '<p>' + contractsEndingIcon('person') + '<span><b>Arrendatario:</b> ' + escHtml(row.arrendatario) + '</span></p>' : '') + (row.propietario ? '<p>' + contractsEndingIcon('person') + '<span><b>Propietario:</b> ' + escHtml(row.propietario) + '</span></p>' : '') + '<small class="scm-ending-address">' + contractsEndingIcon('location') + '<span>' + escHtml([row.inmueble ? 'Inmueble ' + row.inmueble : '', row.direccion || ''].filter(Boolean).join(' · ')) + '</span></small>' + vacateHtml + details + '</div><div class="scm-contracts-ending-actions"><div class="scm-ending-row-primary">' + ficha + ticketButton + '</div><div class="scm-ending-row-secondary">' + configure + historyButton(row.contract_pk) + '</div></div></article>';
         }).join('') : empty) + '</div></section>';
       }).join('');
       if (contractsEndingView === 'no-exit') list.insertAdjacentHTML('afterbegin', '<label class="scm-ending-filter"><input type="checkbox" data-contracts-only-no-exit ' + (contractsEndingOnlyNoExit ? 'checked' : '') + '>Mostrar solo reportes de no salida</label>');
@@ -21668,6 +21674,42 @@
           markAnnexesUpToDate(annexesOk);
           return;
         }
+        // Anular un aviso de desocupación: confirmación con razón; queda en el historial del contrato y del inmueble.
+        var vacateVoid = target.closest("[data-lease-vacate-void]");
+        if (vacateVoid) {
+          event.preventDefault();
+          if (!window.Swal || !actionLeaseContractVacateVoid) return;
+          window.Swal.fire({
+            title: "¿Anular el aviso de desocupación?",
+            text: "El contrato deja de salir en Contratos por terminar por este aviso. Queda registrado en el historial con la razón.",
+            input: "textarea",
+            inputPlaceholder: "Razón de la anulación (obligatoria)",
+            inputAttributes: { maxlength: "1000" },
+            icon: "warning",
+            showCancelButton: true,
+            confirmButtonText: "Sí, anular aviso",
+            cancelButtonText: "Cancelar",
+            preConfirm: function (reason) {
+              if (!String(reason || "").trim()) {
+                window.Swal.showValidationMessage("Indica por qué se anula el aviso.");
+                return false;
+              }
+              return dashboardAction(actionLeaseContractVacateVoid, {
+                contract_id: vacateVoid.getAttribute("data-contract-id") || "",
+                notice_id: vacateVoid.getAttribute("data-lease-vacate-void") || "",
+                razon: reason,
+              }).catch(function (error) {
+                window.Swal.showValidationMessage(error.message || "No se pudo anular el aviso.");
+                return false;
+              });
+            },
+          }).then(function (result) {
+            if (!result.isConfirmed || !result.value) return;
+            showToast("success", result.value.message || "Aviso anulado.");
+            loadView("aviso-desocupacion", vacateVoid);
+          });
+          return;
+        }
         var action = target.closest("[data-lease-action]");
         if (!action) return;
         event.preventDefault();
@@ -21913,6 +21955,59 @@
                 createSubmit.disabled = false;
                 createSubmit.textContent = "Crear contrato de arrendamiento";
               }
+            });
+          return;
+        }
+        var vacateForm = event.target && event.target.closest ? event.target.closest("[data-lease-vacate-form]") : null;
+        if (vacateForm) {
+          event.preventDefault();
+          var vacateError = vacateForm.querySelector("[data-lease-vacate-error]");
+          var vacateSubmit = vacateForm.querySelector("[data-lease-vacate-submit]");
+          var showVacateError = function (message) {
+            if (!vacateError) return;
+            vacateError.textContent = message || "";
+            vacateError.classList.toggle("!sp-hidden", !message);
+          };
+          showVacateError("");
+          if (!vacateForm.elements.fecha_desocupacion.value) {
+            showVacateError("Indica la fecha prevista de desocupación.");
+            vacateForm.elements.fecha_desocupacion.focus();
+            return;
+          }
+          if (!vacateForm.elements.motivo.value) {
+            showVacateError("Selecciona el motivo de la desocupación.");
+            vacateForm.elements.motivo.focus();
+            return;
+          }
+          if (vacateForm.elements.motivo.value === "otro" && !vacateForm.elements.observacion.value.trim()) {
+            showVacateError("Detalla el motivo en la observación.");
+            vacateForm.elements.observacion.focus();
+            return;
+          }
+          if (!actionLeaseContractVacate) {
+            showVacateError("Actualiza la página para registrar el aviso.");
+            return;
+          }
+          var vacateData = new FormData(vacateForm);
+          vacateData.set("action", actionLeaseContractVacate);
+          vacateData.set("nonce", nonce);
+          sending = true;
+          if (vacateSubmit) vacateSubmit.disabled = true;
+          fetch(ajaxUrl, { method: "POST", body: vacateData, credentials: "same-origin" })
+            .then(function (response) { return response.json(); })
+            .then(function (json) {
+              if (!json || !json.success) {
+                throw new Error((json && json.data && json.data.message) || "No se pudo registrar el aviso de desocupación.");
+              }
+              sending = false;
+              showToast("success", json.data.message || "Aviso de desocupación registrado.");
+              closeModal();
+              root.dispatchEvent(new CustomEvent("scm:contracts-refresh"));
+            })
+            .catch(function (err) {
+              sending = false;
+              if (vacateSubmit) vacateSubmit.disabled = false;
+              showVacateError(err.message || "No se pudo registrar el aviso de desocupación.");
             });
           return;
         }
@@ -27432,6 +27527,7 @@
       if (
         activePanel.id !== "scm-panel-metricas" &&
         activePanel.id !== "scm-panel-movimientos-contratos" &&
+        activePanel.id !== "scm-panel-informe-desocupaciones" &&
         activePanel.id !== "scm-panel-funcionario-contratos" &&
         activePanel.id !== "scm-panel-casos-juridicos" &&
         activePanel.id !== "scm-panel-gestor-organizacional" &&
@@ -27528,6 +27624,13 @@
         var movementsModule = activePanel.querySelector("[data-scm-contract-movements]");
         if (movementsModule) {
           movementsModule.dispatchEvent(new CustomEvent("scm:load-contract-movements"));
+        }
+        return Promise.resolve();
+      }
+      if (activePanel.id === "scm-panel-informe-desocupaciones") {
+        var vacateReportModule = activePanel.querySelector("[data-scm-vacate-report]");
+        if (vacateReportModule) {
+          vacateReportModule.dispatchEvent(new CustomEvent("scm:load-vacate-report"));
         }
         return Promise.resolve();
       }

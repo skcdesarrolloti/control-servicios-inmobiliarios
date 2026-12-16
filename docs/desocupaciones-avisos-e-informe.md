@@ -1,0 +1,85 @@
+# Desocupaciones: plan, avisos, copropiedad e informe
+
+## Por qué
+
+Las cartas de terminación y de no prórroga que entraban por Guardian (o se creaban en el panel) se contestaban, pero el contrato no salía en **Contratos por terminar** del mes en que termina. La vista de Cartera solo leía casos de **Recibo de inmuebles**, y la contractual solo la `fin_contrato` del contrato, que muchas veces no se actualiza tras una prórroga. Ejemplo real: la no prórroga del contrato 688 (caso 10830) termina el 10/12/2026 y no tenía recibo, así que no aparecía en diciembre.
+
+## Plan de desocupaciones (`ContractVacatePlan`)
+
+Una fila por contrato que se va a desocupar. La fecha sale de:
+
+1. **Aviso de desocupación** registrado en Contratos de arrendamiento.
+2. **Caso de Recibo de inmuebles** abierto (`fecha_terminacion_contrato`).
+3. **Carta de terminación o no prórroga contestada** (estado o estado administrativo contestado, no anulada): su `fecha_terminacion_contrato` o, si no la tiene, el `fin_contrato` del contrato.
+
+Entre aviso y recibo manda el más reciente; la carta solo manda si no hay aviso ni recibo. Las demás fuentes quedan como apoyo en la columna **Origen**. Un recibo cerrado solo cuenta si el contrato ya está recibido (explica de dónde salió).
+
+**Imprevisto**: aviso con motivo no previsto (multa de tres cánones, permiso del propietario, mutuo acuerdo, cesión, restitución u otro) o salida más de 15 días antes del fin del contrato.
+
+**Copropiedad**: contrato con `propiedad_horizontal = Si` o `id_copropiedad`. Se pinta en ámbar en las dos vistas de Contratos por terminar y en el informe.
+
+Lo usan:
+
+- **Actividades de Cartera › Contratos por terminar** (columna Origen, copropiedad en ámbar, KPI En copropiedad e Imprevistos, Excel con origen, motivo y copropiedad).
+- **Actividades contractuales › Contratos por terminar**: cada tarjeta muestra la salida prevista y la copropiedad, y suma los contratos que salen en el mes aunque su `fin_contrato` sea de otro mes.
+- El popup **Contratos por desocupar del mes** (antes solo recibos).
+- El popup grande **Bloquear en copropiedad · inmuebles por salir**.
+- El **Informe de desocupaciones**.
+
+No cambia el estado de contratos ni de casos.
+
+## Avisar desocupación
+
+**Contratos de arrendamiento › Más › Avisar desocupación** (contratos Entregados o Por recibir). Pide fecha prevista, motivo y observación (obligatoria si el motivo es Otro). Un aviso nuevo reemplaza al vigente; anular pide confirmación y razón. Todo queda en el historial del contrato y del inmueble. Tabla de negocio: `wp_scm_contract_vacate_notices` (se crea sola).
+
+- Permiso: **Permisos › Acciones › Contratos de arrendamiento › Avisar desocupación del contrato de arrendamiento**.
+- Aviso interno: **Notificaciones internas › Contratos › Aviso de desocupación**.
+
+## Popup de copropiedad
+
+Activar por cargo en **Permisos por cargo › Alertas › Contratos › Bloquear en copropiedad · inmuebles por salir**. Lista los inmuebles en propiedad horizontal que salen en los próximos 30 días (o ya debían salir este mes) para hacer el bloqueo en el programa contable. Solo avisa: no registra nada.
+
+## Informe de desocupaciones
+
+**Actividades de Cartera › Informe de desocupaciones** (permiso de pestaña `cartera_informe_desocupaciones`). El funcionario escoge el mes, revisa la vista previa (realizadas, pendientes con fecha, imprevistos y atrasadas de los 90 días anteriores), escribe su análisis sobre un borrador con las cifras y genera el informe. Al generarlo se guardan las cifras de ese momento (`wp_scm_vacate_reports`). Luego lo envía por correo y/o WhatsApp a los funcionarios que escoja: salen marcados los de **Notificaciones internas › Contratos › Informe de desocupaciones (destinatarios sugeridos)**, por ejemplo gerencia.
+
+El informe se abre en `public/informe-desocupaciones.php`: con sesión del panel abre directo; sin sesión exige el enlace firmado (`expires` + `sig`, 180 días). No muestra sucursal, cierra con **Realizado por** y tiene impresión compacta.
+
+## Plantilla de WhatsApp `scm_informe_desocupaciones_v1`
+
+Mientras Meta no la apruebe, los WhatsApp del informe fallan en la cola; los correos salen igual. Definición para la API: `docs/whatsapp-informe-desocupaciones-template.json`.
+
+1. Meta Business Suite › **Administrador de WhatsApp › Plantillas de mensajes › Crear plantilla** (la misma cuenta del panel).
+2. Categoría: **Utilidad**.
+3. Nombre: `scm_informe_desocupaciones_v1`.
+4. Idioma: **Español (COL)**.
+5. Tipo de variables: **Número**.
+6. Encabezado: ninguno.
+7. Cuerpo (tal cual, con sus saltos de línea):
+
+```text
+Hola {{1}}.
+
+{{2}} te compartió el informe de desocupaciones de {{3}}.
+
+Realizadas: {{4}}.
+Pendientes por desocupar: {{5}}.
+Imprevistos: {{6}}.
+
+Consulta el informe completo en el botón.
+```
+
+   Ejemplos: `{{1}}` Gerente General · `{{2}}` Coordinadora de Cartera · `{{3}}` diciembre de 2026 · `{{4}}` 3 · `{{5}}` 9 · `{{6}}` 2.
+
+8. Pie de página: `SKC SuCasa Inmobiliaria`.
+9. Botón **Visitar sitio web**: texto `Ver informe`, URL **Dinámica** `https://sucasainmobiliaria.com.co/{{1}}`, ejemplo `control-servicios-inmobiliarios/public/informe-desocupaciones.php?numero=7&expires=1797000000&sig=0a1b2c`.
+10. Enviar a revisión. Cuando Meta la apruebe, el panel la usa sola.
+
+## Verificación
+
+```sh
+php tests/contract-vacate-plan-check.php
+node tests/contracts-ending-metric-check.cjs
+node tests/vacate-report-ui-check.cjs
+node tests/contracts-ending-ui-check.cjs
+```

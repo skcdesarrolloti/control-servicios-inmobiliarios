@@ -221,6 +221,11 @@ final class SuCasaControlServiciosInmobiliarios
   const AJAX_LEASE_CONTRACT_VIEW = 'scm_contrato_arrendamiento_vista';
   const AJAX_LEASE_CONTRACT_SEND = 'scm_contrato_arrendamiento_enviar_anexos';
   const AJAX_LEASE_CONTRACT_DESIST = 'scm_contrato_arrendamiento_desistir';
+  const AJAX_LEASE_CONTRACT_VACATE = 'scm_contrato_aviso_desocupacion';
+  const AJAX_LEASE_CONTRACT_VACATE_VOID = 'scm_contrato_aviso_desocupacion_anular';
+  const AJAX_VACATE_REPORT_DATA = 'scm_informe_desocupaciones_datos';
+  const AJAX_VACATE_REPORT_SAVE = 'scm_informe_desocupaciones_guardar';
+  const AJAX_VACATE_REPORT_SEND = 'scm_informe_desocupaciones_enviar';
   const AJAX_LEASE_CONTRACT_CREATE = 'scm_contrato_arrendamiento_crear';
   const AJAX_LEASE_CONTRACT_RESEND_ACTS = 'scm_contrato_arrendamiento_reenviar_actas';
   const AJAX_LEASE_CONTRACT_ANNEXES_OK = 'scm_contrato_arrendamiento_anexos_al_dia';
@@ -452,6 +457,7 @@ final class SuCasaControlServiciosInmobiliarios
       'cartera_desocupaciones' => 'Desocupaciones',
       'metricas_por_terminar' => 'Contratos por terminar',
       'metricas_aumentos' => 'Aumentos',
+      'cartera_informe_desocupaciones' => 'Informe de desocupaciones',
       'metricas_crecimiento' => 'Crecimiento de la empresa',
       'metricas_api_docs' => 'Documentación API externas',
       'mis_presupuestos' => 'Mis presupuestos y ejecuciones',
@@ -660,6 +666,16 @@ final class SuCasaControlServiciosInmobiliarios
             'label' => 'Negocio desistido (hoja de cierre)',
             'description' => 'Cuando se desiste el negocio desde la hoja de cierre: el contrato No asignado queda desistido y el inmueble vuelve a En borrador para revisarlo y publicarlo. Quien hizo la hoja siempre recibe el aviso. Reemplaza los correos fijos del formulario de WordPress "Desistir negocio".',
             'channel' => 'Email interno en cola',
+          ],
+          'aviso_desocupacion' => [
+            'label' => 'Aviso de desocupación',
+            'description' => 'Cuando un funcionario registra o anula desde Contratos de arrendamiento que el arrendatario va a desocupar, con la fecha prevista, el motivo y si el inmueble está en copropiedad.',
+            'channel' => 'Email interno en cola',
+          ],
+          'informe_desocupaciones' => [
+            'label' => 'Informe de desocupaciones (destinatarios sugeridos)',
+            'description' => 'Funcionarios que salen marcados al enviar el informe mensual de desocupaciones desde Actividades de Cartera (por ejemplo, gerencia). Quien envía puede quitar o agregar funcionarios y escoger correo o WhatsApp.',
+            'channel' => 'Correo y WhatsApp en cola',
           ],
           'contrato_desistido' => [
             'label' => 'Contrato de arrendamiento desistido',
@@ -891,7 +907,7 @@ final class SuCasaControlServiciosInmobiliarios
       $selected = [];
       foreach ((array) $ids as $id) {
         $idKey = trim((string) ((int) $id));
-        $allowed = in_array($actionKey, ['servicios_publicos_critico','servicios_publicos_pago_reportado','servicios_publicos_critico_calendario','contrato_recibo_automatico','contrato_recibo_manual','contrato_no_salida','nuevo_caso_panel','hoja_cierre_creada','hoja_cierre_por_responder','hoja_cierre_respondida','negocio_desistido'], true) ? $allActiveIds : $validFuncionarioIds;
+        $allowed = in_array($actionKey, ['servicios_publicos_critico','servicios_publicos_pago_reportado','servicios_publicos_critico_calendario','contrato_recibo_automatico','contrato_recibo_manual','contrato_no_salida','nuevo_caso_panel','hoja_cierre_creada','hoja_cierre_por_responder','hoja_cierre_respondida','negocio_desistido','aviso_desocupacion','informe_desocupaciones'], true) ? $allActiveIds : $validFuncionarioIds;
         if ($idKey !== '' && $idKey !== '0' && isset($allowed[$idKey])) {
           $selected[$idKey] = $idKey;
         }
@@ -981,7 +997,7 @@ final class SuCasaControlServiciosInmobiliarios
         $raw[$cargo] = array_merge((array) $raw[$cargo], ['credito_propietario']);
       }
       // Estas opciones de cartera son nuevas: mientras no se guarden permisos que las conozcan, las ve quien ya tiene Actividades de cartera.
-      foreach (['cartera_ocupaciones', 'cartera_desocupaciones', 'metricas_por_terminar', 'metricas_aumentos'] as $newCarteraTab) {
+      foreach (['cartera_ocupaciones', 'cartera_desocupaciones', 'metricas_por_terminar', 'metricas_aumentos', 'cartera_informe_desocupaciones'] as $newCarteraTab) {
         if (!in_array($newCarteraTab, $knownTabs, true) && array_intersect(['gestiones_cobro', 'auditoria_canon_aseguradoras'], (array) $raw[$cargo]) !== []) {
           $raw[$cargo] = array_merge((array) $raw[$cargo], [$newCarteraTab]);
         }
@@ -1175,6 +1191,7 @@ final class SuCasaControlServiciosInmobiliarios
         'items' => [
           'contract_annexes_send' => 'Enviar anexos del contrato de arrendamiento',
           'contract_desist' => 'Marcar contrato de arrendamiento como desistido',
+          'contract_vacate_notice' => 'Avisar desocupación del contrato de arrendamiento (y anular el aviso)',
           'contract_create' => 'Crear contrato de arrendamiento (contratos No asignado)',
           'contract_owner_change' => 'Cambiar funcionario responsable del contrato',
           'contract_documents_manage' => 'Subir y eliminar documentos en la carpeta del contrato (contratos de arrendamiento)',
@@ -1356,7 +1373,8 @@ final class SuCasaControlServiciosInmobiliarios
         'credito_contabilidad' => ['label' => 'Créditos sin ingresar a contabilidad', 'hint' => 'Créditos con la respuesta enviada y sin marcar. Requiere ver Créditos a propietarios.'],
       ]],
       ['label' => 'Contratos', 'items' => [
-        'contratos_por_desocupar' => ['label' => 'Contratos por desocupar del mes', 'hint' => 'Popup propio con los casos de recibo cuya fecha de terminación cae en el mes. Esta casilla basta para verlo.'],
+        'contratos_por_desocupar' => ['label' => 'Contratos por desocupar del mes', 'hint' => 'Popup propio con los contratos que se desocupan en el mes: casos de recibo, cartas de terminación o no prórroga contestadas y avisos de desocupación. Esta casilla basta para verlo.'],
+        'copropiedad_por_salir' => ['label' => 'Bloquear en copropiedad · inmuebles por salir', 'hint' => 'Popup grande con los inmuebles en propiedad horizontal que se desocupan en los próximos 30 días (o ya debían salir este mes), para bloquearlos en el programa contable. Solo avisa.'],
       ]],
       ['label' => 'Pestaña Vencimientos', 'items' => [
         self::ALERT_DUE_VIEW_ALL => ['label' => 'Ver todos los vencimientos en su pestaña', 'hint' => 'La pestaña Vencimientos muestra todos los tipos para conocer el total, aunque no los atienda. El popup y el recordatorio siguen con lo marcado.'],

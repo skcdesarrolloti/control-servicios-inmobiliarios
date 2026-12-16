@@ -6,16 +6,111 @@ namespace SCM\App\Concerns;
 
 use SCM\Core\Auth;
 use SCM\Modules\ContractMovements\ContractMovementsReport;
-use SCM\Modules\ContractMovements\ContractReceiptCases;
 use SCM\Modules\ContractMovements\ContractSimiAudit;
+use SCM\Modules\ContractMovements\ContractVacatePlan;
+use SCM\Modules\ContractMovements\VacateReportDocument;
+use SCM\Modules\ContractMovements\VacateReportService;
 
 trait HandlesContractMovements
 {
-  /** @return list<array<string,mixed>> Grupos del popup Contratos por desocupar: los del mes en curso en Colombia. */
-  private function contractMoveOutAlertGroups(): array
+  /**
+   * Grupos de los popups de desocupación del mes en curso en Colombia: "Contratos por desocupar" (recibos, cartas
+   * contestadas y avisos) y "Bloquear en copropiedad" (los de propiedad horizontal que salen en 30 días).
+   * @param list<string> $keys alertas activas del cargo
+   * @return list<array<string,mixed>>
+   */
+  private function contractMoveOutAlertGroups(array $keys): array
   {
-    $today = new \DateTimeImmutable('today', new \DateTimeZone('America/Bogota'));
-    return ContractReceiptCases::alertGroups((new ContractReceiptCases($this->db))->inMonth((int) $today->format('Y'), (int) $today->format('n')), $today, $this->canAccessDashboardTab('metricas_por_terminar'));
+    $plan = new ContractVacatePlan($this->db);
+    $entries = $plan->entries();
+    $today = ContractVacatePlan::today();
+    $canOpen = $this->canAccessDashboardTab('metricas_por_terminar');
+    $groups = [];
+    if (in_array('contratos_por_desocupar', $keys, true)) {
+      $groups = ContractVacatePlan::moveOutAlertGroups($entries, $plan->contracts(), $today, $canOpen);
+    }
+    if (in_array('copropiedad_por_salir', $keys, true)) {
+      $groups = array_merge($groups, ContractVacatePlan::copropiedadAlertGroups($entries, $today, $canOpen));
+    }
+    return $groups;
+  }
+
+  /** Informe de desocupaciones: cifras del mes, vista previa, informes generados y funcionarios para el envío. */
+  public function ajax_handler_vacate_report_data(): void
+  {
+    $this->verifyCsrf();
+    if (!$this->canAccessDashboardTab('cartera_informe_desocupaciones')) {
+      $this->jsonFail('No tienes permiso para el informe de desocupaciones.');
+    }
+    $year = max(2000, min(2100, (int) ($_POST['year'] ?? date('Y'))));
+    $month = max(1, min(12, (int) ($_POST['month'] ?? date('n'))));
+    try {
+      $data = (new ContractVacatePlan($this->db))->month($year, $month);
+      $service = new VacateReportService($this->db);
+      $this->jsonOk([
+        'data' => $data,
+        'preview_html' => VacateReportDocument::render(['data' => $data]),
+        'history' => $service->recent(),
+        'staff' => VacateReportService::staff($this->db),
+      ]);
+    } catch (\Throwable $exception) {
+      error_log('[vacate-report-data] ' . $exception->getMessage());
+      $this->jsonFail('No se pudo consultar el informe de desocupaciones.');
+    }
+  }
+
+  public function ajax_handler_vacate_report_save(): void
+  {
+    $this->verifyCsrf();
+    if (!$this->canAccessDashboardTab('cartera_informe_desocupaciones')) {
+      $this->jsonFail('No tienes permiso para generar el informe de desocupaciones.');
+    }
+    $service = new VacateReportService($this->db);
+    try {
+      $report = $service->create(
+        (int) ($_POST['year'] ?? 0),
+        (int) ($_POST['month'] ?? 0),
+        strip_tags(wp_unslash((string) ($_POST['body'] ?? ''))),
+        $this->lease_contract_sender()
+      );
+    } catch (\DomainException $exception) {
+      $this->jsonFail($exception->getMessage());
+    } catch (\Throwable $exception) {
+      error_log('[vacate-report-save] ' . $exception->getMessage());
+      $this->jsonFail('No se pudo generar el informe.');
+    }
+    $this->jsonOk([
+      'message' => 'Informe #' . $report['id'] . ' generado.',
+      'report' => ['id' => $report['id'], 'periodo' => $report['data']['periodo'] ?? '', 'url' => VacateReportService::panelUrl((int) $report['id'])],
+      'history' => $service->recent(),
+    ]);
+  }
+
+  public function ajax_handler_vacate_report_send(): void
+  {
+    $this->verifyCsrf();
+    if (!$this->canAccessDashboardTab('cartera_informe_desocupaciones')) {
+      $this->jsonFail('No tienes permiso para enviar el informe de desocupaciones.');
+    }
+    $service = new VacateReportService($this->db);
+    $recipients = array_values(array_filter(array_map('intval', (array) ($_POST['recipients'] ?? [])), static fn(int $id): bool => $id > 0));
+    $channels = array_values(array_filter(array_map('strval', (array) ($_POST['channels'] ?? []))));
+    try {
+      $result = $service->send((int) ($_POST['report_id'] ?? 0), $recipients, $channels, $this->lease_contract_sender());
+    } catch (\DomainException $exception) {
+      $this->jsonFail($exception->getMessage());
+    } catch (\Throwable $exception) {
+      error_log('[vacate-report-send] ' . $exception->getMessage());
+      $this->jsonFail('No se pudo enviar el informe.');
+    }
+    if ($result['email'] + $result['whatsapp'] === 0) {
+      $this->jsonFail('No se encoló ningún envío.' . ($result['skipped'] ? ' Revisa: ' . implode(', ', $result['skipped']) . '.' : ''));
+    }
+    $this->jsonOk([
+      'message' => 'Informe enviado. Correos en cola: ' . $result['email'] . ' · WhatsApp en cola: ' . $result['whatsapp'] . '.'
+        . ($result['skipped'] ? ' Sin enviar: ' . implode(', ', $result['skipped']) . '.' : ''),
+      'history' => $service->recent(),
+    ]);
   }
 
   public function ajax_handler_contract_movements(): void
