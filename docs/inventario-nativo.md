@@ -11,7 +11,7 @@ el mismo CCT `inventario` con las mismas claves de fila, así que los inventario
 - **Actividades administrativas → Proceso de entrega**: listados de *Revisiones antes de la ocupación*, *Inventarios* y
   *Actas de entrega* (estas con la fecha de entrega, el estado de la firma y **Gestionar**, que abre el acta del caso para
   editarla o enviarla a firma; permiso de pestaña `actas_entrega`)
-  (ver y editar en popup, los dos). Filtros por contrato, inmueble SIMI y caso (número exacto), propietario, arrendatario,
+  (ver y editar o gestionar en popup). Filtros por contrato, inmueble SIMI y caso (número exacto), propietario, arrendatario,
   funcionario y fechas; contrato, propietario y arrendatario que falten en el registro se toman del contrato (`id_contrato`).
   En la búsqueda y los filtros de texto, `%` y `_` se buscan como texto (`Database::escapeLike`), no como comodines.
   Editar aparece con `inventory_manage` o `delivery_review_manage`.
