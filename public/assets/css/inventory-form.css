@@ -215,3 +215,6 @@
 /* Pestañas agrupadas por piso (inventario de varios pisos, como la revisión antes de la ocupación). */
 .scm-inv-nav .scm-inv-nav-group { flex: 0 0 auto; align-self: center; margin: 0 2px 0 8px; padding: 3px 9px; border-radius: 999px; background: #071f49; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
 .scm-inv-nav .scm-inv-nav-group:first-child { margin-left: 0; }
+
+/* Estado obligatorio: sin elegir se marca en rojo al intentar seguir o guardar. */
+.scm-inv-state.is-missing { outline: 2px solid #dc2626; outline-offset: 2px; border-radius: 10px; }

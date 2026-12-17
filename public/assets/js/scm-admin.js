@@ -4578,7 +4578,10 @@
       if (goto) {
         event.preventDefault();
         var target = stepIndex(goto.getAttribute("data-prev-goto"));
-        if (target > current && !validateStep(current)) return;
+        // Hacia adelante no se salta un paso con algo obligatorio sin llenar: se revisan el actual y los intermedios.
+        for (var stepAt = current; stepAt < target; stepAt++) {
+          if (!validateStep(stepAt)) return;
+        }
         show(target, true);
         return;
       }

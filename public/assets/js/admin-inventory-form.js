@@ -585,7 +585,7 @@
           : '<input class="scm-inv-d" data-f="d" value="' + esc(row.d) + '" placeholder="Elemento" data-suggest="scm-inv-desc-' + esc(key) + '" autocomplete="off" aria-label="Descripción">') +
         '<input class="scm-inv-c" data-f="c" value="' + esc(row.c) + '" placeholder="Cant." data-suggest="scm-inv-qty" autocomplete="off" aria-label="Cantidad">' +
         (material ? '<input class="scm-inv-m" data-f="m" value="' + esc(row.m) + '" placeholder="Material" data-suggest="' + listId + '" autocomplete="off" aria-label="Tipo de material"><datalist id="' + listId + '">' + materials.map(function (m) { return '<option value="' + esc(m) + '">'; }).join("") + "</datalist>" : "") +
-        '<div class="scm-inv-state" role="group" aria-label="Estado">' + STATES.map(function (s) { return '<button type="button" data-state="' + s + '" class="' + ((row.e || "Bueno") === s ? "is-on is-" + s.toLowerCase() : "") + '">' + s + "</button>"; }).join("") + "</div>" +
+        '<div class="scm-inv-state' + (showErrors && String(row.d || "").trim() && STATES.indexOf(row.e) === -1 ? " is-missing" : "") + '" role="group" aria-label="Estado">' + STATES.map(function (s) { return '<button type="button" data-state="' + s + '" class="' + (row.e === s ? "is-on is-" + s.toLowerCase() : "") + '">' + s + "</button>"; }).join("") + "</div>" +
         '<input class="scm-inv-o" data-f="o" value="' + esc(row.o) + '" placeholder="Ninguna" data-suggest="' + listId + '-o" autocomplete="off" aria-label="Observaciones"><datalist id="' + listId + '-o">' + optionsHtml(observationsFor(suggestion, row.d)) + "</datalist>" +
         '<div class="scm-inv-row-actions"><button type="button" class="scm-inv-icon" data-row-copy aria-label="Duplicar fila" title="Duplicar">⧉</button><button type="button" class="scm-inv-icon" data-row-remove aria-label="Quitar fila" title="Quitar">×</button></div>' +
         "</div>";
@@ -742,7 +742,7 @@
         (hidden.length ? '<button type="button" class="scm-inv-add-space" data-space-open aria-expanded="' + spacePicker + '">+ Agregar espacio</button>' : "") + "</nav>" +
         (spacePicker ? spacePickerHtml(hidden) : "") +
         '<datalist id="scm-inv-qty">' + ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "Todo el espacio", "Todo el inmueble", "Un juego", "Nada"].map(function (q) { return '<option value="' + q + '">'; }).join("") + "</datalist>" +
-        (paneErrors.length ? '<div class="scm-inv-banner is-warn" role="alert"><span>Para guardar falta en este paso: ' + esc(paneErrors.map(function (e) { return e.text; }).join(", ")) + ".</span></div>" : "") +
+        (paneErrors.length ? '<div class="scm-inv-banner is-warn" role="alert"><span>Para seguir falta en este paso: ' + esc(paneErrors.map(function (e) { return e.text; }).join(", ")) + ".</span></div>" : "") +
         '<div class="scm-inv-pane">' + body + "</div>" +
         '<footer class="scm-inv-footer"><div class="scm-inv-status"><span class="scm-inv-progress">Paso ' + (index + 1) + " de " + list.length + '</span><span class="scm-inv-saved" data-draft-status></span>' +
         (undo ? '<span class="scm-inv-undo" role="status">Se quitó «' + esc(undo.row.d || "fila sin nombre") + '». <button type="button" class="scm-inv-link" data-undo>Deshacer</button></span>' : "") + "</div>" +
@@ -779,6 +779,28 @@
       });
     }
 
+    // Hacia adelante (Siguiente, Ir al cierre o una pestaña posterior) no se avanza si en el paso actual o en los que se
+    // saltan falta algo obligatorio: se abre ese paso con lo que falta marcado. Hacia atrás siempre se puede.
+    function advance(id) {
+      var list = panes();
+      var from = list.findIndex(function (p) { return p.id === paneId; });
+      var to = list.findIndex(function (p) { return p.id === id; });
+      if (from !== -1 && to > from) {
+        var errors = validate();
+        for (var i = from; i < to; i++) {
+          var stepId = list[i].id;
+          if (errors.some(function (e) { return e.pane === stepId; })) {
+            showErrors = true;
+            go(stepId);
+            var first = root.querySelector(".is-missing input, .is-missing select, .is-missing button, .scm-inv-state.is-missing button");
+            if (first) first.focus();
+            return false;
+          }
+        }
+      }
+      go(id);
+      return true;
+    }
     function go(id) {
       if (voice.mode !== "recording") voiceClose();
       paneId = id;
@@ -813,7 +835,19 @@
       var main = state.boundaries.inmueble_lin[0] || {};
       need("linderos", Object.keys(main).some(function (k) { return String(main[k] || "").trim(); }), "inmueble_lin", "los linderos del inmueble");
       var total = visibleSections().reduce(function (sum, s) { return sum + state.sections[s.key].rows.filter(function (r) { return String(r.d || "").trim(); }).length; }, 0);
-      need("datos", total > 0, "", "al menos un elemento en el inventario");
+      // Cada elemento necesita su estado; una fila con datos necesita el nombre del elemento. El error va a la pestaña de la fila.
+      visibleSections().forEach(function (section) {
+        var lists = [state.sections[section.key].rows].concat(isFurnished() ? [state.furniture[section.key]] : []);
+        lists.forEach(function (rows) {
+          rows.forEach(function (row) {
+            var pane = "s:" + section.key + (byFloor(section) ? "@" + rowFloor(row) : "");
+            var name = String(row.d || "").trim();
+            if (name && STATES.indexOf(row.e) === -1) need(pane, false, "", "el estado de «" + name.split("\n")[0] + "»");
+            else if (!name && (String(row.c || "").trim() || String(row.m || "").trim() || row.e || String(row.o || "").trim())) need(pane, false, "", "el nombre del elemento de una fila");
+          });
+        });
+      });
+      need("cierre", total > 0, "", "al menos un elemento en el inventario");
       var names = { Energia: "luz", Agua: "agua", Gas: "gas" };
       d("servicios").forEach(function (service) { if (names[service]) need("cierre", filled(names[service]), names[service], "la póliza de " + names[service]); });
       return errors;
@@ -1022,8 +1056,8 @@
     }
 
     function newRow(name, section) {
-      // Fila nueva solo con el elemento: cantidad, material y observaciones se eligen al tocar el campo.
-      return { p: paneFloor() || "1", d: name || "", c: "", m: "", e: "Bueno", o: "" };
+      // Fila nueva solo con el elemento: cantidad, material, estado y observaciones se eligen.
+      return { p: paneFloor() || "1", d: name || "", c: "", m: "", e: "", o: "" };
     }
 
     form.addEventListener("input", function (event) {
@@ -1261,7 +1295,7 @@
       var button = event.target.closest("button");
       if (!button || !form.contains(button)) return;
       if (undo && !button.hasAttribute("data-undo") && !button.hasAttribute("data-row-remove")) undo = null;
-      if (button.dataset.pane) { go(button.dataset.pane); return; }
+      if (button.dataset.pane) { advance(button.dataset.pane); return; }
       if (button.dataset.choice) {
         state.data[button.dataset.choice] = button.dataset.value;
         render();
@@ -1303,10 +1337,10 @@
       if (button.dataset.step) {
         var list = panes();
         var next = list[list.findIndex(function (p) { return p.id === paneId; }) + Number(button.dataset.step)];
-        if (next) go(next.id);
+        if (next) advance(next.id);
         return;
       }
-      if (button.hasAttribute("data-goto-end")) { go("cierre"); return; }
+      if (button.hasAttribute("data-goto-end")) { advance("cierre"); return; }
       if (button.hasAttribute("data-save")) { submit(); return; }
       if (button.hasAttribute("data-inventory-cancel")) { helpers.request("read"); return; }
       if (button.hasAttribute("data-draft-restore")) {
@@ -1426,7 +1460,7 @@
       }
       if (button.hasAttribute("data-all-good")) { state.sections[section.key].rows.filter(onFloor).forEach(function (r) { r.e = "Bueno"; }); render(); changed(); return; }
       if (button.dataset.furnitureItem) {
-        state.furniture[button.dataset.furnitureKey].push({ p: paneFloor(), d: button.dataset.furnitureItem, c: "", m: "", e: "Bueno", o: "" });
+        state.furniture[button.dataset.furnitureKey].push({ p: paneFloor(), d: button.dataset.furnitureItem, c: "", m: "", e: "", o: "" });
         render();
         changed();
         return;
@@ -1438,7 +1472,7 @@
         return;
       }
       if (button.dataset.furnitureAdd) {
-        state.furniture[button.dataset.furnitureAdd].push({ p: paneFloor(), d: "", c: "", m: "", e: "Bueno", o: "" });
+        state.furniture[button.dataset.furnitureAdd].push({ p: paneFloor(), d: "", c: "", m: "", e: "", o: "" });
         render();
         changed();
         return;

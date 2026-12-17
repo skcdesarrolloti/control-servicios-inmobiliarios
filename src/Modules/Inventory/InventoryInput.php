@@ -78,6 +78,7 @@ final class InventoryInput
       $entry = $visible && is_array($sections[$key] ?? null) ? $sections[$key] : [];
       // En un inmueble de varios pisos cada elemento de las áreas comunes dice en qué piso está.
       $rows = self::rows($entry['rows'] ?? [], true, $floors > 1 && !$room, $floors);
+      self::requireStates($rows, $section['label'], $missing);
       if ($key !== InventorySchema::ELECTRICAL) {
         $total += count($rows);
         $columns[$key] = InventorySchema::rowsToStored($rows, $section['suffix']);
@@ -93,6 +94,7 @@ final class InventoryInput
         $types[$key] = in_array($roomType, $allowed, true) ? $roomType : InventorySchema::defaultRoomType($section['group'], $section['index']);
       }
       $furnitureRows = $furnished && $visible ? self::rows($furniture[$key] ?? [], false, $floors > 1 && !$room, $floors) : [];
+      self::requireStates($furnitureRows, $section['label'] . ' (muebles y enseres)', $missing);
       $columns[$section['furniture']] = InventorySchema::rowsToStored($furnitureRows, $section['furniture_suffix'], false);
     }
     $columns['tipos_espacios'] = $types !== [] ? (string) json_encode($types, JSON_UNESCAPED_UNICODE) : '';
@@ -209,13 +211,24 @@ final class InventoryInput
         'd' => $description,
         'c' => self::clean($row['c'] ?? '', 60),
         'm' => $material ? self::clean($row['m'] ?? '', 500) : '',
-        'e' => in_array($state, self::STATES, true) ? $state : 'Bueno',
+        // Sin estado no se guarda (el formulario lo pide): ya no se supone "Bueno".
+        'e' => in_array($state, self::STATES, true) ? $state : '',
         'o' => self::clean($row['o'] ?? '', 2000) ?: 'Ninguna',
         'p' => $withFloor ? (string) min($floors, InventorySchema::floorNumber($row['p'] ?? 1)) : '',
       ];
       if (count($rows) >= InventorySchema::MAX_ROWS) break;
     }
     return $rows;
+  }
+
+  /** Cada elemento necesita su estado (Bueno, Regular o Malo). @param list<array<string,string>> $rows */
+  private static function requireStates(array $rows, string $section, callable $missing): void
+  {
+    foreach ($rows as $row) {
+      if ($row['e'] === '') {
+        $missing('el estado de «' . mb_substr(strtok($row['d'], "\n") ?: $row['d'], 0, 80, 'UTF-8') . '» en ' . $section);
+      }
+    }
   }
 
   /** @param list<string> $allowed @return list<string> */

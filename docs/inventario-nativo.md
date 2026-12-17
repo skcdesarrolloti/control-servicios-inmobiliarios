@@ -107,8 +107,11 @@ El estado viaja como un solo JSON: un inventario amoblado supera `max_input_vars
 - Los campos de fila (elemento, cantidad, material, observaciones) usan una lista propia (`data-suggest` → `.scm-inv-suggest`),
   no la del navegador: esa se filtraba por el valor ya escrito y, con "Madera" puesto, no mostraba nada. Al tocar el campo salen
   todas las opciones (la actual con ✓), al escribir se filtran y se eligen con un toque o con flechas + Enter. Los materiales
-  también se agrupan sin variantes de tilde u ortografía. Una fila nueva solo trae el elemento: cantidad, material y observación
-  vacíos (se eligen al tocar el campo; la observación vacía se guarda como "Ninguna").
+  también se agrupan sin variantes de tilde u ortografía. Una fila nueva solo trae el elemento: cantidad, material, estado y observación
+  vacíos (se eligen al tocar el campo; la observación vacía se guarda como "Ninguna"). El **estado es obligatorio** (el
+  servidor ya no supone "Bueno"; «Todo en Bueno» lo llena rápido). **Siguiente**, «Ir al cierre» y las pestañas no dejan avanzar
+  si en el paso (o en los que se saltan) falta algo obligatorio: se queda ahí, dice qué falta y lo marca. La revisión antes de la
+  ocupación hace lo mismo, también al saltar con las pestañas.
 - La lista tiene estos grupos: "Más usados para este elemento" (lo aprendido), "Ya usados en este inventario" (materiales u
   observaciones escritos en otras filas de cualquier espacio, sin repetir) y, en Material, "Otros materiales" (los aprendidos de
   cualquier elemento y una lista base), así siempre hay opciones; Cantidad ofrece 1 a 10, "Todo el espacio", "Un juego"… Va en el `body` con posición fija: se abre hacia

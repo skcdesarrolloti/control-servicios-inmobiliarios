@@ -114,7 +114,7 @@ $assert($ticket()['reportes'] === '1' && $ticket()['tuvo_reporte'] === 'Si', 'Co
 $assert((int) $db->getVar('SELECT COUNT(*) FROM wp_jet_cct_historial_del_ticket') === 1 && (int) $db->getVar('SELECT COUNT(*) FROM wp_jet_cct_historial_del_inmueble') === 1, 'Historiales al crear.');
 
 // Segundo inmueble del contrato: no pisa al principal, cobra doble si es amoblado.
-$_POST = ['payload' => $payload(['categoria_inventario' => 'Amoblado', 'inmueble' => '88', 'direccion' => 'Calle 2'], ['sala' => ['rows' => [['d' => 'Pisos']]]], ['sala' => [['d' => 'Sofá "grande"', 'c' => '1']]])];
+$_POST = ['payload' => $payload(['categoria_inventario' => 'Amoblado', 'inmueble' => '88', 'direccion' => 'Calle 2'], ['sala' => ['rows' => [['d' => 'Pisos', 'e' => 'Bueno']]]], ['sala' => [['d' => 'Sofá "grande"', 'c' => '1', 'e' => 'Bueno']]])];
 $second = $app->create(1);
 $assert($contract()['id_inventario'] === '1' && $ticket()['id_inventario'] === '1' && $contract()['direccion'] === 'Calle 1', 'El adicional no modifica al principal.');
 $assert((int) $report(2)['valor'] === 160912 && (int) $report(2)['valor_revision'] === 152912, 'El amoblado cobra doble.');
@@ -145,7 +145,7 @@ $assert($contract()['id_inventario'] === '1', 'Editar no cambia el vínculo.');
 
 // Un reporte exportado no se recalcula ni se borra.
 $db->update('wp_jet_cct_reportes_administrativos', ['exportado' => 'Si'], ['_ID' => 2]);
-$_POST = ['payload' => $payload(['categoria_inventario' => 'No amoblado', 'inmueble' => '88', 'direccion' => 'Calle 2'], ['sala' => ['rows' => [['d' => 'Pisos']]]]), 'version' => (string) $inv(2)['cct_modified']];
+$_POST = ['payload' => $payload(['categoria_inventario' => 'No amoblado', 'inmueble' => '88', 'direccion' => 'Calle 2'], ['sala' => ['rows' => [['d' => 'Pisos', 'e' => 'Bueno']]]]), 'version' => (string) $inv(2)['cct_modified']];
 $notes = $app->update(1, 2);
 $assert(str_contains($notes['message'], 'ya fue exportado') && (int) $report(2)['valor'] === 160912, 'Reporte exportado intacto.');
 
@@ -181,6 +181,9 @@ $bad = static function (array $data, string $needle) use ($payload, $assert): vo
 };
 $bad(['tipo_inventario' => 'Otro'], 'tipo de inventario');
 $bad(['registro_fotografico' => 'no-url'], 'registro fotográfico');
+// Estado obligatorio: ya no se supone "Bueno"; dice qué elemento y en qué espacio.
+try { InventoryInput::parse(json_decode($payload([], ['sala' => ['rows' => [['d' => 'Ventanas', 'c' => '2']]]]), true), ['types' => ['Nuevo', 'Anterior'], 'categories' => ['No amoblado', 'Amoblado']], true); $assert(false, 'Debía exigir el estado'); }
+catch (DomainException $e) { $assert(str_contains($e->getMessage(), 'el estado de «Ventanas» en Sala'), $e->getMessage()); }
 // "No asignado" vale (inventarios hechos antes de asignar el contrato) y no reemplaza el enlace del contrato.
 $parsedNotAssigned = InventoryInput::parse(json_decode($payload(['registro_fotografico' => ' no asignado ']), true), ['types' => ['Nuevo', 'Anterior'], 'categories' => ['No amoblado', 'Amoblado']], true);
 $assert($parsedNotAssigned['columns']['registro_fotografico'] === 'No asignado', 'El inventario acepta «No asignado» como registro fotográfico.');
@@ -188,7 +191,7 @@ $bad(['tiene_parqueadero' => 'Si'], 'tipo de parqueadero');
 $bad(['tiene_delegado' => 'Si'], 'nombre del delegado');
 $bad(['servicios' => ['Gas'], 'gas' => ''], 'gas');
 $input = json_decode($payload(['cantidad_habitaciones' => '1']), true);
-$input['sections']['habitacion_dos'] = ['rows' => [['d' => 'Puerta']]];
+$input['sections']['habitacion_dos'] = ['rows' => [['d' => 'Puerta', 'e' => 'Bueno']]];
 $input['sections']['sala']['rows'][0]['o'] = '<b>x</b>';
 $parsed = InventoryInput::parse($input, ['types' => ['Nuevo'], 'categories' => ['No amoblado']], true);
 $assert($parsed['columns']['habitacion_dos'] === '', 'Una habitación fuera de la cantidad no se guarda.');
@@ -343,9 +346,9 @@ try { \SCM\Modules\Inventory\InventoryVoiceAssistant::parseRows('no es json', []
 
 // Pisos, tipos y eléctricos copiados desde las secciones.
 $input = json_decode($payload(['tipo_de_inmueble' => 'Casa', 'cantidad_pisos' => '2', 'cantidad_habitaciones' => '2', 'tipos' => ['habitacion_principal' => 'Principal', 'habitacion_dos' => 'Inventado']], [
-  'sala' => ['rows' => [['d' => 'Tomas', 'c' => '4', 'p' => '2'], ['d' => 'Pisos', 'c' => 'Todo el inmueble', 'p' => '9']]],
-  'habitacion_dos' => ['floor' => '2', 'rows' => [['d' => 'Interruptores', 'c' => '1']]],
-  'elementos_electricos' => ['rows' => [['d' => 'Contador luz', 'c' => '1'], ['d' => 'Copia vieja', 'c' => '1', 'src' => 'sala']]],
+  'sala' => ['rows' => [['d' => 'Tomas', 'c' => '4', 'p' => '2', 'e' => 'Bueno'], ['d' => 'Pisos', 'c' => 'Todo el inmueble', 'p' => '9', 'e' => 'Bueno']]],
+  'habitacion_dos' => ['floor' => '2', 'rows' => [['d' => 'Interruptores', 'c' => '1', 'e' => 'Bueno']]],
+  'elementos_electricos' => ['rows' => [['d' => 'Contador luz', 'c' => '1', 'e' => 'Bueno'], ['d' => 'Copia vieja', 'c' => '1', 'src' => 'sala', 'e' => 'Bueno']]],
 ]), true);
 $parsed = InventoryInput::parse($input, ['types' => ['Nuevo'], 'categories' => ['No amoblado'], 'electrical' => ['Tomas', 'Interruptores', 'Contador luz']], true);
 $electric = InventorySchema::rowsFromStored($parsed['columns']['elementos_electricos'], 'electricos');
@@ -357,7 +360,7 @@ $assert($parsed['columns']['piso_habitacion_dos'] === '2' && json_decode($parsed
 $reloaded = $app->state($parsed['columns'] + ['cantidad_pisos' => '2']);
 $assert(array_column($reloaded['sections']['elementos_electricos']['rows'], 'd') === ['Contador luz', 'Copia vieja'], 'Al editar, las copias se recalculan y no se duplican.');
 $assert($reloaded['data']['habitacion_pisos'] === [1, 1] && $reloaded['data']['tipos']['habitacion_dos'] === 'Secundaria', 'Habitaciones por piso al editar.');
-$single = InventoryInput::parse(json_decode($payload(['tipo_de_inmueble' => 'Local', 'cantidad_habitaciones' => '3'], ['habitacion_principal' => ['rows' => [['d' => 'Puerta']]], 'sala' => ['rows' => [['d' => 'Pisos', 'p' => '3']]]]), true), ['types' => ['Nuevo'], 'categories' => ['No amoblado']], true);
+$single = InventoryInput::parse(json_decode($payload(['tipo_de_inmueble' => 'Local', 'cantidad_habitaciones' => '3'], ['habitacion_principal' => ['rows' => [['d' => 'Puerta', 'e' => 'Bueno']]], 'sala' => ['rows' => [['d' => 'Pisos', 'p' => '3', 'e' => 'Bueno']]]]), true), ['types' => ['Nuevo'], 'categories' => ['No amoblado']], true);
 $assert($single['columns']['cantidad_habitaciones'] === '' && $single['columns']['habitacion_principal'] === '', 'Un local no guarda habitaciones.');
 $assert(InventorySchema::rowsFromStored($single['columns']['sala'], 'sala')[0]['p'] === '', 'Con un piso las filas no llevan piso.');
 

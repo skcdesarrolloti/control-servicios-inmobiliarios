@@ -151,6 +151,8 @@ const shots = process.env.DELIVERY_SHOTS || '';
     assert.equal(await page.isVisible('[data-delivery-service="luz"]'), true);
     await page.click('[data-prev-next]');
     assert.equal(await visibleStep(), 'servicios', 'Missing required service fields block the step');
+    await page.click('[data-prev-goto="resumen"]');
+    assert.equal(await visibleStep(), 'servicios', 'Jumping ahead with the step tabs is also blocked by missing required fields');
     for (const [prefix, med] of [['ag', 'agua'], ['luz', 'luz']]) {
       if (prefix === 'luz') {
         await page.fill('input[name="servicios[num_nic_luz]"]', '1187772');

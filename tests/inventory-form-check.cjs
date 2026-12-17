@@ -17,7 +17,7 @@ const section = (key, label, group = 'general', index = 0, glossary = ['Puertas'
 const residential = { key: 'apartamento', rooms_label: 'Habitaciones', baths_label: 'Baños', labels: {}, requires: { garaje: 'tiene_parqueadero' }, order: ['balcon', 'elementos_principales', 'sala', 'habitaciones', 'banos', 'garaje', 'elementos_electricos', 'otros'], max_rooms: 10, max_baths: 10 };
 const config = {
   editing: false, additional: false, inventoryId: 0, version: '', hasReport: false,
-  state: { data: { tipo_inventario: 'Nuevo', categoria_inventario: 'No amoblado', tipo_de_inmueble: 'Apartamento', contrato: '900', inmueble: '77', direccion: 'Calle 1', registro_fotografico: 'https://drive.google.com/x', arrendatario: 'A', correo_arrendatario: 'a@example.invalid', celular_arrendatario: '300', tiene_parqueadero: 'No', tiene_deposito: 'No', tiene_delegado: '', fecha_linderos: '2026-10-02', cantidad_pisos: '1', cantidad_habitaciones: '1', cantidad_banos: '1', con_transporte: 'Si', servicios: [], acuerdos: [] }, boundaries: { inmueble_lin: [{ norte: 'Pasillo' }], conjunto_lin: [{ norte: 'Vía pública' }], torre_lin: [{}] }, sections: {}, furniture: {} },
+  state: { data: { tipo_inventario: 'Nuevo', categoria_inventario: 'No amoblado', tipo_de_inmueble: 'Apartamento', contrato: '900', inmueble: '77', direccion: 'Calle 1', registro_fotografico: 'https://drive.google.com/x', arrendatario: 'A', correo_arrendatario: 'a@example.invalid', celular_arrendatario: '300', tiene_parqueadero: 'No', tiene_deposito: 'No', tiene_delegado: 'No', fecha_linderos: '2026-10-02', cantidad_pisos: '1', cantidad_habitaciones: '1', cantidad_banos: '1', con_transporte: 'Si', servicios: [], acuerdos: [] }, boundaries: { inmueble_lin: [{ norte: 'Pasillo' }], conjunto_lin: [{ norte: 'Vía pública' }], torre_lin: [{}] }, sections: {}, furniture: {} },
   catalog: {
     sections: [section('balcon', 'Balcón'), section('elementos_principales', 'Elementos principales'), section('sala', 'Sala, comedor y hall'), section('bano_emergencia', 'Baño de emergencia'), section('habitacion_principal', 'Habitación 1', 'habitacion', 1), section('habitacion_dos', 'Habitación 2', 'habitacion', 2), section('bano_principal', 'Baño 1', 'bano', 1), section('garaje', 'Garaje'), section('bodega', 'Bodega'), section('elementos_electricos', 'Elementos eléctricos', 'general', 0, ['Tomas', 'Contador luz']), section('otros', 'Otros', 'general', 0, [])],
     roomTypes: ['Principal', 'Secundaria', 'Estudio', 'De servicio'], bathTypes: ['Principal', 'Social', 'Privado', 'Auxiliar', 'De servicio'], electrical: ['Tomas', 'Interruptores', 'Contador luz'],
@@ -90,6 +90,8 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     // Condicionales y secciones según la cantidad y el tipo de inmueble.
     assert.equal(await page.isVisible('select[data-b="tipo_parqueadero"]'), false);
     const pick = (key, value) => page.locator('[data-choice="' + key + '"][data-value="' + value + '"]').click();
+    // Datos completos: los pasos obligatorios no dejan avanzar mientras falte algo.
+    await pick('tiene_delegado', 'No');
     await pick('tiene_parqueadero', 'Si');
     assert.equal(await page.getAttribute('[data-choice="tiene_parqueadero"][data-value="Si"]', 'aria-checked'), 'true', 'Yes/No is a toggle');
     assert.equal(await page.isVisible('select[data-b="tipo_parqueadero"]'), true, 'Parking fields appear');
@@ -198,6 +200,13 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     // Un eléctrico registrado en una sección se agrega solo a Elementos eléctricos.
     await page.locator('[data-row-add]').click();
     await page.locator('[data-rows="sections:sala"] [data-row="1"] [data-f="d"]').fill('Tomas');
+    // La fila nueva no trae estado; sin estado no deja pasar a otro paso y dice qué elemento falta.
+    assert.equal(await page.locator('[data-rows="sections:sala"] [data-row="1"] [data-state].is-on').count(), 0, 'New row has no default state');
+    await go('Elementos eléctricos');
+    assert.ok((await page.locator('[data-pane].is-active').textContent()).startsWith('Sala'), 'Missing state blocks moving forward');
+    assert.ok((await page.textContent('.scm-inv-banner.is-warn')).includes('el estado de «Tomas»'), 'Says which element needs its state');
+    assert.equal(await page.locator('[data-rows="sections:sala"] [data-row="1"] .scm-inv-state.is-missing').count(), 1, 'Marks the missing state');
+    await page.locator('[data-rows="sections:sala"] [data-row="1"] [data-state="Bueno"]').click();
     await go('Elementos eléctricos');
     assert.ok((await page.textContent('.scm-inv-auto')).includes('Tomas'), 'Electrical item copied from the section');
     assert.ok((await chips()).some(c => c.startsWith('Elementos eléctricos') && c.endsWith('1')), 'Counted in the electrical chip');
@@ -229,6 +238,7 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     await page.locator('[data-rows="furniture:sala"] [data-row-remove]').click();
     await page.locator('[data-furniture-add="sala"]').click();
     await page.locator('[data-rows="furniture:sala"] [data-f="d"]').fill('Sofá');
+    await page.locator('[data-rows="furniture:sala"] [data-state="Bueno"]').click();
     assert.equal(await page.evaluate(() => document.querySelector('[data-rows="furniture:sala"] [data-f="d"]').tagName), 'TEXTAREA', 'Furniture description allows several lines');
     assert.equal(await page.locator('[data-rows="furniture:sala"] [data-f="m"]').count(), 0, 'Furniture has no material');
     assert.ok((await chips()).some(c => c.startsWith('Sala')), 'Space tab counts its furniture');
@@ -248,18 +258,23 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     if (shots) await page.screenshot({ path: path.join(shots, 'inv-3-cierre.png'), fullPage: true });
 
     // Validación antes de enviar y envío como un solo JSON.
-    await page.locator('[data-save]').click();
-    assert.ok((await page.textContent('[data-corrective-review-message]')).includes('si recibe un delegado'), 'Reports the missing answer');
-    assert.equal(await page.locator('[data-pane].is-active').textContent(), 'Datos', 'Goes to the pane with the error');
-    assert.equal(await page.locator('.scm-inv-field.is-missing [data-choice="tiene_delegado"]').count(), 2, 'Marks the missing field');
-    assert.ok((await page.getAttribute('[data-pane="datos"]', 'class')).includes('has-error'), 'Marks the step with errors');
-    await pick('tiene_delegado', 'No');
-    assert.equal(await page.locator('.is-missing').count(), 0, 'The mark clears once answered');
+    // Si falta algo obligatorio en el paso, Siguiente e Ir al cierre no avanzan: se queda y marca lo que falta.
+    await go('Datos');
+    await page.fill('input[data-b="contrato"]', '');
+    await page.locator('[data-step="1"]').click();
+    assert.equal(await page.locator('[data-pane].is-active').textContent(), 'Datos', 'Siguiente no avanza con un obligatorio vacío');
+    assert.ok((await page.textContent('.scm-inv-banner.is-warn')).includes('contrato'), 'Dice lo que falta en el paso');
+    assert.equal(await page.locator('.scm-inv-field.is-missing input[data-b="contrato"]').count(), 1, 'Marca el campo que falta');
+    assert.ok((await page.getAttribute('[data-pane="datos"]', 'class')).includes('has-error'), 'Marca el paso con errores');
+    await page.locator('[data-goto-end]').click();
+    assert.equal(await page.locator('[data-pane].is-active').textContent(), 'Datos', 'Ir al cierre tampoco salta lo obligatorio');
+    await page.fill('input[data-b="contrato"]', '900');
     // Piso 2: su propia pestaña de sala; solo muestra sus filas y lo agregado ahí queda en el piso 2.
     await page.locator('[data-pane="s:sala@2"]').click();
     assert.equal(await page.locator('[data-rows="sections:sala"] [data-row]').count(), 0, 'Floor 2 tab shows only its rows');
     await page.locator('[data-add-item="Puertas"]').click();
     assert.equal(await page.locator('[data-rows="sections:sala"] [data-row]').count(), 1, 'Added on floor 2');
+    await page.locator('[data-rows="sections:sala"] [data-state="Bueno"]').click();
     // «+ Otros»: el elemento escrito se agrega bien escrito como fila y va en «nuevos» para el glosario.
     await go('Sala, comedor');
     const salaRows = await page.locator('[data-row]:has(input[data-f="d"])').count();
@@ -272,6 +287,7 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     await page.fill('[data-add-other-input]', 'PUERTAS');
     await page.click('[data-add-other-ok]');
     assert.equal(await page.locator('[data-row] input[data-f="d"]').last().inputValue(), 'Puertas', 'Lo que ya está en la lista usa su nombre');
+    for (const n of [1, 2]) await page.locator('[data-rows="sections:sala"] [data-row]:has(input[data-f="d"])').nth(salaRows + n - 1).locator('[data-state="Bueno"]').click();
     // Linderos: conjunto (con datos) viene encendido y torre (vacía) apagada; al apagar el conjunto no se envía.
     await go('Linderos');
     assert.equal(await page.isChecked('[data-boundary-toggle="conjunto_lin"]'), true, 'Conjunto con datos: encendido');
