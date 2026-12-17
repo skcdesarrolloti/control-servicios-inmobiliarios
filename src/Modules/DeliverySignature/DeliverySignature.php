@@ -141,6 +141,18 @@ final class DeliverySignature
     return self::template('SCM_ENTREGA_WHATSAPP_INVITATION_TEMPLATE') !== '';
   }
 
+  /**
+   * ¿El inventario ya se envió a firma (pendiente o firmado)? También cuenta el envío del formulario anterior de WordPress
+   * (se_envio = Si sin estado de firma). Un envío anulado no cuenta. Sin esto no se puede crear el acta de entrega.
+   * @param array<string,mixed> $record
+   */
+  public static function wasSent(array $record): bool
+  {
+    $state = trim((string) ($record['estado_firma'] ?? ''));
+    if ($state !== '') return in_array($state, [self::SENT, self::SIGNED], true);
+    return strcasecmp(trim((string) ($record['se_envio'] ?? '')), 'Si') === 0;
+  }
+
   /** Lo que se firma: el registro sin el estado de la firma ni datos de auditoría. @param array<string,mixed> $record @return array<string,string> */
   public static function documentRecord(array $record): array
   {

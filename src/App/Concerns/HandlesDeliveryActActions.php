@@ -47,6 +47,7 @@ trait HandlesDeliveryActActions
       } elseif ($operation === 'update') {
         $result = $this->deliveryActUpdate($context, $actId);
       } elseif ($operation === 'new') {
+        $this->deliveryActRequireInventorySent($context);
         $mode = 'new';
       } elseif ($operation === 'edit') {
         $this->deliverySignatureGuardChange('acta', $this->deliveryActTarget($context, $actId), 'editar');
@@ -61,7 +62,7 @@ trait HandlesDeliveryActActions
         throw new \DomainException('Operación del acta de entrega no válida.');
       }
       $context = $this->deliveryActContext($ticketId);
-      if ($mode === 'list' && $context['acts'] === [] && $operation === 'read') {
+      if ($mode === 'list' && $context['acts'] === [] && $operation === 'read' && $this->deliveryActInventorySent($context)) {
         $mode = 'new';
       }
       $this->jsonOk($result + ['html' => $this->renderDeliveryActPanel($context, $mode, $actId)]);
@@ -93,6 +94,36 @@ trait HandlesDeliveryActActions
       $inventory = $this->db->getRow("SELECT * FROM `{$this->db->table('jet_cct_inventario')}` WHERE `_ID` = ? AND COALESCE(`cct_status`, 'publish') <> 'trash' LIMIT 1", [$inventoryId]) ?: [];
     }
     return ['ticket' => $ticket, 'contract' => $contract, 'property' => $property, 'acts' => $acts, 'inventory' => $inventory];
+  }
+
+  /**
+   * Regla del flujo de entrega: el acta solo se crea cuando algún inventario vigente del caso o del contrato ya se envió a
+   * firma (pendiente o firmado). @param array<string,mixed> $context
+   */
+  private function deliveryActInventorySent(array $context): bool
+  {
+    $table = $this->db->table('jet_cct_inventario');
+    if (!$this->table_exists($table)) {
+      return false;
+    }
+    $ticketId = (string) ($context['ticket']['_ID'] ?? '');
+    $contractId = $this->correctiveReviewDigits($context['contract']['_ID'] ?? ($context['ticket']['id_contrato'] ?? ''));
+    $where = '`id_ticket` = ?' . ($contractId !== '' ? ' OR `id_contrato` = ?' : '');
+    $args = $contractId !== '' ? [$ticketId, $contractId] : [$ticketId];
+    foreach ($this->db->getResults("SELECT * FROM `{$table}` WHERE ({$where}) AND COALESCE(`cct_status`, 'publish') <> 'trash'", $args) as $row) {
+      if (\SCM\Modules\DeliverySignature\DeliverySignature::wasSent($row)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** @param array<string,mixed> $context */
+  private function deliveryActRequireInventorySent(array $context): void
+  {
+    if (!$this->deliveryActInventorySent($context)) {
+      throw new \DomainException('Primero envía a firma el inventario del inmueble: el acta de entrega se habilita cuando el inventario está enviado o firmado.');
+    }
   }
 
   /** @param array<string,mixed> $context @return array<string,mixed> */
@@ -157,7 +188,9 @@ trait HandlesDeliveryActActions
         . '</div></article>';
     }
     if ($context['acts'] === []) {
-      $html .= '<p class="scm-inv-hint">Este caso aún no tiene acta de entrega.</p><button type="button" class="scm-acta-button" data-delivery-act-new>Crear acta de entrega</button>';
+      $html .= $this->deliveryActInventorySent($context)
+        ? '<p class="scm-inv-hint">Este caso aún no tiene acta de entrega.</p><button type="button" class="scm-acta-button" data-delivery-act-new>Crear acta de entrega</button>'
+        : '<p class="scm-inv-hint">Primero envía a firma el inventario del inmueble (Crear o gestionar inventario › Enviar a firma). El acta de entrega se habilita cuando el inventario está enviado o firmado.</p>';
     }
     return $html . '<span data-corrective-review-message aria-live="polite"></span></section></div>';
   }
@@ -259,6 +292,7 @@ trait HandlesDeliveryActActions
     if ($context['acts'] !== []) {
       throw new \DomainException('Este contrato ya tiene el acta de entrega #' . $context['acts'][0]['_ID'] . '. Edítala o reenvíala a firma.');
     }
+    $this->deliveryActRequireInventorySent($context);
     $ticket = $context['ticket'];
     $contract = $context['contract'];
     $property = $context['property'];

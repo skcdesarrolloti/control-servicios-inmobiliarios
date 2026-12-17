@@ -190,6 +190,19 @@ $form = $call('renderDeliveryActPanel', $context, 'new', 0);
 $assert(str_contains($form, 'data-delivery-act-form') && str_contains($form, 'value="Pedro Pérez"') && str_contains($form, 'Inventario sin novedades') && str_contains($form, 'value="32516"'), 'El formulario trae arrendatario, observaciones del inventario y lecturas del contrato.');
 $assert(str_contains($form, 'name="con_transporte"'), 'Con menos de 2 reportes pide el transporte.');
 
+// Regla: sin inventario enviado a firma no se crea el acta (ni sale el formulario).
+$assert(!DeliverySignature::wasSent([]) && DeliverySignature::wasSent(['se_envio' => 'Si']) && !DeliverySignature::wasSent(['se_envio' => 'Si', 'estado_firma' => DeliverySignature::WITHDRAWN]) && DeliverySignature::wasSent(['estado_firma' => DeliverySignature::SIGNED]), 'Enviado: pendiente, firmado o el envío del formulario anterior; anulado no cuenta.');
+$blocked = $call('renderDeliveryActPanel', $context, 'list', 0);
+$assert(str_contains($blocked, 'Primero envía a firma el inventario') && !str_contains($blocked, 'data-delivery-act-new'), 'Sin inventario enviado el acta no se ofrece.');
+$_POST = $actPost;
+try {
+  $call('deliveryActCreate', $context);
+  $assert(false, 'Sin inventario enviado no se crea el acta.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'Primero envía a firma el inventario'), $error->getMessage());
+}
+$db->update('wp_jet_cct_inventario', ['estado_firma' => DeliverySignature::SENT], ['_ID' => 31]);
+$assert(str_contains($call('renderDeliveryActPanel', $context, 'list', 0), 'data-delivery-act-new'), 'Con el inventario enviado sí se ofrece.');
 $_POST = $actPost;
 $result = $call('deliveryActCreate', $context);
 $act = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega LIMIT 1');

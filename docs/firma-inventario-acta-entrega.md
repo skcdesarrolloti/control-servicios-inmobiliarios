@@ -26,6 +26,14 @@ funcionarios de **Notificaciones internas › Entregas › Inventario o acta de 
 Es firma electrónica con nombre, documento, verificación de contacto y aceptación expresa, igual que el acta de
 satisfacción y el pagaré; no es firma digital certificada.
 
+## Primero el inventario, después el acta
+
+El botón **Crear acta de entrega** solo sale en el caso cuando algún inventario vigente del caso (o del contrato) ya se
+envió a firma: **pendiente o firmado**. También cuenta el envío hecho con el formulario anterior de WordPress
+(`se_envio = Si` sin estado de firma); un envío anulado no cuenta. Mientras tanto el botón del inventario dice "Envíalo a
+firma para habilitar el acta de entrega" y, si se abre el acta, explica que falta enviar el inventario. El servidor también
+lo valida al crear el acta (`DeliverySignature::wasSent`). Un caso que ya tiene acta la sigue mostrando siempre.
+
 ## Desde el caso
 
 | Estado | Botones |

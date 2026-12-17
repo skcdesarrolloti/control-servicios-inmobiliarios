@@ -319,7 +319,7 @@ trait GenericEnrichmentConcern
       $this->db->table('jet_cct_inventario'),
       ['id_ticket'],
       array_keys($calendarIds),
-      ['_ID', 'id_ticket', 'cct_created']
+      ['_ID', 'id_ticket', 'cct_created', 'cct_status', 'estado_firma', 'se_envio']
     );
     $actaEntregaByTicket = $this->fetch_rows_grouped_by_column_candidates(
       $this->db->table('jet_cct_actas_de_entrega'),
@@ -367,6 +367,7 @@ trait GenericEnrichmentConcern
       $row['id_revision_entrega'] = $row['id_revision_entrega'] ?? '';
       $row['entrega_inventario_fecha'] = $row['entrega_inventario_fecha'] ?? '';
       $row['id_inventario_entrega'] = $row['id_inventario_entrega'] ?? '';
+      $row['_scm_inventario_enviado_firma'] = '';
       $row['entrega_acta_fecha'] = $row['entrega_acta_fecha'] ?? '';
       $row['id_acta_entrega'] = $row['id_acta_entrega'] ?? '';
       $row['recibo_rev_fecha'] = $row['recibo_rev_fecha'] ?? '';
@@ -502,6 +503,15 @@ trait GenericEnrichmentConcern
             }
           }
           break;
+        }
+      }
+      // El acta de entrega solo se habilita cuando algún inventario vigente del caso ya se envió a firma.
+      foreach ($this->resolve_ticket_lookup_keys($row) as $tk) {
+        foreach ((array) ($inventarioByTicket[$tk] ?? []) as $invRow) {
+          if (is_array($invRow) && trim((string) ($invRow['cct_status'] ?? 'publish')) !== 'trash' && \SCM\Modules\DeliverySignature\DeliverySignature::wasSent($invRow)) {
+            $row['_scm_inventario_enviado_firma'] = '1';
+            break 2;
+          }
         }
       }
       foreach ($this->resolve_ticket_lookup_keys($row) as $tk) {

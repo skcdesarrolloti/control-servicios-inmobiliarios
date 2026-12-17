@@ -10887,15 +10887,18 @@
         var deliveryActId = String(btn.dataset.idActaEntrega || "").trim();
         if (!isPublicPqr && isEntregaCase(btn) && (statusBucket !== "cerrados" || deliveryActId) && canUseDashboardAction("inventory_manage")) {
           complementaryActionButtons.push(
-            '<button type="button" class="scm-case-work-btn" data-scm-open-inventory><span class="material-symbols-outlined scm-btn-icon">inventory_2</span><div class="scm-btn-text"><span class="scm-btn-label">Crear o gestionar inventario</span><span class="scm-btn-sub">Inventario inicial · enviar a firma</span></div></button>',
+            '<button type="button" class="scm-case-work-btn" data-scm-open-inventory><span class="material-symbols-outlined scm-btn-icon">inventory_2</span><div class="scm-btn-text"><span class="scm-btn-label">Crear o gestionar inventario</span><span class="scm-btn-sub">' + (deliveryActId || String(btn.dataset.inventarioEnviadoFirma || "") === "1" ? "Inventario inicial · enviar a firma" : "Envíalo a firma para habilitar el acta de entrega") + '</span></div></button>',
           );
-          complementaryActionButtons.push(
-            '<button type="button" class="scm-case-work-btn" data-scm-open-delivery-act><span class="material-symbols-outlined scm-btn-icon">assignment_turned_in</span><div class="scm-btn-text"><span class="scm-btn-label">' +
-              (deliveryActId ? "Gestionar acta de entrega" : "Crear acta de entrega") +
-              '</span><span class="scm-btn-sub">' +
-              (deliveryActId ? "Acta #" + escHtml(deliveryActId) + " · editar o enviar a firma" : "Entrega del inmueble · cierra el caso") +
-              "</span></div></button>",
-          );
+          // El acta solo sale cuando el inventario ya se envió a firma (pendiente o firmado), o si ya existe.
+          if (deliveryActId || String(btn.dataset.inventarioEnviadoFirma || "") === "1") {
+            complementaryActionButtons.push(
+              '<button type="button" class="scm-case-work-btn" data-scm-open-delivery-act><span class="material-symbols-outlined scm-btn-icon">assignment_turned_in</span><div class="scm-btn-text"><span class="scm-btn-label">' +
+                (deliveryActId ? "Gestionar acta de entrega" : "Crear acta de entrega") +
+                '</span><span class="scm-btn-sub">' +
+                (deliveryActId ? "Acta #" + escHtml(deliveryActId) + " · editar o enviar a firma" : "Entrega del inmueble · cierra el caso") +
+                "</span></div></button>",
+            );
+          }
         } else if (!isPublicPqr && isReciboCase(btn) && statusBucket !== "cerrados" && canUseDashboardAction("inventory_manage")) {
           // Solo si el contrato no tiene inventario, o para seguir gestionando el creado desde este caso.
           var receiptCaseInventory = String(btn.dataset.idInventarioCaso || "").trim();
