@@ -182,8 +182,19 @@ final class DeliverySignature
   }
 
   /**
-   * Estado para el panel. changed: el registro se editó después de enviarlo (hay que reenviarlo).
-   * @param array<string,mixed> $record @return array{state:string,row:array<string,mixed>|null,sent:bool,signed:bool,changed:bool,expired:bool}
+   * ¿Quedó firmado en el proceso anterior (fuera de esta firma)? estado_firma = Firmado sin envío propio: lo marca
+   * bin/firmas-anteriores.php para lo enviado antes de la firma propia. No tiene PDF firmado ni certificado.
+   * @param array<string,mixed> $record
+   */
+  public static function signedBefore(array $record, ?array $row): bool
+  {
+    return $row === null && trim((string) ($record['estado_firma'] ?? '')) === self::SIGNED;
+  }
+
+  /**
+   * Estado para el panel. changed: el registro se editó después de enviarlo (hay que reenviarlo). legacy: firmado en el
+   * proceso anterior (sin envío propio, row = null).
+   * @param array<string,mixed> $record @return array{state:string,row:array<string,mixed>|null,sent:bool,signed:bool,changed:bool,expired:bool,legacy:bool}
    */
   public function status(string $doc, array $record): array
   {
@@ -194,8 +205,9 @@ final class DeliverySignature
       $payload = json_decode((string) $row['payload_json'], true) ?: [];
       $changed = (string) ($payload['record_hash'] ?? '') !== self::recordHash($record);
     }
-    $state = $row === null ? (trim((string) ($record['estado_firma'] ?? '')) === self::WITHDRAWN ? self::WITHDRAWN : self::NOT_SENT) : ($row['status'] === 'firmado' ? self::SIGNED : self::SENT);
-    return ['state' => $state, 'row' => $row, 'sent' => $sent, 'signed' => $row !== null && $row['status'] === 'firmado', 'changed' => $changed, 'expired' => $sent && (int) $row['expires_at'] < time()];
+    $legacy = self::signedBefore($record, $row);
+    $state = $legacy ? self::SIGNED : ($row === null ? (trim((string) ($record['estado_firma'] ?? '')) === self::WITHDRAWN ? self::WITHDRAWN : self::NOT_SENT) : ($row['status'] === 'firmado' ? self::SIGNED : self::SENT));
+    return ['state' => $state, 'row' => $row, 'sent' => $sent, 'signed' => $legacy || ($row !== null && $row['status'] === 'firmado'), 'changed' => $changed, 'expired' => $sent && (int) $row['expires_at'] < time(), 'legacy' => $legacy];
   }
 
   /**
@@ -216,6 +228,7 @@ final class DeliverySignature
     $now = time();
     $id = $this->locked(0, function () use ($doc, $record, $recordId, $ticket, $receiver, $channels, $actor, $now): array {
       $current = $this->current($doc, $recordId);
+      if (self::signedBefore($record, $current)) throw new \DomainException(self::label($doc, $recordId) . ' ya quedó firmado en el proceso anterior; no se puede enviar a firma.');
       if ($current !== null && $current['status'] === 'firmado') throw new \DomainException(self::label($doc, $recordId) . ' ya fue firmado; no se puede reenviar.');
       if ($current !== null) {
         $this->db->update($this->table(), ['status' => 'anulado', 'voided_at' => $now, 'void_note' => 'Reenviado: se envió una versión nueva.', 'voided_by_name' => mb_substr((string) ($actor['name'] ?? ''), 0, 190), 'otp_json' => null, 'updated_at' => $now], ['id' => (int) $current['id']]);

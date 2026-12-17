@@ -8,7 +8,9 @@ eSignatures (que nunca llegó a usarse: ningún documento se envió por ahí). F
 
 1. Desde el caso, en el inventario o en el acta: **Enviar a firma**. Se elige quién firma (arrendatario o su delegado;
    nombre, **documento obligatorio**, correo y celular) y por dónde le llega el enlace (correo, WhatsApp o
-   ambos).
+   ambos). **El acta se envía sola al crearla** (`deliveryActSendToSign`): al delegado si tiene, si no al arrendatario del
+   acta, por correo y WhatsApp, y queda en el historial. Si sus datos no sirven para firmar (p. ej. documento de menos de 4
+   dígitos) el acta queda guardada igual y el mensaje dice que se envíe desde **Enviar a firma**.
 2. A quien firma le llega un **enlace personal** (`entrega-firma.php?id=…&token=…`, token HMAC, vence en 30 días). Abre el
    documento completo (el mismo de la vista pública) y debajo el formulario.
 3. Pide un **código de 6 dígitos** al contacto guardado (correo, o WhatsApp con la plantilla de código del acta de
@@ -129,6 +131,16 @@ Después se encolan el aviso interno **Acta de entrega registrada** (Notificacio
 propietario (inmueble entregado, con revisión, inventario, registro fotográfico y portal). Editar el acta actualiza el
 contrato y los meses, avisa con **Acta de entrega editada** y, si ya estaba enviada a firma, marca que hay que reenviarla.
 El hook `entregar-inmueble` ya no existe y no se portó.
+
+## Firmados en el proceso anterior
+
+`php bin/firmas-anteriores.php` (muestra) / `--aplicar` (marca) deja `estado_firma = Firmado` en lo enviado antes de la
+firma propia: inventarios **Nuevo** con `se_envio = Si` (los **Anterior** no se tocan) y actas hechas con el formulario de
+WordPress (antes del 13/12/2026, que las enviaba al crearlas). Solo toma registros publicados sin estado de firma ni envío
+propio, y guarda la lista de lo marcado en `storage/data/firmas-anteriores-*.json`. Se aplicó el 17/12/2026: 383
+inventarios (#1 a #607) y 413 actas (#1 a #442). En el panel salen **Firmado (proceso anterior)**
+(`DeliverySignature::signedBefore`): no se editan ni eliminan, no se pueden enviar a firma y no tienen PDF firmado ni
+certificado en el panel.
 
 
 ## Vista nativa del acta

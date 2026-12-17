@@ -10,6 +10,7 @@ use SCM\Modules\DeliveryAct\ContractMonths;
 use SCM\Modules\DeliveryAct\DeliveryActInput;
 use SCM\Modules\DeliveryAct\DeliveryDate;
 use SCM\Modules\DeliveryReview\DeliveryReviewForm;
+use SCM\Modules\DeliverySignature\DeliverySignature;
 use SCM\Modules\Inventory\InventoryBilling;
 use SCM\Modules\Inventory\InventorySchema;
 use SCM\Support\SchemaInspector;
@@ -259,7 +260,7 @@ trait HandlesDeliveryActActions
 
     $intro = $editing
       ? '<p class="scm-inv-hint">Editar el acta actualiza sus datos y los del contrato. Si ya se envió a firma, reenvíala para que quien firma vea los cambios.</p>'
-      : '<p class="scm-inv-hint">Al guardar, el caso queda cerrado como <strong>Entregado</strong>, el contrato como Entregado y el inmueble como Arrendado (despublicado). Después la envías a firma desde aquí.</p>';
+      : '<p class="scm-inv-hint">Al guardar, el caso queda cerrado como <strong>Entregado</strong>, el contrato como Entregado y el inmueble como Arrendado (despublicado). Además se envía de una vez a firma a quien recibe (el delegado si tiene, si no el arrendatario), por correo y WhatsApp.</p>';
     if (!$editing && !$context['inventory']) {
       $intro .= '<p class="scm-inv-hint" data-act-missing-inventory>El contrato aún no tiene inventario. El acta lleva el enlace al inventario: conviene crearlo antes.</p>';
     }
@@ -397,7 +398,31 @@ trait HandlesDeliveryActActions
     $saved = $this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$actId]) ?: $row;
     $this->deliveryActNotify('acta_entrega_creada', $actId, $saved, $ticket, $actor, $notes);
     $this->deliveryActOwnerEmail($actId, $saved, $ticket, $branch);
-    return ['message' => 'Acta de entrega #' . $actId . ' guardada. El caso quedó cerrado como Entregado.' . $notes . ' Ahora envíala a firma.', 'review_id' => (string) $actId];
+    return ['message' => 'Acta de entrega #' . $actId . ' guardada. El caso quedó cerrado como Entregado.' . $notes . ' ' . $this->deliveryActSendToSign($saved, $ticket), 'review_id' => (string) $actId];
+  }
+
+  /**
+   * Al crear el acta se envía de una vez a firma a quien recibe (el delegado si tiene, si no el arrendatario del acta),
+   * por correo y WhatsApp. Si no se puede (datos incompletos o falla el envío), el acta queda guardada y se envía desde
+   * «Enviar a firma». Devuelve el mensaje para el funcionario.
+   *
+   * @param array<string,mixed> $act @param array<string,mixed> $ticket
+   */
+  private function deliveryActSendToSign(array $act, array $ticket): string
+  {
+    try {
+      $receiver = DeliverySignature::receiver($act);
+      $receiver = DeliverySignature::receiverFromInput([
+        'firmante_nombre' => $receiver['nombre'], 'firmante_documento' => $receiver['documento'], 'firmante_correo' => $receiver['correo'],
+        'firmante_celular' => $receiver['celular'], 'firmante_rol' => $receiver['rol'],
+      ]);
+      return $this->deliverySignatureSend('acta', $act, $ticket, $receiver, ['email', 'whatsapp'])['message'];
+    } catch (\DomainException $error) {
+      return 'No se envió a firma: ' . $error->getMessage() . ' Envíala desde «Enviar a firma».';
+    } catch (\Throwable $error) {
+      error_log('[acta-entrega] envío a firma #' . ($act['_ID'] ?? '') . ': ' . $error->getMessage());
+      return 'No se pudo enviar a firma. Envíala desde «Enviar a firma».';
+    }
   }
 
   /** @param array<string,mixed> $context @return array<string,mixed> */

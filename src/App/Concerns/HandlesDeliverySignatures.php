@@ -71,7 +71,7 @@ trait HandlesDeliverySignatures
       return '';
     }
     $sent = $status['row'];
-    $stateText = $status['sent'] ? 'Pendiente de firma' . ($status['expired'] ? ' (enlace vencido)' : '') : $status['state'];
+    $stateText = $status['sent'] ? 'Pendiente de firma' . ($status['expired'] ? ' (enlace vencido)' : '') : ($status['legacy'] ? 'Firmado (proceso anterior)' : $status['state']);
     $tone = $status['signed'] ? 'is-signed' : ($status['sent'] ? 'is-sent' : ($status['state'] === DeliverySignature::WITHDRAWN ? 'is-withdrawn' : 'is-pending'));
     $html = '<div class="scm-esign" data-esign-doc="' . $h($doc) . '">'
       . '<span class="scm-esign-state ' . $tone . '">Firma: ' . $h($stateText) . '</span>';
@@ -79,7 +79,9 @@ trait HandlesDeliverySignatures
       $html .= '<span class="scm-esign-who">' . ($status['signed'] ? 'Firmó ' : 'Firma ') . $h((string) $sent['signer_name']) . ((string) $sent['signer_email'] !== '' ? ' · ' . $h((string) $sent['signer_email']) : '') . '</span>';
     }
     $html .= '<span class="scm-esign-actions">';
-    if ($status['signed']) {
+    if ($status['legacy']) {
+      // Firmado en el proceso anterior: no hay PDF firmado en el panel.
+    } elseif ($status['signed']) {
       $html .= '<button type="button" class="scm-acta-button scm-acta-secondary" data-scm-open-iframe data-iframe-url="' . $h($this->deliverySignatureService()->staffUrl((int) $sent['id']) . '&format=pdf&inline=1') . '" data-iframe-title="' . $h(DeliverySignature::label($doc, (int) $id) . ' firmado') . '">Ver PDF firmado</button>';
     } elseif ($status['sent']) {
       $html .= '<button type="button" class="scm-acta-button scm-acta-secondary" data-esign-open="resend" data-esign-id="' . $h($id) . '">Reenviar o cambiar firmante</button>'
@@ -140,13 +142,14 @@ trait HandlesDeliverySignatures
   }
 
   /**
-   * Envía o reenvía el documento a firma con quien firma escrito en el formulario.
-   * @param array<string,mixed> $row @param array<string,mixed> $ticket @return array{message:string}
+   * Envía o reenvía el documento a firma con quien firma escrito en el formulario (o el firmante y los canales dados).
+   * @param array<string,mixed> $row @param array<string,mixed> $ticket @param array{nombre:string,documento:string,correo:string,celular:string,rol:string}|null $receiver
+   * @param list<string>|null $channels @return array{message:string}
    */
-  private function deliverySignatureSend(string $doc, array $row, array $ticket): array
+  private function deliverySignatureSend(string $doc, array $row, array $ticket, ?array $receiver = null, ?array $channels = null): array
   {
-    $receiver = DeliverySignature::receiverFromInput($_POST);
-    $channels = array_values(array_filter((array) ($_POST['canales'] ?? ['email']), 'is_string'));
+    $receiver ??= DeliverySignature::receiverFromInput($_POST);
+    $channels ??= array_values(array_filter((array) ($_POST['canales'] ?? ['email']), 'is_string'));
     $actor = $this->ticketCompletionActor();
     $result = $this->deliverySignatureService()->send($doc, $row, $ticket, $receiver, $channels, $actor);
     $id = (int) $row['_ID'];

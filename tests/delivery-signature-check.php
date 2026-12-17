@@ -76,7 +76,7 @@ $assert(ContractMonths::fromDelivery('2026-05-11') === ['mes_revision_servicios'
 // 4. Formulario del acta: validaciones.
 $actPost = [
   'fecha_entrega' => '2026-12-12T09:30', 'tiene_parqueadero' => 'Si', 'tipo_parqueadero' => 'Privado', 'parqueaderos' => '1', 'numero_parqueadero' => '14', 'tiene_deposito' => 'No', 'depositos' => 'no se guarda',
-  'arrendatario' => 'Pedro Pérez', 'cedula_arrendatario' => '123', 'correo_arrendatario' => 'PEDRO@example.test', 'celular_arrendatario' => '3001234567', 'tiene_delegado' => 'No',
+  'arrendatario' => 'Pedro Pérez', 'cedula_arrendatario' => '1234567', 'correo_arrendatario' => 'PEDRO@example.test', 'celular_arrendatario' => '3001234567', 'tiene_delegado' => 'No',
   'servicios' => ['Energia', 'Gas', 'Otro'], 'luz' => '1187772', 'medidor_luz' => 'M1', 'lectura_inicial_luz' => '32516', 'fecha_corte_luz' => '2026-12-20', 'gas' => 'G1', 'medidor_gas' => 'MG', 'agua' => 'no se guarda',
   'acuerdos' => ['Propietario'], 'acuerdos_precontractuales_pro' => 'Pintar', 'acuerdos_precontractuales_arre' => 'no se guarda', 'con_transporte' => 'Si',
 ];
@@ -211,7 +211,7 @@ $contract = $db->getRow('SELECT * FROM wp_jet_cct_contratos_arrendamiento WHERE 
 $assert(is_array($act) && $act['id_inventario'] === '31' && $act['cct_author_id'] === '2706' && $act['arrendador'] === 'SKC SuCasa Inmobiliaria' && $act['id_revision_entrega'] === '12', 'El acta guarda sus vínculos y el id_empleado real.');
 $assert($ticket['estado'] === 'Cerrado' && $ticket['estado_administrativo'] === 'Entregado' && $ticket['estado_acta_entrega'] === 'Si' && $ticket['id_acta_entrega'] === (string) $act['_ID'] && $ticket['reportes'] === '2', 'El caso queda cerrado como Entregado con su reporte contado.');
 $assert($db->getVar("SELECT estado FROM wp_jet_cct_tickets WHERE _ID = 901") === 'Cerrado' && $db->getVar("SELECT estado_comercial FROM wp_jet_cct_tickets WHERE _ID = 901") === 'Entregado', 'El caso del cliente queda Entregado.');
-$assert($contract['estado'] === 'Entregado' && $contract['id_acta_entrega'] === (string) $act['_ID'] && $contract['numero_parqueadero'] === '14' && $contract['documento_arrendatario'] === '123', 'El contrato queda Entregado con los datos del acta.');
+$assert($contract['estado'] === 'Entregado' && $contract['id_acta_entrega'] === (string) $act['_ID'] && $contract['numero_parqueadero'] === '14' && $contract['documento_arrendatario'] === '1234567', 'El contrato queda Entregado con los datos del acta.');
 $assert($act['fecha_entrega'] === (string) DeliveryDate::parse('2026-12-12T09:30') && $contract['fecha_entrega'] === $act['fecha_entrega'] && $db->getVar('SELECT fecha_entrega FROM wp_jet_cct_inventario WHERE _ID = 31') === $act['fecha_entrega'], 'Acta, contrato e inventario guardan la misma fecha y hora de entrega.');
 $assert(str_contains($form, 'type="datetime-local" name="fecha_entrega"'), 'La fecha de entrega se pide con hora.');
 $assert($contract['mes_revision_servicios'] === '3' && $contract['mes_preventiva'] === '12', 'Meses del contrato desde la entrega (12/12/2026): ' . $contract['mes_revision_servicios'] . '/' . $contract['mes_preventiva']);
@@ -232,7 +232,16 @@ $unpublish = $db->getRow('SELECT * FROM wp_jet_cct_despublicaciones LIMIT 1');
 $assert($unpublish['estado'] === 'Arrendado' && $unpublish['actualizaciones'] === '6' && $unpublish['id_empleado_dueno'] === '99', 'Despublicación.');
 $meta = static fn(string $key) => $db->getVar("SELECT meta_value FROM wp_postmeta WHERE post_id = 150851 AND meta_key = ?", [$key]);
 $assert($meta('entregas') === '3' && $meta('estado') === 'Arrendado' && $meta('id_acta_entrega') === (string) $act['_ID'], 'Ficha del inmueble en WordPress.');
-$assert((int) $db->getVar("SELECT COUNT(*) FROM wp_jet_cct_historial_del_ticket WHERE id_ticket = '900'") === 1 && (int) $db->getVar("SELECT COUNT(*) FROM wp_jet_cct_historial_del_inmueble WHERE tipo_reporte = 'Entregado'") === 1, 'Historial del caso y del inmueble.');
+$assert((int) $db->getVar("SELECT COUNT(*) FROM wp_jet_cct_historial_del_ticket WHERE id_ticket = '900'") === 2 && (int) $db->getVar("SELECT COUNT(*) FROM wp_jet_cct_historial_del_inmueble WHERE tipo_reporte = 'Entregado'") === 1, 'Historial del caso (entrega y envío a firma) y del inmueble.');
+// Al crear el acta se envía de una vez a firma al arrendatario del acta, por correo y WhatsApp.
+$assert(str_contains($result['message'], 'Enviado a firma: le llega a Pedro Pérez por correo y WhatsApp') && $act['estado_firma'] === DeliverySignature::SENT && $act['firmante_documento'] === '1234567' && count($sent) === 2 && $sent[0]['to'] === 'pedro@example.test' && $sent[1]['channel'] === 'whatsapp', 'El acta se envía a firma al crearla: ' . $result['message']);
+$assert(str_contains((string) $db->getVar("SELECT respuesta FROM wp_jet_cct_historial_del_ticket WHERE id_ticket = '900' ORDER BY _ID DESC LIMIT 1"), 'Se envió el acta de entrega #' . $act['_ID'] . ' a firma a Pedro Pérez'), 'Historial del envío automático.');
+// El resto prueba el envío manual: se deja el acta como recién creada sin enviar.
+$pdo->exec('DELETE FROM wp_scm_delivery_signatures');
+$db->update('wp_jet_cct_actas_de_entrega', ['estado_firma' => '', 'firmante_nombre' => '', 'firmante_documento' => '', 'firmante_correo' => '', 'firmante_celular' => '', 'firmante_rol' => '', 'enviado_por' => '', 'huella_firma' => '', 'fecha_envio_firma' => ''], ['_ID' => (int) $act['_ID']]);
+$sent = [];
+$autoFail = $call('deliveryActSendToSign', ['_ID' => 99, 'arrendatario' => 'Sin Documento', 'cedula_arrendatario' => '12', 'correo_arrendatario' => 'sd@example.test'], ['_ID' => 900]);
+$assert(str_contains($autoFail, 'No se envió a firma') && str_contains($autoFail, 'documento') && $sent === [], 'Sin documento válido el acta queda guardada y se avisa que se envíe a mano: ' . $autoFail);
 try {
   $call('deliveryActCreate', $call('deliveryActContext', 900));
   $assert(false, 'No se crea una segunda acta para el mismo contrato.');
@@ -245,7 +254,7 @@ $actRow = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega LIMIT 1');
 $actId = (int) $actRow['_ID'];
 $ticketRow = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 900');
 $signForm = $call('renderDeliverySignatureForm', 'acta', $actRow, 'send');
-$assert(str_contains($signForm, 'value="Pedro Pérez"') && str_contains($signForm, 'name="firmante_documento" value="123"') && str_contains($signForm, 'value="email" checked') && str_contains($signForm, 'Lo envía: <strong>Funcionario QA</strong>'), 'Formulario de firma con el arrendatario, su documento, el canal y quien lo envía.');
+$assert(str_contains($signForm, 'value="Pedro Pérez"') && str_contains($signForm, 'name="firmante_documento" value="1234567"') && str_contains($signForm, 'value="email" checked') && str_contains($signForm, 'Lo envía: <strong>Funcionario QA</strong>'), 'Formulario de firma con el arrendatario, su documento, el canal y quien lo envía.');
 try {
   $_POST = ['firmante_nombre' => 'Pedro Pérez', 'firmante_documento' => '', 'firmante_correo' => 'pedro@example.test', 'canales' => ['email']];
   $call('deliverySignatureSend', 'acta', $actRow, $ticketRow);
@@ -387,5 +396,20 @@ $assert($actView->render(99999)['status'] === 404 && $actView->render(0)['status
 $signedActUrl = \SCM\App\SuCasaControlServiciosInmobiliarios::signedDeliveryActPublicUrl(7);
 parse_str((string) parse_url($signedActUrl, PHP_URL_QUERY), $actQuery);
 $assert(str_contains($signedActUrl, 'acta-entrega.php?numero=7') && \SCM\App\SuCasaControlServiciosInmobiliarios::deliveryActPublicSignatureValid(7, (int) $actQuery['expires'], (string) $actQuery['sig']) && !\SCM\App\SuCasaControlServiciosInmobiliarios::deliveryActPublicSignatureValid(8, (int) $actQuery['expires'], (string) $actQuery['sig']), 'Enlace firmado del acta, que no sirve para otro número.');
+
+// Firmado en el proceso anterior (bin/firmas-anteriores.php): estado_firma = Firmado sin envío propio.
+$legacyAct = ['_ID' => 5000, 'estado_firma' => DeliverySignature::SIGNED, 'arrendatario' => 'Antes', 'cedula_arrendatario' => '9876543', 'correo_arrendatario' => 'antes@example.test'];
+$legacyStatus = $call('deliverySignatureStatus', 'acta', $legacyAct);
+$assert($legacyStatus['legacy'] && $legacyStatus['signed'] && $legacyStatus['state'] === DeliverySignature::SIGNED && $legacyStatus['row'] === null, 'Lo firmado en el proceso anterior cuenta como firmado.');
+$legacyBlock = $call('renderDeliverySignatureBlock', 'acta', $legacyAct);
+$assert(str_contains($legacyBlock, 'Firma: Firmado (proceso anterior)') && !str_contains($legacyBlock, 'data-esign-open') && !str_contains($legacyBlock, 'Ver PDF firmado'), 'Firmado antes: sin enviar ni PDF del panel.');
+$assert($call('deliverySignatureLocked', $legacyAct) && DeliverySignature::wasSent($legacyAct), 'Firmado antes: no se edita ni elimina y habilita el acta.');
+try {
+  $signService->send('acta', $legacyAct, ['_ID' => 900], ['nombre' => 'Antes', 'documento' => '9876543', 'correo' => 'antes@example.test', 'celular' => '', 'rol' => DeliverySignature::ROLE_TENANT], ['email'], ['name' => 'QA']);
+  $assert(false, 'Lo firmado antes no se vuelve a enviar.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'proceso anterior'), $error->getMessage());
+}
+$assert(!$call('deliverySignatureStatus', 'acta', ['_ID' => 5001])['legacy'], 'Sin estado no es firmado antes.');
 
 echo "delivery-signature-check: OK\n";
