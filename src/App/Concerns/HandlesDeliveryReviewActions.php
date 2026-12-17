@@ -168,9 +168,11 @@ trait HandlesDeliveryReviewActions
         throw new \DomainException('Indica la cantidad de depósitos.');
       }
     }
-    $photoLink = trim((string) ($_POST['registro_fotografico'] ?? ''));
-    if (!preg_match('#^https?://#i', $photoLink) || filter_var($photoLink, FILTER_VALIDATE_URL) === false) {
-      throw new \DomainException('Pega el enlace del registro fotográfico (carpeta de Drive).');
+    // El enlace del registro fotográfico es opcional: se puede agregar después editando la revisión. "No asignado" (lo
+    // que traen los contratos nuevos) cuenta como vacío; si se escribe un enlace, debe ser válido.
+    $photoLink = self::deliveryReviewPhotoLink((string) ($_POST['registro_fotografico'] ?? ''));
+    if ($photoLink !== '' && (!preg_match('#^https?://#i', $photoLink) || filter_var($photoLink, FILTER_VALIDATE_URL) === false)) {
+      throw new \DomainException('El enlace del registro fotográfico no es válido: pega el enlace de la carpeta de Drive o déjalo vacío para agregarlo después.');
     }
     $data['registro_fotografico'] = mb_substr($photoLink, 0, 500);
     $boundaryDate = $this->deliveryReviewDate($_POST['fech_linderos'] ?? '');
@@ -596,6 +598,13 @@ trait HandlesDeliveryReviewActions
    *
    * @param array<string,mixed> $review @param list<string> $services @param array<string,mixed> $contract @param array<string,mixed> $property
    */
+  /** Enlace del registro fotográfico: solo una dirección web; "No asignado", "N/A" o cualquier texto que no sea enlace queda vacío, salvo un enlace mal escrito, que se valida. */
+  private static function deliveryReviewPhotoLink(string $value): string
+  {
+    $value = trim($value);
+    return preg_match('#^(https?://|www\.)#i', $value) === 1 ? $value : (preg_match('/[\/.]/', $value) === 1 && !preg_match('/^(no\s+asignado|n\/?a|ninguno|pendiente|-+|0)$/i', $value) ? $value : '');
+  }
+
   private function deliveryReviewSyncRecords(SchemaInspector $schema, int $reviewId, array $review, array $services, array $contract, array $property): void
   {
     $value = static fn(string $key): string => trim((string) ($review[$key] ?? ''));
@@ -623,7 +632,6 @@ trait HandlesDeliveryReviewActions
     if ($contractId > 0 && $schema->tableExists($contractTable)) {
       $contractUpdate = $schema->filterTableData($contractTable, [
         'id_revision_entrega' => (string) $reviewId,
-        'registro_fotografico' => $value('registro_fotografico'),
         'servicios_publicos' => (string) ($review['servicios_publicos'] ?? ''),
         'tiene_parqueadero' => $value('tiene_parqueadero'),
         'tipo_parqueadero' => $value('tipo_parqueadero'),
@@ -637,7 +645,7 @@ trait HandlesDeliveryReviewActions
         'inmueble_lin' => (string) ($review['inmueble_rep'] ?? ''),
         'parqueadero_lin' => (string) ($review['parqueadero'] ?? ''),
         'deposito_lin' => (string) ($review['deposito'] ?? ''),
-      ] + $serviceColumns + $readings);
+      ] + $serviceColumns + $readings + ($value('registro_fotografico') !== '' ? ['registro_fotografico' => $value('registro_fotografico')] : []));
       if ($contractUpdate) {
         $this->db->update($contractTable, $contractUpdate, ['_ID' => $contractId]);
       }
@@ -870,7 +878,7 @@ trait HandlesDeliveryReviewActions
       'numero_parqueadero' => $first([$contract['numero_parqueadero'] ?? '', $property['numero_parqueadero'] ?? '']),
       'tiene_deposito' => $first([$contract['tiene_deposito'] ?? '', $property['deposito'] ?? '']),
       'depositos' => $first([$contract['depositos'] ?? '', $property['depositos'] ?? '']),
-      'registro_fotografico' => $first([$contract['registro_fotografico'] ?? '', $ticket['registro_fotografico'] ?? '']),
+      'registro_fotografico' => self::deliveryReviewPhotoLink($first([$contract['registro_fotografico'] ?? '', $ticket['registro_fotografico'] ?? ''])),
       'fech_linderos' => $first([$contract['fecha_linderos'] ?? '']),
       'conjunto' => $contract['conjunto_lin'] ?? '',
       'torre' => $contract['torre_lin'] ?? '',
@@ -1059,8 +1067,8 @@ trait HandlesDeliveryReviewActions
             </div>
           </fieldset>
         </div>
-        <label class="scm-delivery-field"><span>Enlace del registro fotográfico *</span><input type="url" name="registro_fotografico" required maxlength="500" value="<?= $h($v('registro_fotografico')) ?>" placeholder="https://drive.google.com/drive/folders/…"></label>
-        <p class="scm-prev-muted">Sube las fotos a la carpeta del inmueble en Drive y pega aquí el enlace compartido. <a href="https://drive.google.com/drive/folders/1gqJf1QJcd2zxF4yZF46ZeU-I8JbKCwBi" target="_blank" rel="noopener">Abrir Drive de registros fotográficos</a></p>
+        <label class="scm-delivery-field"><span>Enlace del registro fotográfico (opcional)</span><input type="url" name="registro_fotografico" maxlength="500" value="<?= $h($v('registro_fotografico')) ?>" placeholder="https://drive.google.com/drive/folders/…"></label>
+        <p class="scm-prev-muted">Sube las fotos a la carpeta del inmueble en Drive y pega aquí el enlace compartido. Si aún no lo tienes, sigue sin él y agrégalo después editando la revisión. <a href="https://drive.google.com/drive/folders/1gqJf1QJcd2zxF4yZF46ZeU-I8JbKCwBi" target="_blank" rel="noopener">Abrir Drive de registros fotográficos</a></p>
       </section>
 
       <section class="scm-prev-step" data-prev-step="linderos" hidden>
