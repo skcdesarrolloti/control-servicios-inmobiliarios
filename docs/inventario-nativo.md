@@ -36,7 +36,8 @@ Al eliminar el principal, otro inventario vigente del contrato toma su lugar.
 Solo en inventarios tipo Nuevo, máximo 2 reportes por caso, categoría `Revision antes de la ocupacion`.
 
 - Tarifa: `salario / dias_trabajo × porcentaje_smlmv_entre_rec` de `confi_sistema`. Se calcula al guardar, así sigue al salario.
-- Doble si es Amoblado o tiene 2 pisos o más (`cantidad_pisos`). Con las dos condiciones se duplica una sola vez.
+- Doble si es Amoblado, tiene 2 pisos o más (`cantidad_pisos`) o tiene más de 3 habitaciones (`cantidad_habitaciones` ≥ 4,
+  `InventorySchema::DOUBLE_CHARGE_ROOMS`). Si cumple varias, se duplica una sola vez. El formulario muestra el motivo.
 - Transporte opcional: `valor_transporte × 2`.
 - Al editar se recalcula; un reporte exportado o pagado no se toca.
 

@@ -229,7 +229,8 @@ trait HandlesDeliveryActActions
     $config = $this->inventoryConfig();
     $transport = '';
     if (!$editing && $reports < self::$deliveryActMaxReports) {
-      $transport = '<section class="scm-act-section"><h3>Cobro</h3><p class="scm-inv-hint">Se genera el reporte administrativo de la entrega por ' . $h($this->format_cop_currency(InventoryBilling::fee($config))) . '.</p>'
+      $preview = $this->deliveryActAmounts($context, false);
+      $transport = '<section class="scm-act-section"><h3>Cobro</h3><p class="scm-inv-hint">Se genera el reporte administrativo de la entrega por ' . $h($this->format_cop_currency($preview['servicio'])) . ($preview['doble'] ? ' (doble: ' . $h(implode(', ', $preview['motivos'])) . ')' : '') . '.</p>'
         . $choice('con_transporte', '¿Cobrar transporte (' . $this->format_cop_currency(InventoryBilling::transport($config)) . ')?', 'No') . '</section>';
     }
 
@@ -368,7 +369,7 @@ trait HandlesDeliveryActActions
       $this->deliveryActSyncContract($schema, $contractId, $actId, $columns, true);
       $this->deliveryActSyncInventory($schema, (int) ($inventory['_ID'] ?? 0), $columns['fecha_entrega']);
       $this->deliveryActDelivered($schema, $context, $actId, $row, $actor, $employeeId, $postId, $meta, $now);
-      $notes .= $this->deliveryActCreateReport($schema, $actId, $row, $input['with_transport'], $ticket, $actor, $employeeId, $now, $nowSql);
+      $notes .= $this->deliveryActCreateReport($schema, $actId, $row, $this->deliveryActAmounts($context, $input['with_transport']), $ticket, $actor, $employeeId, $now, $nowSql);
       if ($contract) {
         try {
           $notes .= ClubPphPoints::award($this->db, $schema, $contract, $input['delivery'], $employeeId, (string) $ticketId, $postId > 0 ? (string) $postId : '');
@@ -556,23 +557,24 @@ trait HandlesDeliveryActActions
 
   /**
    * Reporte administrativo de la entrega (antes hook "reporte-administrativos-unificado", tipo entrega): solo si el caso
-   * tiene menos de 2 reportes. Tarifa del servicio de la configuración del sistema, como el inventario (sin duplicar).
+   * tiene menos de 2 reportes. Tarifa del servicio de la configuración del sistema, como el inventario, y doble con las
+   * mismas reglas (amoblado, 2 pisos o más, más de 3 habitaciones).
    *
-   * @param array<string,mixed> $row @param array<string,mixed> $ticket @param array<string,mixed> $actor
+   * @param array<string,mixed> $row @param array{base:int,servicio:int,transporte:int,total:int,doble:bool,motivos:list<string>} $amounts
+   * @param array<string,mixed> $ticket @param array<string,mixed> $actor
    */
-  private function deliveryActCreateReport(SchemaInspector $schema, int $actId, array $row, bool $withTransport, array $ticket, array $actor, string $employeeId, int $now, string $nowSql): string
+  private function deliveryActCreateReport(SchemaInspector $schema, int $actId, array $row, array $amounts, array $ticket, array $actor, string $employeeId, int $now, string $nowSql): string
   {
     $table = $this->db->table('jet_cct_reportes_administrativos');
     $reports = (int) ($ticket['reportes'] ?? 0);
     if (!$schema->tableExists($table) || $reports >= self::$deliveryActMaxReports) {
       return '';
     }
-    $config = $this->inventoryConfig();
-    $fee = InventoryBilling::fee($config);
-    if ($fee <= 0) {
+    if ($amounts['base'] <= 0) {
       throw new \DomainException('No se pudo calcular la tarifa de la entrega. Revisa salario, días de trabajo y porcentaje en la configuración del sistema.');
     }
-    $transport = $withTransport ? InventoryBilling::transport($config) : 0;
+    $fee = $amounts['servicio'];
+    $transport = $amounts['transporte'];
     $text = static fn(string $key): string => trim((string) ($row[$key] ?? ''));
     $request = $this->correctiveReviewFirstText([$ticket['numero_solicitud'] ?? '', $ticket['id_estudio_aseguradora'] ?? '']);
     $this->db->insert($table, $schema->filterTableData($table, [
@@ -580,7 +582,7 @@ trait HandlesDeliveryActActions
       'id_ticket' => (string) ($ticket['_ID'] ?? ''), 'id_empleado' => $employeeId, 'creador' => $actor['name'] ?? Auth::user(),
       'fecha' => $now, 'fecha_revision' => $now, 'fecha_ticket' => trim((string) ($ticket['fecha'] ?? '')), 'fue_pagado' => 'No', 'exportado' => 'No',
       'categoria' => self::$deliveryActReportCategory,
-      'descripcion' => 'Contrato #' . ($text('contrato') !== '' ? $text('contrato') : 'No asignado') . ' con asegurable #' . ($request !== '' ? $request : 'No asignado') . ': Se hace la entrega formal del inmueble al nuevo arrendatario.',
+      'descripcion' => 'Contrato #' . ($text('contrato') !== '' ? $text('contrato') : 'No asignado') . ' con asegurable #' . ($request !== '' ? $request : 'No asignado') . ': Se hace la entrega formal del inmueble al nuevo arrendatario.' . ($amounts['doble'] ? ' Cobro doble: ' . implode(', ', $amounts['motivos']) . '.' : ''),
       'valor' => (string) ($fee + $transport), 'transporte' => (string) $transport, 'valor_mantenimiento' => (string) $fee, 'valor_revision' => (string) $fee,
       'sucursal' => $text('sucursal'), 'contrato' => $text('contrato'), 'inmueble' => $text('inmueble'), 'arrendatario' => $text('arrendatario'),
       'id_contrato' => $text('id_contrato'), 'id_inmueble' => $text('id_inmueble'), 'id_acta_entrega' => (string) $actId,
@@ -596,6 +598,23 @@ trait HandlesDeliveryActActions
       $this->db->update($tickets, $ticketUpdate, ['_ID' => (int) ($ticket['_ID'] ?? 0)]);
     }
     return ' Reporte administrativo #' . $reportId . ' por ' . $this->format_cop_currency($fee + $transport) . '.';
+  }
+
+  /**
+   * Cobro de la entrega con las reglas del inventario: amoblado, pisos y habitaciones del inventario del contrato o, si
+   * no los tiene, del inmueble.
+   * @param array<string,mixed> $context @return array{base:int,servicio:int,transporte:int,total:int,doble:bool,motivos:list<string>}
+   */
+  private function deliveryActAmounts(array $context, bool $withTransport): array
+  {
+    $inventory = (array) ($context['inventory'] ?? []);
+    $property = (array) ($context['property'] ?? []);
+    $category = trim((string) ($inventory['categoria_inventario'] ?? ''));
+    if ($category === '' && strcasecmp(trim((string) ($property['amoblado'] ?? '')), 'Si') === 0) {
+      $category = InventorySchema::FURNISHED;
+    }
+    $rooms = trim((string) ($inventory['cantidad_habitaciones'] ?? '')) !== '' ? $inventory['cantidad_habitaciones'] : ($property['habitaciones'] ?? 0);
+    return InventoryBilling::amounts($this->inventoryConfig(), $category, $inventory['cantidad_pisos'] ?? 1, $withTransport, $rooms);
   }
 
   /** Aviso interno (Notificaciones internas › Entregas). @param array<string,mixed> $row @param array<string,mixed> $ticket @param array<string,mixed> $actor */

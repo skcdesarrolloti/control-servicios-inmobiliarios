@@ -33,15 +33,17 @@ final class InventoryBilling
 
   /**
    * @param array<string,mixed> $config
-   * @return array{base:int,servicio:int,transporte:int,total:int,doble:bool}
+   * Doble si es amoblado, tiene 2 pisos o más o más de 3 habitaciones (InventorySchema::doubleCharge), una sola vez.
+   * @return array{base:int,servicio:int,transporte:int,total:int,doble:bool,motivos:list<string>}
    */
-  public static function amounts(array $config, string $category, mixed $floors, bool $withTransport): array
+  public static function amounts(array $config, string $category, mixed $floors, bool $withTransport, mixed $rooms = 0): array
   {
     $base = self::fee($config);
-    $double = InventorySchema::doubleCharge($category, $floors);
+    $reasons = InventorySchema::doubleChargeReasons($category, $floors, $rooms);
+    $double = $reasons !== [];
     $service = $double ? $base * 2 : $base;
     $transport = $withTransport ? self::transport($config) : 0;
-    return ['base' => $base, 'servicio' => $service, 'transporte' => $transport, 'total' => $service + $transport, 'doble' => $double];
+    return ['base' => $base, 'servicio' => $service, 'transporte' => $transport, 'total' => $service + $transport, 'doble' => $double, 'motivos' => $reasons];
   }
 
   public static function description(string $contract, string $request): string

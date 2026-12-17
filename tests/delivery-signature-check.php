@@ -221,6 +221,12 @@ $assert((float) $db->getVar('SELECT fondo_pph FROM wp_jet_cct_puntos_pph WHERE _
 $assert((int) $db->getVar('SELECT COUNT(*) FROM wp_jet_cct_historial_puntos_pph') === 1 && (int) $db->getVar('SELECT COUNT(*) FROM wp_jet_cct_historial_fondos_pph') === 1, 'Historiales del PPH.');
 $report = $db->getRow('SELECT * FROM wp_jet_cct_reportes_administrativos LIMIT 1');
 $assert($report['categoria'] === 'Entrega' && $report['valor'] === (string) (56767 + 8000) && $report['transporte'] === '8000' && str_contains($report['descripcion'], 'asegurable #A-1') && $report['id_acta_entrega'] === (string) $act['_ID'], 'Reporte de la entrega: ' . json_encode($report));
+// Cobro doble de la entrega con las reglas del inventario: amoblado, 2 pisos o más, más de 3 habitaciones (una sola vez).
+$amountsFor = static fn(array $inventory, array $property = []): array => $call('deliveryActAmounts', ['inventory' => $inventory, 'property' => $property], false);
+$assert($amountsFor(['cantidad_habitaciones' => '3'])['servicio'] === 56767 && !$amountsFor(['cantidad_habitaciones' => '3'])['doble'], '3 habitaciones: cobro normal.');
+$assert($amountsFor(['cantidad_habitaciones' => '4'])['servicio'] === 56767 * 2 && $amountsFor(['cantidad_habitaciones' => '4'])['motivos'] === ['4 habitaciones o más'], 'Más de 3 habitaciones: doble.');
+$assert($amountsFor(['categoria_inventario' => 'Amoblado', 'cantidad_pisos' => '2', 'cantidad_habitaciones' => '5'])['servicio'] === 56767 * 2 && count($amountsFor(['categoria_inventario' => 'Amoblado', 'cantidad_pisos' => '2', 'cantidad_habitaciones' => '5'])['motivos']) === 3, 'Varias condiciones: se duplica una sola vez.');
+$assert($amountsFor([], ['habitaciones' => '4'])['doble'] && $amountsFor([], ['amoblado' => 'Si'])['motivos'] === ['amoblado'], 'Sin datos en el inventario toma las habitaciones y el amoblado del inmueble.');
 $assert($db->getVar('SELECT estado FROM wp_jet_cct_inmuebles WHERE _ID = 55') === 'Arrendado' && $db->getVar('SELECT estado_contrato FROM wp_jet_cct_estudios_aseguradoras WHERE _ID = 77') === 'Entregado', 'Inmueble arrendado y estudio entregado.');
 $unpublish = $db->getRow('SELECT * FROM wp_jet_cct_despublicaciones LIMIT 1');
 $assert($unpublish['estado'] === 'Arrendado' && $unpublish['actualizaciones'] === '6' && $unpublish['id_empleado_dueno'] === '99', 'Despublicación.');

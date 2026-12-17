@@ -99,7 +99,9 @@ hacía el JetForm, sin el hook `entregar-inmueble`:
 
 reporte administrativo categoría **Entrega**, solo si el caso tiene menos de 2 reportes (como el
 hook `reporte-administrativos-unificado`). Tarifa: la misma base del inventario (`InventoryBilling::fee`: salario /
-días de trabajo × porcentaje) sin duplicar, más transporte opcional (`valor_transporte` × 2). *Supuesto: ajustar si
+días de trabajo × porcentaje), **doble** con las mismas reglas del inventario (Amoblado, 2 pisos o más o más de 3
+habitaciones, una sola vez; los datos salen del inventario del contrato o, si faltan, del inmueble), más transporte
+opcional (`valor_transporte` × 2). El formulario del acta muestra el valor y el motivo del doble. *Supuesto: ajustar si
 la tarifa de la entrega es otra.*
 
 

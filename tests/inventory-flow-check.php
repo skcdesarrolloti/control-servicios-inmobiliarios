@@ -22,7 +22,7 @@ $config = ['salario' => '1750905', 'dias_trabajo' => '30', 'porcentaje_smlmv_ent
 $assert(InventoryBilling::fee($config) === 76456, 'La tarifa no coincide con la actual.');
 $assert(InventoryBilling::fee(['salario' => '2000000'] + $config) === 87333, 'La tarifa debe seguir al salario.');
 $assert(InventoryBilling::fee(['porcentaje_smlmv_entre_rec' => '131'] + $config) === 76456, 'El porcentaje escrito como 131 también vale.');
-$assert(InventoryBilling::amounts($config, 'Amoblado', 3, true) === ['base' => 76456, 'servicio' => 152912, 'transporte' => 8000, 'total' => 160912, 'doble' => true], 'Amoblado y varios pisos duplica una sola vez.');
+$assert(InventoryBilling::amounts($config, 'Amoblado', 3, true) === ['base' => 76456, 'servicio' => 152912, 'transporte' => 8000, 'total' => 160912, 'doble' => true, 'motivos' => ['amoblado', '2 pisos o más']], 'Amoblado y varios pisos duplica una sola vez.');
 $assert(InventoryBilling::amounts($config, 'No amoblado', 1, false)['total'] === 76456, 'Sin transporte.');
 
 // Esquema SQLite con las columnas reales que usa el flujo --------------------
@@ -357,6 +357,13 @@ $assert($reloaded['data']['habitacion_pisos'] === [1, 1] && $reloaded['data']['t
 $single = InventoryInput::parse(json_decode($payload(['tipo_de_inmueble' => 'Local', 'cantidad_habitaciones' => '3'], ['habitacion_principal' => ['rows' => [['d' => 'Puerta']]], 'sala' => ['rows' => [['d' => 'Pisos', 'p' => '3']]]]), true), ['types' => ['Nuevo'], 'categories' => ['No amoblado']], true);
 $assert($single['columns']['cantidad_habitaciones'] === '' && $single['columns']['habitacion_principal'] === '', 'Un local no guarda habitaciones.');
 $assert(InventorySchema::rowsFromStored($single['columns']['sala'], 'sala')[0]['p'] === '', 'Con un piso las filas no llevan piso.');
+
+// Cobro doble: amoblado, 2 pisos o más o más de 3 habitaciones; con varias condiciones, una sola vez.
+$billingConfig = ['salario' => '1300000', 'dias_trabajo' => '30', 'porcentaje_smlmv_entre_rec' => '1.31', 'valor_transporte' => '4000'];
+$base = InventoryBilling::fee($billingConfig);
+$assert(InventoryBilling::amounts($billingConfig, 'No amoblado', 1, false, 3)['servicio'] === $base, '3 habitaciones: normal.');
+$assert(InventoryBilling::amounts($billingConfig, 'No amoblado', 1, false, 4)['servicio'] === $base * 2, '4 habitaciones: doble.');
+$assert(InventoryBilling::amounts($billingConfig, 'Amoblado', 2, true, 6)['total'] === $base * 2 + 8000, 'Amoblado, 2 pisos y 6 habitaciones: doble una sola vez, más transporte.');
 
 // Listado de Proceso de entrega.
 $list = new class($db, $inspector) {

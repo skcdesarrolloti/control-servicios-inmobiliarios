@@ -198,9 +198,32 @@ final class InventorySchema
   }
 
   /** El servicio se cobra doble si es amoblado o tiene 2 pisos o más. Con ambas condiciones se duplica una sola vez. */
-  public static function doubleCharge(string $category, mixed $floors): bool
+  /** Desde cuántas habitaciones el cobro del inventario y de la entrega es doble (más de 3). */
+  public const DOUBLE_CHARGE_ROOMS = 4;
+
+  /**
+   * Cobro doble del inventario y del acta de entrega: amoblado, 2 pisos o más, o más de 3 habitaciones. Si cumple varias,
+   * se duplica una sola vez.
+   */
+  public static function doubleCharge(string $category, mixed $floors, mixed $rooms = 0): bool
   {
-    return strcasecmp(trim($category), self::FURNISHED) === 0 || self::floors($floors) >= 2;
+    return self::doubleChargeReasons($category, $floors, $rooms) !== [];
+  }
+
+  /** Motivos del cobro doble, para mostrarlos ("amoblado", "2 pisos o más", "4 habitaciones o más"). @return list<string> */
+  public static function doubleChargeReasons(string $category, mixed $floors, mixed $rooms = 0): array
+  {
+    $reasons = [];
+    if (strcasecmp(trim($category), self::FURNISHED) === 0) {
+      $reasons[] = 'amoblado';
+    }
+    if (self::floors($floors) >= 2) {
+      $reasons[] = '2 pisos o más';
+    }
+    if ((is_numeric($rooms) ? (int) $rooms : 0) >= self::DOUBLE_CHARGE_ROOMS) {
+      $reasons[] = self::DOUBLE_CHARGE_ROOMS . ' habitaciones o más';
+    }
+    return $reasons;
   }
 
   /**

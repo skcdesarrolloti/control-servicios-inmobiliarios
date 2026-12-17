@@ -410,7 +410,7 @@ trait HandlesInventoryActions
     if ($count >= InventoryBilling::MAX_REPORTS_PER_CASE) {
       return ' No se generó reporte administrativo: el caso ya tiene ' . InventoryBilling::MAX_REPORTS_PER_CASE . '.';
     }
-    $amounts = InventoryBilling::amounts($this->inventoryConfig(), (string) ($inventory['categoria_inventario'] ?? ''), $inventory['cantidad_pisos'] ?? 1, $withTransport);
+    $amounts = InventoryBilling::amounts($this->inventoryConfig(), (string) ($inventory['categoria_inventario'] ?? ''), $inventory['cantidad_pisos'] ?? 1, $withTransport, $inventory['cantidad_habitaciones'] ?? 0);
     if ($amounts['base'] <= 0) {
       throw new \DomainException('No se pudo calcular la tarifa del servicio. Revisa salario, días de trabajo y porcentaje en la configuración del sistema.');
     }
@@ -523,7 +523,7 @@ trait HandlesInventoryActions
     if (!$report) {
       return '';
     }
-    $amounts = InventoryBilling::amounts($this->inventoryConfig(), (string) ($columns['categoria_inventario'] ?? ''), $columns['cantidad_pisos'] ?? 1, $withTransport);
+    $amounts = InventoryBilling::amounts($this->inventoryConfig(), (string) ($columns['categoria_inventario'] ?? ''), $columns['cantidad_pisos'] ?? 1, $withTransport, $columns['cantidad_habitaciones'] ?? 0);
     if ((int) ($report['valor'] ?? 0) === $amounts['total'] || $amounts['base'] <= 0) {
       return '';
     }

@@ -623,12 +623,17 @@
     }
 
     function billingHtml() {
-      var double = isFurnished() || Number(d("cantidad_pisos")) >= 2;
+      // Doble (una sola vez): amoblado, 2 pisos o más, o más de 3 habitaciones (InventorySchema::doubleCharge).
+      var reasons = [];
+      if (isFurnished()) reasons.push("amoblado");
+      if (Number(d("cantidad_pisos")) >= 2) reasons.push("2 pisos o más");
+      if (Number(d("cantidad_habitaciones")) >= 4) reasons.push("4 habitaciones o más");
+      var double = reasons.length > 0;
       var service = config.billing.base * (double ? 2 : 1);
       var transport = isYes("con_transporte") ? config.billing.transporte : 0;
       return '<div class="scm-inv-card scm-inv-billing"><h4>Reporte administrativo</h4><div class="scm-inv-grid">' +
         choice("¿Cobrar transporte?", "con_transporte", YES_NO) + "</div>" +
-        '<ul><li><span>Servicio' + (double ? " (doble: " + (isFurnished() ? "amoblado" : "2 pisos o más") + ")" : "") + "</span><strong>" + money(service) + "</strong></li>" +
+        '<ul><li><span>Servicio' + (double ? " (doble: " + reasons.join(", ") + ")" : "") + "</span><strong>" + money(service) + "</strong></li>" +
         "<li><span>Transporte</span><strong>" + money(transport) + "</strong></li>" +
         '<li class="is-total"><span>Total del reporte</span><strong>' + money(service + transport) + "</strong></li></ul>" +
         '<small>Máximo 2 reportes por caso. El valor final lo calcula el sistema con la tarifa vigente.</small></div>';
