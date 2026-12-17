@@ -174,7 +174,8 @@ final class InventoryPublicView
       $section = InventorySchema::sections()[$key];
       $rows = InventorySchema::rowsFromStored($row[$section['furniture']] ?? '', $section['furniture_suffix']);
       if ($rows !== []) {
-        $html .= '<div class="scm-inv-block"><h3>' . $this->h(InventorySchema::sectionLabel($key, $profile)) . '</h3>' . $this->table($rows, false) . '</div>';
+        $byFloor = InventorySchema::floors($row['cantidad_pisos'] ?? 1) > 1 && $section['group'] === 'general' && array_filter(array_column($rows, 'p')) !== [];
+        $html .= '<div class="scm-inv-block"><h3>' . $this->h(InventorySchema::sectionLabel($key, $profile)) . '</h3>' . $this->table($rows, false, $byFloor) . '</div>';
       }
     }
     return $html === '' ? '' : '<section class="scm-corrective-public-card scm-inv-section"><h2>Muebles y enseres</h2>' . $html . '</section>';

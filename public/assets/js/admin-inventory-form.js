@@ -129,6 +129,29 @@
       if (floorsCount() > 1) parts.push("Piso " + (state.sections[section.key].floor || "1"));
       return parts.join(" · ");
     }
+    // Áreas comunes que se registran por piso cuando el inmueble tiene varios (como en la revisión antes de la ocupación).
+    var PER_FLOOR = ["elementos_principales", "sala", "cocina_o_cafeteria", "patio", "balcon", "terraza", "oficina"];
+    function byFloor(section) {
+      return floorsCount() > 1 && !!section && section.group === "general" && PER_FLOOR.indexOf(section.key) !== -1;
+    }
+    function rowFloor(row) {
+      return String((row && row.p) || "1");
+    }
+    // Piso de la pestaña abierta (solo en las áreas comunes por piso).
+    function paneFloor() {
+      var pane = panes().find(function (p) { return p.id === paneId; });
+      return pane && pane.floor ? pane.floor : "";
+    }
+    function onFloor(row) {
+      var floor = paneFloor();
+      return !floor || rowFloor(row) === floor;
+    }
+    // Nombre en la pestaña: el piso ya lo dice el grupo.
+    function paneLabel(section) {
+      var base = profile().labels[section.key] || section.label;
+      if (section.group === "general") return base;
+      return [base].concat(state.data.tipos && state.data.tipos[section.key] ? [state.data.tipos[section.key]] : []).join(" · ");
+    }
     function visibleSections() {
       var p = profile();
       var byKey = {};
@@ -186,9 +209,37 @@
     }
     function panes() {
       var list = [{ id: "datos", label: "Datos" }, { id: "linderos", label: "Linderos" }];
-      visibleSections().forEach(function (section) {
-        list.push({ id: "s:" + section.key, label: sectionLabel(section), section: section, count: state.sections[section.key].rows.length + (isFurnished() ? state.furniture[section.key].length : 0) + (section.key === "elementos_electricos" ? electricalFromSections().length : 0) });
-      });
+      var sections = visibleSections();
+      var countOf = function (section, floor) {
+        var rows = state.sections[section.key].rows;
+        var furniture = isFurnished() ? state.furniture[section.key] : [];
+        if (floor) {
+          rows = rows.filter(function (r) { return rowFloor(r) === floor; });
+          furniture = furniture.filter(function (r) { return rowFloor(r) === floor; });
+        }
+        return rows.length + furniture.length + (section.key === "elementos_electricos" ? electricalFromSections().length : 0);
+      };
+      if (floorsCount() <= 1) {
+        sections.forEach(function (section) {
+          list.push({ id: "s:" + section.key, label: sectionLabel(section), section: section, count: countOf(section) });
+        });
+      } else {
+        // Como la revisión antes de la ocupación: por piso las áreas comunes (sala, cocina…) y sus habitaciones y baños;
+        // al final lo general del inmueble (garaje, depósito, eléctricos, otros).
+        for (var f = 1; f <= floorsCount(); f++) {
+          var floor = String(f);
+          sections.forEach(function (section) {
+            if (byFloor(section)) {
+              list.push({ id: "s:" + section.key + "@" + floor, label: paneLabel(section), section: section, floor: floor, group: "Piso " + floor, count: countOf(section, floor) });
+            } else if (section.group !== "general" && String(state.sections[section.key].floor || "1") === floor) {
+              list.push({ id: "s:" + section.key, label: paneLabel(section), section: section, group: "Piso " + floor, count: countOf(section) });
+            }
+          });
+        }
+        sections.forEach(function (section) {
+          if (section.group === "general" && !byFloor(section)) list.push({ id: "s:" + section.key, label: paneLabel(section), section: section, group: "General", count: countOf(section) });
+        });
+      }
       list.push({ id: "cierre", label: "Cierre" });
       return list;
     }
@@ -413,6 +464,7 @@
             return;
           }
           var targetRows = voiceTargetRows();
+          if (paneFloor()) voice.rows.forEach(function (row) { row.p = paneFloor(); });
           voice.added = voice.rows.slice();
           voice.added.forEach(function (row) { targetRows.push(row); });
           voiceSet("done");
@@ -525,7 +577,7 @@
       var suggestion = section ? suggestionsFor(section) : null;
       var materials = suggestion && suggestion.materials[row.d] ? suggestion.materials[row.d] : [];
       var listId = "scm-inv-m-" + key + "-" + index;
-      var withFloor = material && section && section.group === "general" && floorsCount() > 1;
+      var withFloor = material && section && section.group === "general" && floorsCount() > 1 && !paneFloor();
       return '<div class="scm-inv-row' + (withFloor ? " has-floor" : "") + '" data-row="' + index + '">' +
         (withFloor ? '<select class="scm-inv-p" data-f="p" aria-label="Piso">' + range(1, floorsCount()).map(function (n) { return '<option value="' + n + '"' + (String(row.p || "1") === n ? " selected" : "") + ">Piso " + n + "</option>"; }).join("") + "</select>" : "") +
         (kind === "furniture"
@@ -547,9 +599,10 @@
       return suggestion && suggestion.observations[name] ? suggestion.observations[name] : [];
     }
 
+    // Solo las filas del piso de la pestaña; cada una conserva su posición real (data-row) para editarla.
     function rowsBlock(kind, key, rows, material, section) {
       return '<div class="scm-inv-rows" data-rows="' + kind + ":" + esc(key) + '">' +
-        rows.map(function (row, index) { return rowHtml(kind, key, row, index, material, section); }).join("") + "</div>";
+        rows.map(function (row, index) { return onFloor(row) ? rowHtml(kind, key, row, index, material, section) : ""; }).join("") + "</div>";
     }
 
     function isOptionalSpace(section) {
@@ -558,11 +611,14 @@
     function paneSection(section) {
       var entry = state.sections[section.key];
       var suggestion = suggestionsFor(section);
-      var used = entry.rows.map(function (r) { return r.d; });
+      var floor = paneFloor();
+      var floorRows = entry.rows.filter(onFloor);
+      var used = floorRows.map(function (r) { return r.d; });
       var pending = suggestion.names.filter(function (n) { return used.indexOf(n) === -1; });
-      var multiFloor = Number(d("cantidad_pisos")) > 1;
+      // Con la pestaña de un piso no hace falta elegir el piso en cada fila.
+      var multiFloor = Number(d("cantidad_pisos")) > 1 && !floor;
       var others = visibleSections().filter(function (s) { return s.key !== section.key && state.sections[s.key].rows.length; });
-      var html = '<div class="scm-inv-card"><div class="scm-inv-card-head"><h4>' + esc(sectionLabel(section)) + "</h4>" +
+      var html = '<div class="scm-inv-card"><div class="scm-inv-card-head"><h4>' + esc(sectionLabel(section) + (floor ? " · Piso " + floor : "")) + "</h4>" +
         (isOptionalSpace(section) ? '<button type="button" class="scm-inv-link is-danger" data-space-remove="' + esc(section.key) + '">Quitar este espacio</button>' : "") + "</div>";
       if (section.group !== "general") {
         var types = section.group === "habitacion" ? catalog.roomTypes : catalog.bathTypes;
@@ -576,7 +632,7 @@
       html += '<div class="scm-inv-tools">' +
         '<button type="button" class="scm-inv-tool" data-row-add>+ Fila</button>' +
         voiceButton("sections:" + section.key) +
-        (entry.rows.length ? '<button type="button" class="scm-inv-tool" data-all-good>Todo en Bueno</button>' : "") +
+        (floorRows.length ? '<button type="button" class="scm-inv-tool" data-all-good>Todo en Bueno</button>' : "") +
         (others.length ? '<label class="scm-inv-copy"><span>Copiar elementos de</span><select data-copy-from><option value="">Elige un espacio</option>' + others.map(function (s) { return '<option value="' + esc(s.key) + '">' + esc(sectionLabel(s)) + "</option>"; }).join("") + "</select></label>" : "") +
         "</div>";
       // «+ Otros»: un elemento que no está en la lista; al guardar el inventario se agrega al glosario del espacio.
@@ -593,7 +649,7 @@
             }).join("") + "</ul><small>Se cambian desde la sección donde se registraron. Aquí agrega solo lo que no esté en ninguna sección, como el contador o la caja de fusibles.</small></div>"
           : '<p class="scm-inv-hint">Las tomas, interruptores, lámparas y demás eléctricos que registres en las otras secciones se agregan aquí solos.</p>';
       }
-      if (entry.rows.length) {
+      if (floorRows.length) {
         html += '<div class="scm-inv-head' + (section.group === "general" && multiFloor ? " has-floor" : "") + '">' + (section.group === "general" && multiFloor ? "<span>Piso</span>" : "") + '<span>Elemento</span><span>Cant.</span><span>Material</span><span>Estado</span><span>Observaciones</span><span></span></div>';
       } else {
         html += '<p class="scm-inv-hint">Aún no hay elementos. Toca los sugeridos de arriba, usa «+ Fila» o copia los de otro espacio.</p>';
@@ -606,20 +662,21 @@
     // Amoblado: muebles y enseres del mismo espacio, debajo de sus elementos.
     function furnitureBlock(section) {
       var rows = state.furniture[section.key];
+      var floorFurniture = rows.filter(onFloor);
       // Muebles que más se registran en este espacio y que aún no están en la lista.
-      var used = rows.map(function (r) { return plain(String(r.d || "").split("\n")[0]); });
+      var used = floorFurniture.map(function (r) { return plain(String(r.d || "").split("\n")[0]); });
       var pending = suggestionsFor(section).furniture.filter(function (n) {
         var key = plain(n);
         return !used.some(function (u) { return u === key || u.indexOf(key + " ") === 0; });
       });
       return '<div class="scm-inv-card scm-inv-furniture">' +
-        '<div class="scm-inv-card-head"><h4>Muebles y enseres <small>' + rows.length + "</small></h4></div>" +
+        '<div class="scm-inv-card-head"><h4>Muebles y enseres <small>' + floorFurniture.length + "</small></h4></div>" +
         '<p class="scm-inv-hint">Un mueble o enser por fila. En la descripción incluye lo que lo identifica: marca, color, material o tamaño (ej.: «Nevera Mabe 2 puertas gris», «Cucharas metálicas»).</p>' +
         '<div class="scm-inv-tools"><button type="button" class="scm-inv-tool" data-furniture-add="' + esc(section.key) + '">+ Mueble o enser</button>' + voiceButton("furniture:" + section.key) +
-        (rows.length ? '<button type="button" class="scm-inv-tool" data-furniture-all-good="' + esc(section.key) + '">Todo en Bueno</button>' : "") + "</div>" +
+        (floorFurniture.length ? '<button type="button" class="scm-inv-tool" data-furniture-all-good="' + esc(section.key) + '">Todo en Bueno</button>' : "") + "</div>" +
         (pending.length ? '<div class="scm-inv-chips"><span>Agregar rápido:</span>' + pending.map(function (n) { return '<button type="button" data-furniture-item="' + esc(n) + '" data-furniture-key="' + esc(section.key) + '">' + esc(n) + "</button>"; }).join("") + "</div>" : "") +
         voicePanel("furniture:" + section.key) +
-        (rows.length ? '<div class="scm-inv-head"><span>Mueble o enser</span><span>Cant.</span><span>Estado</span><span>Observaciones</span><span></span></div>' : "") +
+        (floorFurniture.length ? '<div class="scm-inv-head"><span>Mueble o enser</span><span>Cant.</span><span>Estado</span><span>Observaciones</span><span></span></div>' : "") +
         rowsBlock("furniture", section.key, rows, false, null) + "</div>";
     }
 
@@ -678,12 +735,13 @@
       root.innerHTML =
         '<div data-draft-banner></div>' +
         '<nav class="scm-inv-nav" data-pane-nav aria-label="Pasos del inventario">' + list.map(function (p, position) {
+          var groupLabel = p.group && (position === 0 || list[position - 1].group !== p.group) ? '<span class="scm-inv-nav-group">' + esc(p.group) + "</span>" : "";
           var cls = (p.id === paneId ? "is-active " : "") + (p.count ? "is-done " : "") + (errorPanes[p.id] ? "has-error" : "");
-          return '<button type="button" data-pane="' + esc(p.id) + '" class="' + cls.trim() + '"' + (p.id === paneId ? ' aria-current="step"' : "") + ' title="Paso ' + (position + 1) + " de " + list.length + '">' + esc(p.label) + (p.count ? " <small>" + p.count + "</small>" : "") + "</button>";
+          return groupLabel + '<button type="button" data-pane="' + esc(p.id) + '" class="' + cls.trim() + '"' + (p.id === paneId ? ' aria-current="step"' : "") + ' title="Paso ' + (position + 1) + " de " + list.length + '">' + esc(p.label) + (p.count ? " <small>" + p.count + "</small>" : "") + "</button>";
         }).join("") +
         (hidden.length ? '<button type="button" class="scm-inv-add-space" data-space-open aria-expanded="' + spacePicker + '">+ Agregar espacio</button>' : "") + "</nav>" +
         (spacePicker ? spacePickerHtml(hidden) : "") +
-        '<datalist id="scm-inv-qty">' + ["1", "2", "3", "4", "5", "6", "Todo el inmueble", "Todo el espacio", "Nada"].map(function (q) { return '<option value="' + q + '">'; }).join("") + "</datalist>" +
+        '<datalist id="scm-inv-qty">' + ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "Todo el espacio", "Todo el inmueble", "Un juego", "Nada"].map(function (q) { return '<option value="' + q + '">'; }).join("") + "</datalist>" +
         (paneErrors.length ? '<div class="scm-inv-banner is-warn" role="alert"><span>Para guardar falta en este paso: ' + esc(paneErrors.map(function (e) { return e.text; }).join(", ")) + ".</span></div>" : "") +
         '<div class="scm-inv-pane">' + body + "</div>" +
         '<footer class="scm-inv-footer"><div class="scm-inv-status"><span class="scm-inv-progress">Paso ' + (index + 1) + " de " + list.length + '</span><span class="scm-inv-saved" data-draft-status></span>' +
@@ -964,8 +1022,8 @@
     }
 
     function newRow(name, section) {
-      var suggestion = section ? suggestionsFor(section) : null;
-      return { p: "1", d: name || "", c: suggestion && suggestion.quantities[name] ? suggestion.quantities[name] : "", m: suggestion && suggestion.materials[name] && suggestion.materials[name][0] ? suggestion.materials[name][0] : "", e: "Bueno", o: "" };
+      // Fila nueva solo con el elemento: cantidad, material y observaciones se eligen al tocar el campo.
+      return { p: paneFloor() || "1", d: name || "", c: "", m: "", e: "Bueno", o: "" };
     }
 
     form.addEventListener("input", function (event) {
@@ -1036,6 +1094,25 @@
       });
       return out;
     }
+    var BASE_MATERIALS = ["Madera", "Aluminio", "Vidrio", "Aluminio y vidrio", "Cerámica", "Porcelanato", "Concreto", "Pañete, estuco y pintura", "Drywall", "PVC", "Acero inoxidable", "Metálico", "Hierro", "Mármol", "Granito", "Laminado", "Plástico", "Policarbonato", "Polímero termoplástico", "Loza", "Cobre", "Tela"];
+    var allMaterialsCache = null;
+    // Materiales aprendidos de los inventarios anteriores (de cualquier elemento) más una lista base, sin repetir.
+    function allMaterials() {
+      if (allMaterialsCache) return allMaterialsCache;
+      var seen = {};
+      var out = [];
+      var add = function (value) {
+        var key = plain(value);
+        if (value && !seen[key]) { seen[key] = true; out.push(String(value)); }
+      };
+      Object.keys(catalog.suggestions || {}).forEach(function (bucket) {
+        var materials = (catalog.suggestions[bucket] || {}).materials || {};
+        Object.keys(materials).forEach(function (name) { (materials[name] || []).forEach(add); });
+      });
+      BASE_MATERIALS.forEach(add);
+      allMaterialsCache = out.slice(0, 80);
+      return allMaterialsCache;
+    }
     function suggestOpen(input) {
       suggestClose();
       if (!input.isConnected || !input.offsetParent) return;
@@ -1050,7 +1127,13 @@
       var groups = [
         { title: field === "c" ? "Cantidades" : field === "d" ? "Elementos frecuentes" : "Más usados para este elemento", values: learned.filter(match) },
         { title: "Ya usados en este inventario", values: used.filter(match) }
-      ].filter(function (g) { return g.values.length; });
+      ];
+      // Material: además de los del elemento, todos los materiales conocidos, para que siempre haya opciones al tocar.
+      if (field === "m") {
+        var shown = learned.concat(used).map(plain);
+        groups.push({ title: "Otros materiales", values: allMaterials().filter(function (v) { return shown.indexOf(plain(v)) === -1 && match(v); }) });
+      }
+      groups = groups.filter(function (g) { return g.values.length; });
       if (!groups.length) return;
       var box = document.createElement("div");
       box.className = "scm-inv-suggest";
@@ -1161,7 +1244,7 @@
         changed();
       } else if (target.matches("[data-copy-from]") && target.value) {
         var section = currentSection();
-        state.sections[target.value].rows.forEach(function (row) { state.sections[section.key].rows.push(Object.assign({}, row)); });
+        state.sections[target.value].rows.forEach(function (row) { state.sections[section.key].rows.push(Object.assign({}, row, paneFloor() ? { p: paneFloor() } : {})); });
         render();
         changed();
       } else if (target.matches("[data-space-pick]")) {
@@ -1335,27 +1418,27 @@
       if (button.hasAttribute("data-add-other-ok")) { commitOtherItem(button.closest(".scm-inv-other-editor")); return; }
       if (button.hasAttribute("data-add-other-cancel")) { render(); return; }
       if (button.hasAttribute("data-add-all")) {
-        var used = state.sections[section.key].rows.map(function (r) { return r.d; });
+        var used = state.sections[section.key].rows.filter(onFloor).map(function (r) { return r.d; });
         suggestionsFor(section).names.filter(function (n) { return used.indexOf(n) === -1; }).slice(0, 40).forEach(function (n) { state.sections[section.key].rows.push(newRow(n, section)); });
         render();
         changed();
         return;
       }
-      if (button.hasAttribute("data-all-good")) { state.sections[section.key].rows.forEach(function (r) { r.e = "Bueno"; }); render(); changed(); return; }
+      if (button.hasAttribute("data-all-good")) { state.sections[section.key].rows.filter(onFloor).forEach(function (r) { r.e = "Bueno"; }); render(); changed(); return; }
       if (button.dataset.furnitureItem) {
-        state.furniture[button.dataset.furnitureKey].push({ d: button.dataset.furnitureItem, c: "", m: "", e: "Bueno", o: "" });
+        state.furniture[button.dataset.furnitureKey].push({ p: paneFloor(), d: button.dataset.furnitureItem, c: "", m: "", e: "Bueno", o: "" });
         render();
         changed();
         return;
       }
       if (button.dataset.furnitureAllGood) {
-        state.furniture[button.dataset.furnitureAllGood].forEach(function (r) { r.e = "Bueno"; });
+        state.furniture[button.dataset.furnitureAllGood].filter(onFloor).forEach(function (r) { r.e = "Bueno"; });
         render();
         changed();
         return;
       }
       if (button.dataset.furnitureAdd) {
-        state.furniture[button.dataset.furnitureAdd].push({ d: "", c: "", m: "", e: "Bueno", o: "" });
+        state.furniture[button.dataset.furnitureAdd].push({ p: paneFloor(), d: "", c: "", m: "", e: "Bueno", o: "" });
         render();
         changed();
         return;

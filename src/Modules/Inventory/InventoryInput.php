@@ -92,7 +92,7 @@ final class InventoryInput
         $allowed = $section['group'] === 'habitacion' ? InventorySchema::ROOM_TYPES : InventorySchema::BATH_TYPES;
         $types[$key] = in_array($roomType, $allowed, true) ? $roomType : InventorySchema::defaultRoomType($section['group'], $section['index']);
       }
-      $furnitureRows = $furnished && $visible ? self::rows($furniture[$key] ?? [], false, false, $floors) : [];
+      $furnitureRows = $furnished && $visible ? self::rows($furniture[$key] ?? [], false, $floors > 1 && !$room, $floors) : [];
       $columns[$section['furniture']] = InventorySchema::rowsToStored($furnitureRows, $section['furniture_suffix'], false);
     }
     $columns['tipos_espacios'] = $types !== [] ? (string) json_encode($types, JSON_UNESCAPED_UNICODE) : '';

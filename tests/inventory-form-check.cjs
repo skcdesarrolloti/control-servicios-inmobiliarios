@@ -126,24 +126,34 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     await page.selectOption('select[data-room-count="habitacion:0"]', '1');
     await page.selectOption('select[data-room-count="habitacion:1"]', '1');
     names = await chips();
-    assert.ok(names.includes('Habitación 1 · Principal · Piso 1') && names.includes('Habitación 2 · Secundaria · Piso 2'), 'Rooms by floor: ' + names.join(' | '));
+    assert.ok(names.includes('Habitación 1 · Principal') && names.includes('Habitación 2 · Secundaria'), 'Rooms by floor: ' + names.join(' | '));
+    // Como la revisión: pestañas agrupadas por piso (áreas comunes, habitaciones y baños) y al final lo general.
+    assert.deepEqual(await page.$$eval('.scm-inv-nav-group', n => n.map(x => x.textContent)), ['Piso 1', 'Piso 2', 'General'], 'Tabs grouped by floor');
+    assert.equal(await page.locator('[data-pane="s:sala@1"]').count() + await page.locator('[data-pane="s:sala@2"]').count(), 2, 'Common areas once per floor');
     await go('Habitación 2');
     await page.selectOption('select[data-room-type="habitacion_dos"]', 'Estudio');
-    assert.ok((await chips()).includes('Habitación 2 · Estudio · Piso 2'), 'Room type in the title');
+    assert.ok((await chips()).includes('Habitación 2 · Estudio'), 'Room type in the title');
 
     // Sugerencias: material y cantidad aprendidos.
     await go('Sala, comedor');
     await page.locator('[data-add-item="Ventanas"]').click();
-    assert.equal(await page.inputValue('[data-rows="sections:sala"] [data-f="m"]'), 'Aluminio');
-    assert.equal(await page.inputValue('[data-rows="sections:sala"] [data-f="c"]'), '3');
+    // Una fila nueva solo trae el elemento: cantidad, material y observaciones se eligen al tocar el campo.
+    assert.equal(await page.inputValue('[data-rows="sections:sala"] [data-f="m"]'), '', 'No default material');
+    assert.equal(await page.inputValue('[data-rows="sections:sala"] [data-f="c"]'), '', 'No default quantity');
     assert.equal(await page.locator('[data-add-item="Ventanas"]').count(), 0, 'A used suggestion leaves the chips');
     const obsOptions = () => page.evaluate(() => [...document.querySelectorAll('[data-rows="sections:sala"] [data-row]:last-child .scm-inv-o + datalist option')].map(o => o.value));
     assert.deepEqual(await obsOptions(), ['Vidrio rayado', 'Sin seguro'], 'Learned observations are offered for the element');
     assert.equal(await page.inputValue('[data-rows="sections:sala"] [data-f="o"]'), '', 'Observation starts empty (saved as Ninguna)');
-    // Lista propia: aunque el material ya tenga valor, al tocarlo salen todas las opciones y se elige con un toque.
+    // Lista propia: al tocar el material salen primero los del elemento y después los demás materiales conocidos.
     const picks = () => page.evaluate(() => [...document.querySelectorAll('.scm-inv-suggest [data-suggest-pick]')].map(b => b.textContent));
     await page.locator('[data-rows="sections:sala"] [data-f="m"]').click();
-    assert.deepEqual(await picks(), ['Aluminio', 'PVC'], 'Material field with a value still lists every learned material');
+    const materialPicks = await picks();
+    assert.deepEqual(materialPicks.slice(0, 2), ['Aluminio', 'PVC'], 'Learned materials for the element first');
+    assert.ok(materialPicks.includes('Madera') && materialPicks.includes('Cerámica'), 'Other known materials are always offered');
+    // Cantidad: también lista al tocar.
+    await page.locator('[data-rows="sections:sala"] [data-f="c"]').click();
+    assert.ok((await picks()).includes('Todo el espacio') && (await picks()).includes('10'), 'Quantity options on click');
+    await page.locator('[data-rows="sections:sala"] [data-f="m"]').click();
     if (shots) await page.screenshot({ path: path.join(shots, 'inv-sugerencias.png') });
     await page.locator('.scm-inv-suggest [data-suggest-pick]', { hasText: 'PVC' }).click();
     assert.equal(await page.inputValue('[data-rows="sections:sala"] [data-f="m"]'), 'PVC', 'Picking a suggestion fills the field');
@@ -163,8 +173,8 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     assert.deepEqual(await obsOptions(), ['Con tope'], 'Typing the element refreshes its observation list');
     // También recomienda lo ya escrito en otras filas del inventario.
     await page.locator('[data-rows="sections:sala"] [data-row]:last-child [data-f="m"]').click();
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.scm-inv-suggest-group')].map(g => g.textContent)), ['Ya usados en este inventario'], 'Groups materials used in other rows');
-    assert.deepEqual(await picks(), ['Aluminio'], 'Offers the material typed in another row');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.scm-inv-suggest-group')].map(g => g.textContent)), ['Ya usados en este inventario', 'Otros materiales'], 'Groups materials used in other rows');
+    assert.equal((await picks())[0], 'Aluminio', 'Offers the material typed in another row first');
     // Lista larga: cabe en la pantalla y se desplaza por dentro.
     await page.evaluate(() => { const l = document.getElementById(document.querySelector('[data-rows="sections:sala"] [data-row]:last-child [data-f="m"]').getAttribute('data-suggest')); l.innerHTML = Array.from({ length: 40 }, (_, i) => '<option value="Material ' + i + '">').join(''); });
     await page.locator('[data-rows="sections:sala"] [data-row]:last-child [data-f="d"]').click();
@@ -174,7 +184,7 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     if (shots) await page.screenshot({ path: path.join(shots, 'inv-sugerencias-larga.png') });
     await page.locator('[data-rows="sections:sala"] [data-row]:last-child [data-f="d"]').click();
     await page.locator('[data-rows="sections:sala"] [data-row]:last-child [data-row-remove]').click();
-    await page.selectOption('[data-rows="sections:sala"] [data-f="p"]', '2');
+    assert.equal(await page.locator('[data-rows="sections:sala"] [data-f="p"]').count(), 0, 'A floor tab needs no floor per row');
     await page.locator('[data-rows="sections:sala"] [data-state="Regular"]').click();
     await page.locator('[data-rows="sections:sala"] [data-f="o"]').fill('Vidrio "rayado"');
     if (shots) await page.screenshot({ path: path.join(shots, 'inv-2-seccion.png'), fullPage: true });
@@ -245,6 +255,11 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     assert.ok((await page.getAttribute('[data-pane="datos"]', 'class')).includes('has-error'), 'Marks the step with errors');
     await pick('tiene_delegado', 'No');
     assert.equal(await page.locator('.is-missing').count(), 0, 'The mark clears once answered');
+    // Piso 2: su propia pestaña de sala; solo muestra sus filas y lo agregado ahí queda en el piso 2.
+    await page.locator('[data-pane="s:sala@2"]').click();
+    assert.equal(await page.locator('[data-rows="sections:sala"] [data-row]').count(), 0, 'Floor 2 tab shows only its rows');
+    await page.locator('[data-add-item="Puertas"]').click();
+    assert.equal(await page.locator('[data-rows="sections:sala"] [data-row]').count(), 1, 'Added on floor 2');
     // «+ Otros»: el elemento escrito se agrega bien escrito como fila y va en «nuevos» para el glosario.
     await go('Sala, comedor');
     const salaRows = await page.locator('[data-row]:has(input[data-f="d"])').count();
@@ -272,7 +287,8 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     assert.ok(created, 'Create was sent');
     const sent = JSON.parse(created.payload);
     assert.equal(sent.sections.sala.rows[0].e, 'Regular');
-    assert.equal(sent.sections.sala.rows[0].p, '2', 'Row floor is sent');
+    assert.equal(sent.sections.sala.rows[0].p, '1', 'Row floor is sent');
+    assert.ok(sent.sections.sala.rows.some(r => r.d === 'Puertas' && r.p === '2'), 'A row added on the floor 2 tab is sent with floor 2');
     assert.equal(sent.sections.habitacion_dos.floor, '2', 'Room floor is sent');
     assert.equal(sent.data.tipos.habitacion_dos, 'Estudio', 'Room type is sent');
     assert.equal(sent.sections.sala.rows[0].o, 'Vidrio "rayado"');

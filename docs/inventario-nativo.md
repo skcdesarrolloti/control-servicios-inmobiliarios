@@ -89,7 +89,11 @@ El estado viaja como un solo JSON: un inventario amoblado supera `max_input_vars
   él; indicador "Paso X de N"; al intentar guardar se marcan en rojo los campos y pestañas que faltan y se desmarcan al
   completarlos; quitar una fila se puede deshacer. En el documento el estado sale con color (Bueno verde, Regular amarillo,
   Malo rojo).
-- Pisos: con varios pisos se indica cuántas habitaciones y baños hay en cada piso. Cada uno guarda su piso (`piso_habitacion_*`,
+- Pisos: con varios pisos las pestañas se agrupan como en la revisión antes de la ocupación: **Piso 1, Piso 2…** con sus
+  áreas comunes (elementos principales, sala, cocina, patio, balcón, terraza, oficina; una pestaña por piso que solo
+  muestra y agrega las filas de ese piso, sin elegir el piso en cada fila) y sus habitaciones y baños, y al final
+  **General** (garaje, depósito, bodega, eléctricos, otros, baño de emergencia). Los muebles también guardan su piso.
+  Con varios pisos se indica cuántas habitaciones y baños hay en cada piso. Cada uno guarda su piso (`piso_habitacion_*`,
   `piso_bano_*`) y su tipo (`tipos_espacios`, JSON). En las áreas comunes cada fila guarda su piso (`piso_<sufijo>` dentro de la fila).
 - Eléctricos: lo que se registra como eléctrico en cualquier sección (tomas, interruptores, lámparas, apliques…, comparado
   con el glosario 668 en singular o plural) se copia solo a Elementos eléctricos al guardar, con el lugar donde está. Esas
@@ -103,10 +107,11 @@ El estado viaja como un solo JSON: un inventario amoblado supera `max_input_vars
 - Los campos de fila (elemento, cantidad, material, observaciones) usan una lista propia (`data-suggest` → `.scm-inv-suggest`),
   no la del navegador: esa se filtraba por el valor ya escrito y, con "Madera" puesto, no mostraba nada. Al tocar el campo salen
   todas las opciones (la actual con ✓), al escribir se filtran y se eligen con un toque o con flechas + Enter. Los materiales
-  también se agrupan sin variantes de tilde u ortografía. Una fila nueva trae cantidad solo si hay una aprendida y la observación
-  vacía (se guarda como "Ninguna").
-- La lista tiene dos grupos: "Más usados para este elemento" (lo aprendido) y "Ya usados en este inventario" (materiales u
-  observaciones escritos en otras filas de cualquier espacio, sin repetir). Va en el `body` con posición fija: se abre hacia
+  también se agrupan sin variantes de tilde u ortografía. Una fila nueva solo trae el elemento: cantidad, material y observación
+  vacíos (se eligen al tocar el campo; la observación vacía se guarda como "Ninguna").
+- La lista tiene estos grupos: "Más usados para este elemento" (lo aprendido), "Ya usados en este inventario" (materiales u
+  observaciones escritos en otras filas de cualquier espacio, sin repetir) y, en Material, "Otros materiales" (los aprendidos de
+  cualquier elemento y una lista base), así siempre hay opciones; Cantidad ofrece 1 a 10, "Todo el espacio", "Un juego"… Va en el `body` con posición fija: se abre hacia
   abajo o hacia arriba según el espacio, mide como máximo 320 px, se desplaza por dentro y sigue al campo al desplazar la página.
 - Dictado: el micrófono lo permite `Permissions-Policy: microphone=(self)` en `public/.htaccess` (antes estaba en `()` y el
   navegador lo bloqueaba siempre). Requiere `MINIMAX_API_KEY` en el `.env` del servidor (la misma del asistente de crear caso). Con el plan de suscripción
