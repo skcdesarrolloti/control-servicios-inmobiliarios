@@ -84,15 +84,19 @@ final class OwnerCreditPromissoryDocument
 
     if ($signed) {
       $verification = $signature['verification'] ?? [];
+      // El código usado (ya consumido) y el contacto al que se envió, para la auditoría; las firmas anteriores no lo tienen.
+      $otpEmail = ($verification['channel'] ?? '') === 'email';
+      $otpTo = $otpEmail ? (string) ($row['owner_email'] ?? '') : (string) ($row['owner_phone'] ?? '');
+      $otpCode = (string) ($verification['code'] ?? '');
       $html .= '<section class="scm-acta-signature-certificate scm-owner-credit-keep">'
         . '<div class="scm-acta-certificate-head"><h2>Firma<br>Electrónica</h2><div><strong>DOCUMENTO FINALIZADO</strong><p>' . $e(date('d/m/Y H:i:s', (int) $row['signed_at'])) . ' (Colombia)</p><p>ID: ' . $e($payload['number']) . '</p></div></div>'
         . '<div class="scm-acta-certificate-row"><div class="scm-acta-signature-mark"><p class="scm-acta-typed-signature">' . $e($signature['name'] ?? '') . '</p><small>Nombre escrito como firma</small></div>'
         . '<div class="scm-acta-signature-contact"><strong>' . $e($signature['name'] ?? '') . '</strong><p>DEUDOR · MUTUARIO</p><p>C.C. No. ' . $e($signature['document'] ?? '') . '</p></div></div>'
         . '<div class="scm-acta-certificate-consent">' . $e($signature['consent_text'] ?? '') . '</div>'
-        . '<h3 class="scm-acta-audit-title">PISTA DE AUDITORÍA</h3><dl class="scm-acta-audit">'
+        . '<h3 class="scm-acta-audit-title">PISTA DE AUDITORÍA (hora de Colombia)</h3><dl class="scm-acta-audit">'
         . '<div><dt>' . $e(date('d/m/Y H:i:s', (int) $payload['created_at'])) . '</dt><dd>Documento enviado para firma por ' . $e($payload['actor']['name'] ?? '') . '.</dd></div>'
-        . (!empty($verification['requested_at']) ? '<div><dt>' . $e(date('d/m/Y H:i:s', (int) $verification['requested_at'])) . '</dt><dd>Código solicitado por ' . $e(($verification['channel'] ?? '') === 'email' ? 'correo electrónico' : 'WhatsApp') . '.</dd></div>' : '')
-        . (!empty($verification['verified_at']) ? '<div><dt>' . $e(date('d/m/Y H:i:s', (int) $verification['verified_at'])) . '</dt><dd>Código validado y aceptación expresa registrada.</dd></div>' : '')
+        . (!empty($verification['requested_at']) ? '<div><dt>' . $e(date('d/m/Y H:i:s', (int) $verification['requested_at'])) . '</dt><dd>' . ($otpCode !== '' ? 'Código <strong>' . $e($otpCode) . '</strong> enviado' : 'Código solicitado') . ' por ' . ($otpEmail ? 'correo electrónico' : 'WhatsApp') . ($otpTo !== '' ? ' a ' . $e($otpTo) : '') . '.</dd></div>' : '')
+        . (!empty($verification['verified_at']) ? '<div><dt>' . $e(date('d/m/Y H:i:s', (int) $verification['verified_at'])) . '</dt><dd>' . ($otpCode !== '' ? 'Código ' . $e($otpCode) . ' validado' : 'Código validado') . ' y aceptación expresa registrada.</dd></div>' : '')
         . '<div><dt>' . $e(date('d/m/Y H:i:s', (int) $row['signed_at'])) . '</dt><dd>Firmado por ' . $e($signature['name'] ?? '') . (!empty($signature['ip']) ? ' (IP: ' . $e($signature['ip']) . ')' : '') . '. Documento finalizado.</dd></div>'
         . '</dl></section>';
     }

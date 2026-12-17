@@ -124,7 +124,7 @@ Al firmar, el código **ya validado y consumido** queda en la evidencia de la fi
 protegida por su HMAC) y en la pista de auditoría del documento, con el correo o celular al que se envió: "Código 482913
 enviado por correo a …" y "Código 482913 validado". Ese código ya no sirve para firmar de nuevo. Las horas de la
 auditoría son de Colombia (`APP_TIMEZONE=America/Bogota`). Lo mismo aplica al inventario y al acta de entrega, y el
-pagaré también guarda el código en su evidencia. Las firmas anteriores a este cambio no lo tienen.
+pagaré (que también lo muestra en su pista de auditoría). Las firmas anteriores a este cambio no lo tienen.
 
 Es **firma electrónica con trazo, verificación de contacto y aceptación**, no firma
 digital certificada ni validación documental de identidad. El código prueba acceso
