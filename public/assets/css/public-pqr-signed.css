@@ -207,13 +207,13 @@ body {
         }
 
         .scm-public-pqr-transfer-btn {
-          background: linear-gradient(135deg, #f59120, #db7d11);
+          background: linear-gradient(135deg, #d4490a, #c2410c);
           color: #fff;
           box-shadow: 0 10px 22px rgba(245, 145, 32, .24);
         }
 
         .scm-public-pqr-public-form button[type="submit"] {
-          background: linear-gradient(135deg, #f59120, #db7d11);
+          background: linear-gradient(135deg, #d4490a, #c2410c);
           color: #fff;
           box-shadow: 0 10px 22px rgba(245, 145, 32, .24);
         }

@@ -1980,9 +1980,9 @@ body,
 }
 
 #scm-app .scm-contact-view-edit-btn:hover {
-  background: #f59e0b !important;
+  background: #c2410c !important;
   color: #ffffff !important;
-  border-color: #f59e0b !important;
+  border-color: #c2410c !important;
 }
 
 #scm-app .scm-contact-view-grid,
@@ -4275,9 +4275,9 @@ body,
 }
 
 #scm-app .scm-stakeholder-btn-schedule:hover {
-  background: #f59e0b !important;
+  background: #c2410c !important;
   color: #ffffff !important;
-  border-color: #f59e0b !important;
+  border-color: #c2410c !important;
 }
 
 #scm-app .scm-stakeholder-btn-pending {
@@ -5121,9 +5121,9 @@ body,
 }
 
 #scm-app .scm-case-submodal--transfer .scm-seg-actions .scm-btn-primary {
-  background: #f59e0b !important;
+  background: #c2410c !important;
   color: #ffffff !important;
-  border: 1px solid #f59e0b !important;
+  border: 1px solid #c2410c !important;
   font-weight: 800 !important;
   box-shadow: 0 6px 14px rgba(245, 158, 11, 0.2) !important;
 }
@@ -5413,8 +5413,8 @@ body,
 }
 
 #scm-app .scm-case-submodal--schedule .scm-btn-primary {
-  background: #f59e0b !important;
-  border: 1px solid #f59e0b !important;
+  background: #c2410c !important;
+  border: 1px solid #c2410c !important;
   box-shadow: 0 8px 18px rgba(245, 158, 11, 0.22) !important;
   color: #ffffff !important;
   font-weight: 900 !important;
@@ -5754,9 +5754,9 @@ body,
 }
 
 #scm-app .scm-case-submodal--workflow .scm-seg-actions .scm-btn-primary {
-  background: #f59e0b !important;
+  background: #c2410c !important;
   color: #ffffff !important;
-  border: 1px solid #f59e0b !important;
+  border: 1px solid #c2410c !important;
   font-weight: 800 !important;
   box-shadow: 0 6px 14px rgba(245, 158, 11, 0.2) !important;
 }

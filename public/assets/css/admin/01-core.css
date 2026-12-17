@@ -3536,7 +3536,7 @@ body.scm-modal-open {
 
 #scm-app .scm-preventiva-no-access-icon {
   align-items: center;
-  background: #f59120;
+  background: #d4490a;
   border-radius: 14px;
   box-shadow: 0 10px 24px rgba(245, 145, 32, 0.22);
   color: #ffffff;
@@ -5742,8 +5742,8 @@ body.scm-image-lightbox-open {
 .scm-image-lightbox-close:focus-visible,
 .scm-image-lightbox-nav:hover,
 .scm-image-lightbox-nav:focus-visible {
-  border-color: #f28c00;
-  background: #f28c00;
+  border-color: #c2410c;
+  background: #c2410c;
   color: #ffffff;
   outline: 3px solid rgba(242, 140, 0, 0.28);
   outline-offset: 2px;

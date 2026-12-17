@@ -30,8 +30,8 @@
 
 #scm-app :is(.scm-btn-primary, .scm-primary-action, .scm-case-work-btn.scm-primary-action, .scm-calendar-filter-btn--primary, .scm-calendar-create-action, .scm-calendar-day-create),
 .swal2-popup[class*="scm-"]:not(.scm-contract-response-swal):not(.scm-ending-import-swal):not(.scm-ending-dialog-swal):not(.scm-gc-swal) :is(.swal2-confirm, .scm-btn-primary) {
-  background: #f97316 !important;
-  border-color: #f97316 !important;
+  background: #c2410c !important;
+  border-color: #c2410c !important;
   box-shadow: 0 10px 20px rgba(249, 115, 22, 0.2) !important;
   color: #ffffff !important;
 }
@@ -45,8 +45,8 @@
 }
 
 #scm-app :is(.scm-primary-action, .scm-case-work-btn.scm-primary-action, .scm-calendar-create-action, .scm-calendar-day-create) {
-  background: #f97316 !important;
-  border-color: #f97316 !important;
+  background: #c2410c !important;
+  border-color: #c2410c !important;
   color: #ffffff !important;
 }
 
@@ -231,4 +231,21 @@
 
 :is(#scm-app, .swal2-popup, .scm-case-cotizaciones-modal) .scm-cotizacion-notice strong {
   color: #78350f;
+}
+
+/* Contraste en botones primarios: subtítulo e icono legibles sobre el naranja oscuro. */
+#scm-app .scm-case-work-btn.scm-primary-action .scm-btn-icon,
+#scm-app .scm-case-work-btn.scm-primary-action:hover .scm-btn-icon {
+  color: #ffffff !important;
+}
+
+#scm-app .scm-case-work-btn.scm-primary-action .scm-btn-sub,
+#scm-app .scm-case-work-btn.scm-primary-action:hover .scm-btn-sub {
+  color: #ffedd5 !important;
+}
+
+#scm-app :is(.scm-primary-action, .scm-case-work-btn.scm-primary-action, .scm-btn-primary, .scm-calendar-create-action, .scm-calendar-day-create):hover {
+  background: #9a3412 !important;
+  border-color: #9a3412 !important;
+  color: #ffffff !important;
 }

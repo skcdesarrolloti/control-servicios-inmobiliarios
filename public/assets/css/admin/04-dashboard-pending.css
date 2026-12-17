@@ -637,7 +637,7 @@
   gap: 20px;
   padding: 22px 26px;
   color: #fff;
-  background: linear-gradient(135deg, #082247 0%, #1b447d 72%, #f59120 150%);
+  background: linear-gradient(135deg, #082247 0%, #1b447d 72%, #d4490a 150%);
 }
 
 #scm-app .scm-public-services-review-head span {
@@ -4194,7 +4194,7 @@
 
 #scm-app .scm-home-calendar .scm-calendar-pending-action em {
   align-items: center;
-  background: #f59e0b;
+  background: #c2410c;
   border-radius: 999px;
   color: #ffffff;
   display: inline-flex;
@@ -4642,7 +4642,7 @@
 .swal2-container .swal2-popup.scm-calendar-swal-popup .swal2-actions .swal2-confirm.swal2-styled,
 .swal2-popup.scm-calendar-swal-popup .swal2-confirm {
   align-items: center !important;
-  background: #f59e0b !important;
+  background: #c2410c !important;
   border: 1px solid #d97706 !important;
   box-shadow: 0 10px 22px rgba(245, 158, 11, 0.24) !important;
   color: #fff !important;
@@ -4896,7 +4896,7 @@
 }
 
 .swal2-container .select2-container--default .select2-results__option--highlighted[aria-selected] {
-  background: #f59e0b !important;
+  background: #c2410c !important;
   color: #fff !important;
 }
 
@@ -5731,8 +5731,8 @@
 }
 
 #scm-app .scm-calendar-case-open-btn {
-  background: #f59e0b !important;
-  border-color: #f59e0b !important;
+  background: #c2410c !important;
+  border-color: #c2410c !important;
   color: #fff !important;
   min-width: 150px;
 }
@@ -6177,7 +6177,7 @@
 .swal2-popup .scm-case-calendar-complete-btn,
 .swal2-popup .scm-case-calendar-complete-save,
 .swal2-popup .scm-calendar-action-btn--primary {
-  background: linear-gradient(135deg, #f59e0b 0%, #f97316 100%);
+  background: linear-gradient(135deg, #c2410c 0%, #c2410c 100%);
   box-shadow: 0 10px 22px rgba(245, 158, 11, 0.18);
   color: #fff;
 }
@@ -6389,8 +6389,8 @@
 }
 
 .swal2-popup .scm-case-calendar-pending-open:hover {
-  background: #f97316;
-  border-color: #f97316;
+  background: #c2410c;
+  border-color: #c2410c;
   color: #fff;
 }
 
@@ -6700,7 +6700,7 @@
 }
 
 .swal2-popup.scm-case-calendar-swal .scm-case-calendar-day.is-today .scm-case-calendar-day-number {
-  background: #f59e0b !important;
+  background: #c2410c !important;
   color: #ffffff !important;
 }
 
@@ -7577,7 +7577,7 @@
 }
 
 .swal2-popup .scm-calendar-modern-btn--orange {
-  background: #f59e0b;
+  background: #c2410c;
   border-color: #d97706;
   box-shadow: 0 10px 24px rgba(245, 158, 11, 0.24);
   color: #ffffff;
@@ -7630,7 +7630,7 @@
 }
 
 .swal2-popup .scm-calendar-reschedule-title h3 em {
-  background: #f59e0b;
+  background: #c2410c;
   border-radius: 999px;
   color: #ffffff;
   font-size: 10px;
@@ -8229,7 +8229,7 @@
 
 .swal2-popup .scm-calendar-report-modern-title h3 em,
 .swal2-popup .scm-calendar-pending-modern-head h3 em {
-  background: #f59e0b;
+  background: #c2410c;
   border-radius: 999px;
   color: #ffffff;
   font-size: 10px;
@@ -9435,7 +9435,7 @@
 
 /* Action button in pending table rows */
 #scm-app .scm-pending-action-btn {
-  background: linear-gradient(135deg, #f59120 0%, #f97316 58%, #c45a00 100%);
+  background: linear-gradient(135deg, #d4490a 0%, #c2410c 58%, #c45a00 100%);
   color: #fff;
   border: none;
   border-radius: 10px;
@@ -9498,7 +9498,7 @@
 }
 
 #scm-app .scm-pending-wrap .scm-actions .scm-btn-primary-cyan {
-  background: linear-gradient(135deg, #f59120 0%, #f97316 60%, #c45a00 100%) !important;
+  background: linear-gradient(135deg, #d4490a 0%, #c2410c 60%, #c45a00 100%) !important;
   border: 1px solid #d97706 !important;
   box-shadow: 0 10px 22px rgba(245, 145, 32, 0.22) !important;
   color: #fff !important;
@@ -9614,8 +9614,8 @@
 }
 
 #scm-app .scm-cotizacion-state-tab.active {
-  border-color: #f59e0b;
-  background: linear-gradient(135deg, #ff9f0a 0%, #f97316 100%);
+  border-color: #c2410c;
+  background: linear-gradient(135deg, #d4490a 0%, #c2410c 100%);
   color: #fff;
   box-shadow: 0 14px 30px rgba(249, 115, 22, 0.22);
 }
@@ -9739,15 +9739,15 @@
 }
 
 #scm-app .scm-cotizacion-actions .scm-primary-action {
-  border-color: #f59e0b;
-  background: linear-gradient(135deg, #ff9f0a 0%, #f97316 100%);
+  border-color: #c2410c;
+  background: linear-gradient(135deg, #d4490a 0%, #c2410c 100%);
   color: #fff;
   box-shadow: 0 8px 18px rgba(249, 115, 22, 0.2);
 }
 
 #scm-app .scm-cotizacion-actions .scm-cotizacion-approve-action {
-  border-color: #16a34a;
-  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  border-color: #166534;
+  background: linear-gradient(135deg, #15803d 0%, #166534 100%);
   color: #fff;
   box-shadow: 0 8px 18px rgba(22, 163, 74, 0.22);
 }
@@ -10048,14 +10048,14 @@
 
 .scm-case-cotizaciones-modal .scm-primary-action {
   border-color: #ea8500;
-  background: linear-gradient(135deg, #ff9f0a 0%, #f97316 100%);
+  background: linear-gradient(135deg, #d4490a 0%, #c2410c 100%);
   color: #fff;
   box-shadow: 0 9px 20px rgba(249, 115, 22, 0.22);
 }
 
 .scm-case-cotizaciones-modal .scm-cotizacion-approve-action {
-  border-color: #16a34a;
-  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  border-color: #166534;
+  background: linear-gradient(135deg, #15803d 0%, #166534 100%);
   color: #fff;
   box-shadow: 0 9px 20px rgba(22, 163, 74, 0.24);
 }
@@ -10241,7 +10241,7 @@
 .swal2-popup.scm-cotizacion-dialog .scm-cotizacion-dialog-confirm,
 .scm-cotizacion-order-view {
   border-color: #ea8500;
-  background: linear-gradient(135deg, #ff9f0a 0%, #f97316 100%);
+  background: linear-gradient(135deg, #d4490a 0%, #c2410c 100%);
   color: #fff;
   box-shadow: 0 9px 20px rgba(249, 115, 22, 0.2);
 }
@@ -10922,8 +10922,8 @@
 
 .scm-cotizacion-order-response,
 .swal2-popup.scm-cotizacion-dialog .scm-cotizacion-order-response-confirm.is-success {
-  border-color: #16a34a;
-  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  border-color: #166534;
+  background: linear-gradient(135deg, #15803d 0%, #166534 100%);
   color: #fff;
   box-shadow: 0 9px 20px rgba(22, 163, 74, 0.22);
 }
@@ -11399,7 +11399,7 @@
 }
 
 .scm-maint-quote-steps button.is-done span {
-  background: #10b981;
+  background: #047857;
   color: #fff;
 }
 
@@ -11508,7 +11508,7 @@
   width: 30px;
   height: 30px;
   border-radius: 999px;
-  background: #10b981;
+  background: #047857;
   color: #fff;
   font-weight: 800;
 }
@@ -12585,8 +12585,8 @@
 }
 
 .scm-cotizacion-native-toolbar-actions .scm-primary-action {
-  border-color: #f28c00 !important;
-  background: linear-gradient(135deg, #ff9f0a 0%, #f97316 100%) !important;
+  border-color: #c2410c !important;
+  background: linear-gradient(135deg, #d4490a 0%, #c2410c 100%) !important;
   color: #fff !important;
   box-shadow: 0 14px 28px rgba(242, 140, 0, 0.24);
 }
@@ -15548,7 +15548,7 @@
   right: 10px;
   padding: 3px 8px;
   border-radius: 999px;
-  background: #f59120;
+  background: #d4490a;
   color: #fff;
   font-size: 10px;
   font-weight: 900;
