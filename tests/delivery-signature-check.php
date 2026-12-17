@@ -250,7 +250,14 @@ try {
 $_POST = ['firmante_nombre' => 'Pedro Pérez', 'firmante_documento' => '123.456', 'firmante_correo' => 'pedro@example.test', 'firmante_celular' => '3001234567', 'firmante_rol' => DeliverySignature::ROLE_TENANT, 'canales' => ['email', 'whatsapp']];
 $result = $call('deliverySignatureSend', 'acta', $actRow, $ticketRow);
 $first = $lastUrl();
-$assert(str_contains($result['message'], 'Enviado a firma') && count($sent) === 1 && $sent[0]['channel'] === 'email' && $sent[0]['event'] === 'invitation' && str_starts_with($first['url'], 'https://panel.test/entrega-firma.php?id='), 'Sin la plantilla de WhatsApp aprobada solo sale por correo, con el enlace personal: ' . $result['message']);
+$assert(str_contains($result['message'], 'Enviado a firma') && count($sent) === 2 && $sent[0]['channel'] === 'email' && $sent[0]['event'] === 'invitation' && $sent[1]['channel'] === 'whatsapp' && $sent[1]['doc_label'] === 'Acta de entrega No. ' . $actId && str_starts_with($first['url'], 'https://panel.test/entrega-firma.php?id='), 'Sale por correo y por WhatsApp (plantilla fija), con el enlace personal: ' . $result['message']);
+$assert(DeliverySignature::WHATSAPP_INVITATION_TEMPLATE === 'scm_entrega_firma_v1' && DeliverySignature::WHATSAPP_SIGNED_TEMPLATE === 'scm_entrega_firmada_v1', 'Nombres fijos de las plantillas.');
+foreach (['docs/whatsapp-entrega-firma-template.json', 'docs/whatsapp-entrega-firmada-template.json'] as $templateFile) {
+  $definition = json_decode((string) file_get_contents(dirname(__DIR__) . '/' . $templateFile), true, 512, JSON_THROW_ON_ERROR);
+  $body = mb_strtolower((string) $definition['components'][0]['text'], 'UTF-8');
+  preg_match_all('/\{\{\d+\}\}/', $body, $vars);
+  $assert($definition['category'] === 'UTILITY' && count(array_unique($vars[0])) === 4 && !preg_match('/código|codigo|verific|documento de identidad|número de documento|contraseña|inicio de sesión/u', $body), 'La plantilla ' . $templateFile . ' es de Utilidad, con 4 variables y sin palabras de autenticación.');
+}
 $actRow = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega LIMIT 1');
 $assert($actRow['estado_firma'] === DeliverySignature::SENT && $actRow['firmante_documento'] === '123.456' && $actRow['enviado_por'] === 'Funcionario QA', 'El acta queda Enviada con su firmante.');
 $assert(str_contains((string) $db->getVar("SELECT respuesta FROM wp_jet_cct_historial_del_ticket WHERE id_acta_entrega = ? ORDER BY _ID DESC LIMIT 1", [(string) $actId]), 'Se envió el acta de entrega #' . $actId . ' a firma a Pedro Pérez'), 'Historial del envío.');

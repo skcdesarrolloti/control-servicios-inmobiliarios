@@ -1,18 +1,25 @@
 {
-  "name": "scm_entrega_firmada_v1",
-  "language": "es_CO",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Hola {{1}}.\n\nConfirmamos que firmaste {{2}} del inmueble {{3}}.\n\nDescarga tu copia firmada aquí: {{4}}\n\nConserva el documento para tu registro. Este enlace es personal; no lo compartas.",
-      "example": {
-        "body_text": [["María Pérez", "el acta de entrega No. 440", "10670", "https://sucasainmobiliaria.com.co/control-servicios-inmobiliarios/public/entrega-firma.php?id=12&token=EJEMPLO_NO_VALIDO&format=pdf"]]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "SKC SuCasa Inmobiliaria"
-    }
-  ]
+    "name": "scm_entrega_firmada_v1",
+    "language": "es_CO",
+    "category": "UTILITY",
+    "components": [
+        {
+            "type": "BODY",
+            "text": "Hola {{1}}.\n\nConfirmamos la firma del documento {{2}} del inmueble {{3}}.\n\nPuedes descargar tu copia aquí: {{4}}\n\nConserva el documento para tu registro. Este enlace es personal; no lo compartas.",
+            "example": {
+                "body_text": [
+                    [
+                        "María Pérez",
+                        "Acta de entrega No. 440",
+                        "10670",
+                        "https://sucasainmobiliaria.com.co/control-servicios-inmobiliarios/public/entrega-firma.php?id=12&token=EJEMPLO_NO_VALIDO&format=pdf"
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "FOOTER",
+            "text": "SKC SuCasa Inmobiliaria"
+        }
+    ]
 }

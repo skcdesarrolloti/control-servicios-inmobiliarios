@@ -33,6 +33,9 @@ final class DeliverySignature
     'inventario' => ['label' => 'Inventario', 'table' => 'jet_cct_inventario', 'article' => 'el inventario', 'history' => 'id_inventario'],
     'acta' => ['label' => 'Acta de entrega', 'table' => 'jet_cct_actas_de_entrega', 'article' => 'el acta de entrega', 'history' => 'id_acta_entrega'],
   ];
+  /** Plantillas de WhatsApp (Utilidad, es_CO) aprobadas en Meta: docs/crear-plantilla-whatsapp-firma-entrega.md. */
+  public const WHATSAPP_INVITATION_TEMPLATE = 'scm_entrega_firma_v1';
+  public const WHATSAPP_SIGNED_TEMPLATE = 'scm_entrega_firmada_v1';
   public const ROLE_TENANT = 'ARRENDATARIO';
   public const ROLE_DELEGATE = 'DELEGADO DEL ARRENDATARIO';
 
@@ -135,10 +138,10 @@ final class DeliverySignature
     return $receiver;
   }
 
-  /** ¿Se puede enviar la invitación y la copia por WhatsApp? Solo con las plantillas aprobadas en Meta y configuradas. */
+  /** La invitación y la copia también salen por WhatsApp (plantillas fijas, WHATSAPP_*_TEMPLATE). */
   public static function whatsappEnabled(): bool
   {
-    return self::template('SCM_ENTREGA_WHATSAPP_INVITATION_TEMPLATE') !== '';
+    return true;
   }
 
   /**
@@ -250,7 +253,7 @@ final class DeliverySignature
     foreach ($channels as $channel) {
       $text = 'Hola ' . $row['signer_name'] . ', SKC SuCasa Inmobiliaria te envía ' . $what . ($property !== '' ? ' del inmueble ' . $property : '') . ' para que lo revises y lo firmes electrónicamente. Enlace personal: ' . $url;
       $queued[$channel] = ($this->enqueue)($channel, $channel === 'email' ? (string) $row['signer_email'] : (string) $row['signer_phone'], [
-        'event' => 'invitation', 'row' => $row, 'url' => $url, 'text' => $text, 'what' => $what, 'property' => $property !== '' ? $property : '-',
+        'event' => 'invitation', 'row' => $row, 'url' => $url, 'text' => $text, 'what' => $what, 'doc_label' => self::DOCS[$doc]['label'] . ' No. ' . $recordId, 'property' => $property !== '' ? $property : '-',
         'subject' => 'Firma ' . ($doc === 'acta' ? 'del acta de entrega' : 'del inventario') . ' No. ' . $recordId . ' · SKC SuCasa Inmobiliaria',
         'html' => '<p>Hola ' . EmailTemplate::e($row['signer_name']) . ',</p><p>Te enviamos <b>' . EmailTemplate::e($what) . '</b>' . ($property !== '' ? ' del inmueble <b>' . EmailTemplate::e($property) . '</b>' : '') . ($address !== '' ? ', ubicado en ' . EmailTemplate::e($address) : '') . ', para que lo revises y lo firmes electrónicamente.</p>'
           . '<p>Firma únicamente si estás de acuerdo con su contenido. Para firmar necesitarás tu nombre, tu número de documento y un código que te enviaremos al abrir el enlace. El enlace es personal y vence en ' . self::LINK_DAYS . ' días.</p>',
@@ -503,10 +506,9 @@ final class DeliverySignature
       $url = $this->publicUrl($row) . '&format=pdf';
       $queued = [];
       foreach (array_filter(explode(',', (string) $row['channels'])) as $channel) {
-        if ($channel === 'whatsapp' && self::template('SCM_ENTREGA_WHATSAPP_SIGNED_TEMPLATE') === '') continue;
         $text = 'Hola ' . $row['signer_name'] . ', confirmamos que firmaste ' . $what . ($property !== '' ? ' del inmueble ' . $property : '') . '. Descarga tu copia: ' . $url;
         $queued[$channel] = ($this->enqueue)($channel, $channel === 'email' ? (string) $row['signer_email'] : (string) $row['signer_phone'], [
-          'event' => 'signed', 'row' => $row, 'url' => $url, 'text' => $text, 'what' => $what, 'property' => $property !== '' ? $property : '-',
+          'event' => 'signed', 'row' => $row, 'url' => $url, 'text' => $text, 'what' => $what, 'doc_label' => self::DOCS[$doc]['label'] . ' No. ' . $recordId, 'property' => $property !== '' ? $property : '-',
           'subject' => $label . ' firmado · SKC SuCasa Inmobiliaria',
           'html' => '<p>Hola ' . EmailTemplate::e((string) $row['signer_name']) . ',</p><p>Confirmamos que firmaste <b>' . EmailTemplate::e($what) . '</b>' . ($property !== '' ? ' del inmueble <b>' . EmailTemplate::e($property) . '</b>' : '') . '. Conserva tu copia firmada.</p>',
           'button' => ['url' => $url, 'label' => 'Descargar copia firmada'], 'key' => 'signed',
@@ -560,8 +562,9 @@ final class DeliverySignature
         if ($phone === '') return 0;
         [$template, $parameters] = match ($m['event']) {
           'otp' => [CompletionDelivery::otpTemplate(), [(string) $m['code']]],
-          'invitation' => [self::template('SCM_ENTREGA_WHATSAPP_INVITATION_TEMPLATE'), [(string) $row['signer_name'], (string) $m['what'], (string) $m['property'], (string) $m['url']]],
-          default => [self::template('SCM_ENTREGA_WHATSAPP_SIGNED_TEMPLATE'), [(string) $row['signer_name'], (string) $m['what'], (string) $m['property'], (string) $m['url']]],
+          // {{2}} es el documento sin artículo («Inventario No. 603», «Acta de entrega No. 440»).
+          'invitation' => [self::WHATSAPP_INVITATION_TEMPLATE, [(string) $row['signer_name'], (string) $m['doc_label'], (string) $m['property'], (string) $m['url']]],
+          default => [self::WHATSAPP_SIGNED_TEMPLATE, [(string) $row['signer_name'], (string) $m['doc_label'], (string) $m['property'], (string) $m['url']]],
         };
         if ($template === '') return 0;
         $components = [['type' => 'body', 'parameters' => array_map(static fn(string $text): array => ['type' => 'text', 'text' => $text], $parameters)]];
@@ -583,13 +586,6 @@ final class DeliverySignature
       error_log('[firma-entrega] No se pudo encolar ' . $m['event'] . ' por ' . $channel . ' de la firma #' . (int) $row['id'] . ': ' . $error->getMessage());
       return 0;
     }
-  }
-
-  /** Plantilla de WhatsApp configurada (vacía si aún no se aprobó en Meta). */
-  private static function template(string $env): string
-  {
-    $name = trim((string) getenv($env));
-    return preg_match('/^[a-z0-9_]{1,512}$/D', $name) ? $name : '';
   }
 
   private function verification(): OwnerCreditPromissoryVerification

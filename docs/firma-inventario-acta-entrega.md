@@ -7,8 +7,8 @@ eSignatures (que nunca llegó a usarse: ningún documento se envió por ahí). F
 ## Cómo se firma
 
 1. Desde el caso, en el inventario o en el acta: **Enviar a firma**. Se elige quién firma (arrendatario o su delegado;
-   nombre, **documento obligatorio**, correo y celular) y por dónde le llega el enlace (correo; WhatsApp cuando Meta
-   apruebe la plantilla).
+   nombre, **documento obligatorio**, correo y celular) y por dónde le llega el enlace (correo, WhatsApp o
+   ambos).
 2. A quien firma le llega un **enlace personal** (`entrega-firma.php?id=…&token=…`, token HMAC, vence en 30 días). Abre el
    documento completo (el mismo de la vista pública) y debajo el formulario.
 3. Pide un **código de 6 dígitos** al contacto guardado (correo, o WhatsApp con la plantilla de código del acta de
@@ -60,19 +60,13 @@ En el inventario y el acta solo va el estado, en las columnas que ya existen (`b
 `estado_firma` (Enviado · Firmado · Anulado), `fecha_envio_firma`, `fecha_firma`, `pdf_firmado`, `firmante_*`,
 `enviado_por` y `huella_firma`. `id_esignatures` quedó de la primera versión y no se usa.
 
-## WhatsApp (opcional)
+## WhatsApp
 
-Sin configurar nada, el enlace y la copia firmada van por **correo**. Para enviarlos también por WhatsApp, crear en Meta las
-plantillas `scm_entrega_firma_v1` (invitación) y `scm_entrega_firmada_v1` (copia firmada) y, cuando estén aprobadas,
-agregar al `.env` de este panel:
-
-```dotenv
-SCM_ENTREGA_WHATSAPP_INVITATION_TEMPLATE=scm_entrega_firma_v1
-SCM_ENTREGA_WHATSAPP_SIGNED_TEMPLATE=scm_entrega_firmada_v1
-```
-
-Paso a paso en `docs/crear-plantilla-whatsapp-firma-entrega.md`. El código para firmar usa la plantilla de autenticación
-del acta de satisfacción (`scm_acta_firma_otp_v1`); el idioma sale de `SCM_ACTA_WHATSAPP_LANGUAGE` (por defecto `es_CO`).
+El enlace para firmar y la copia firmada salen por correo y por WhatsApp (según lo que marque el funcionario). Las
+plantillas tienen nombre fijo en el código, sin `.env`: `scm_entrega_firma_v1` (invitación) y `scm_entrega_firmada_v1`
+(copia firmada), categoría **Utilidad**, `es_CO`. Su texto no habla de códigos ni de verificación para que Meta no las
+pase a Autenticación. Paso a paso en `docs/crear-plantilla-whatsapp-firma-entrega.md`. El código para firmar usa la
+plantilla de autenticación del acta de satisfacción (`scm_acta_firma_otp_v1`).
 
 ## Fecha y hora de entrega (hora de Colombia)
 
@@ -154,7 +148,7 @@ sin hora.
 1. Nada que instalar: la tabla `wp_scm_delivery_signatures` se crea sola al primer uso. Las columnas de estado ya existen.
 2. Configuración › Notificaciones internas › Entregas: funcionarios para **Acta de entrega registrada**, **editada** e
    **Inventario o acta de entrega firmado**.
-3. Opcional: plantillas de WhatsApp (arriba).
+3. Crear en Meta las dos plantillas de WhatsApp (arriba); los nombres ya están fijos en el código.
 4. Ya no se usan `ESIGNATURES_TOKEN`, `ESIGNATURES_TEST` ni `ESIGNATURES_TEMPLATE_*` en este panel. En el panel comercial,
    el reenvío del webhook de eSignatures para `inventario:`/`acta:` queda sin uso (`INMOBILIARIO_URL` sigue sirviendo para
    sus otras funciones, como las hojas de cierre).
