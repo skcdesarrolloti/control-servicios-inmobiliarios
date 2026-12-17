@@ -105,7 +105,9 @@ El estado viaja como un solo JSON: un inventario amoblado supera `max_input_vars
 - Eléctricos: lo que se registra como eléctrico en cualquier sección (tomas, interruptores, lámparas, apliques…, comparado
   con el glosario 668 en singular o plural) se copia solo a Elementos eléctricos al guardar, con el lugar donde está. Esas
   copias llevan `origen_electricos` en la fila y se recalculan en cada edición; a mano solo se agrega lo que no está en ninguna
-  sección (contador, caja de fusibles).
+  sección (contador, caja de fusibles). El glosario 668 tiene: teléfonos, citófonos, interruptores, tomas, rosetas, contador
+  luz, caja de fusibles, lámparas, apliques, plafón, luminarias, ojo de buey, bombillos, extractores, circuitos eléctricos y
+  timbre (los seis últimos agregados el 2026-12-17). Un eléctrico con otro nombre se reconoce agregándolo a ese glosario.
 - Sugerencias: glosarios más lo aprendido de los últimos 150 inventarios Nuevo (`storage/data/inventory-suggestions.json`, semanal).
 - Observaciones aprendidas: por cada elemento se guardan hasta 8 observaciones usadas al menos dos veces (sin "Ninguna", "N/A"…,
   y uniendo variantes con errores de digitación, pero no cantidades distintas). Se ofrecen como lista del campo Observaciones:
