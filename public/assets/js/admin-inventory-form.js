@@ -1197,24 +1197,39 @@
       var box = suggest.box;
       if (!input.isConnected) { suggestClose(); return; }
       var r = input.getBoundingClientRect();
+      // Área visible de verdad: en tablet y celular el teclado la achica (visualViewport) y puede desplazarla.
       var view = window.visualViewport;
       var height = view ? view.height : window.innerHeight;
       var width = view ? view.width : window.innerWidth;
-      if (r.bottom < 0 || r.top > height) { suggestClose(); return; }
-      var below = height - r.bottom - 10;
-      var above = r.top - 10;
+      var top0 = view ? view.offsetTop : 0;
+      var left0 = view ? view.offsetLeft : 0;
+      // Si el campo queda fuera de la vista un momento (mientras sube el teclado), se oculta sin cerrarse.
+      if (r.bottom < top0 || r.top > top0 + height) { box.style.visibility = "hidden"; return; }
+      box.style.visibility = "";
+      var below = top0 + height - r.bottom - 10;
+      var above = r.top - top0 - 10;
       var up = below < 200 && above > below;
       box.style.maxHeight = Math.max(120, Math.min(320, up ? above : below)) + "px";
       var w = Math.min(Math.max(r.width, 240), 420, width - 16);
       box.style.width = w + "px";
-      box.style.left = Math.max(8, Math.min(r.left, width - w - 8)) + "px";
+      box.style.left = Math.max(left0 + 8, Math.min(r.left, left0 + width - w - 8)) + "px";
       box.style.top = (up ? r.top - 4 - box.offsetHeight : r.bottom + 4) + "px";
     }
-    // Al desplazar se mueve con el campo; al girar la tablet o cambiar el tamaño se cierra.
+    // Al desplazar se mueve con el campo. Al abrirse el teclado de la tablet o el celular, o al girarla, la ventana cambia
+    // de tamaño: la lista se reubica en vez de cerrarse (antes se cerraba y parecía que tocar el campo no hacía nada).
+    var placeFrame = 0;
+    function placeSoon() {
+      if (!suggest || placeFrame) return;
+      placeFrame = window.requestAnimationFrame(function () { placeFrame = 0; suggestPlace(); });
+    }
     window.addEventListener("scroll", function (event) {
-      if (suggest && !suggest.box.contains(event.target)) suggestPlace();
+      if (suggest && !suggest.box.contains(event.target)) placeSoon();
     }, true);
-    window.addEventListener("resize", function () { if (suggest) suggestClose(); });
+    window.addEventListener("resize", placeSoon);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", placeSoon);
+      window.visualViewport.addEventListener("scroll", placeSoon);
+    }
     function suggestPick(button) {
       if (!suggest) return;
       var input = suggest.input;

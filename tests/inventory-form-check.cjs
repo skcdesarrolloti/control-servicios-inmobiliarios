@@ -155,6 +155,15 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     // Cantidad: también lista al tocar.
     await page.locator('[data-rows="sections:sala"] [data-f="c"]').click();
     assert.ok((await picks()).includes('Todo el espacio') && (await picks()).includes('10'), 'Quantity options on click');
+    // Tablet: al tocar el campo se abre el teclado y la ventana se achica; la lista se reubica y sigue abierta.
+    const fullSize = page.viewportSize();
+    await page.setViewportSize({ width: fullSize.width, height: Math.round(fullSize.height * 0.55) });
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('.scm-inv-suggest').count(), 1, 'The list stays open when the on-screen keyboard resizes the window');
+    assert.ok(await page.evaluate(() => { const b = document.querySelector('.scm-inv-suggest'); const r = b.getBoundingClientRect(); return b.style.visibility !== 'hidden' && r.top >= 0 && r.bottom <= window.innerHeight + 1; }), 'The list is repositioned inside the visible area');
+    await page.setViewportSize(fullSize);
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('.scm-inv-suggest').count(), 1, 'Rotating or resizing back keeps it open');
     await page.locator('[data-rows="sections:sala"] [data-f="m"]').click();
     if (shots) await page.screenshot({ path: path.join(shots, 'inv-sugerencias.png') });
     await page.locator('.scm-inv-suggest [data-suggest-pick]', { hasText: 'PVC' }).click();

@@ -115,7 +115,8 @@ El estado viaja como un solo JSON: un inventario amoblado supera `max_input_vars
 - La lista tiene estos grupos: "Más usados para este elemento" (lo aprendido), "Ya usados en este inventario" (materiales u
   observaciones escritos en otras filas de cualquier espacio, sin repetir) y, en Material, "Otros materiales" (los aprendidos de
   cualquier elemento y una lista base), así siempre hay opciones; Cantidad ofrece 1 a 10, "Todo el espacio", "Un juego"… Va en el `body` con posición fija: se abre hacia
-  abajo o hacia arriba según el espacio, mide como máximo 320 px, se desplaza por dentro y sigue al campo al desplazar la página.
+  abajo o hacia arriba según el espacio, mide como máximo 320 px, se desplaza por dentro y sigue al campo al desplazar la página. En tablet y celular, cuando el teclado achica la pantalla
+  (o se gira el equipo) la lista se reubica en el área visible (`visualViewport`) en vez de cerrarse, así sale apenas se toca el campo.
 - Dictado: el micrófono lo permite `Permissions-Policy: microphone=(self)` en `public/.htaccess` (antes estaba en `()` y el
   navegador lo bloqueaba siempre). Requiere `MINIMAX_API_KEY` en el `.env` del servidor (la misma del asistente de crear caso). Con el plan de suscripción
   se usa `MiniMax-M3.1-Flash`; se cambia con `MINIMAX_INVENTORY_MODEL`. El navegador envía WAV porque MiniMax no acepta webm.
