@@ -45,7 +45,16 @@ final class DeliveryActPublicView
     if (!$row) {
       return $this->error('Acta no encontrada', 'No encontramos un acta de entrega con ese número.', 404);
     }
-    $title = 'Acta de entrega #' . $actId;
+    return $this->renderRow($row);
+  }
+
+  /**
+   * Documento de un registro ya leído (también la copia guardada al enviarlo a firma).
+   * @param array<string,mixed> $row @return array{title:string,content:string,status:int}
+   */
+  public function renderRow(array $row, bool $printButton = true): array
+  {
+    $title = 'Acta de entrega #' . (int) ($row['_ID'] ?? 0);
     $delegated = $this->yes($row, 'tiene_delegado') && $this->text($row['delegado'] ?? '') !== '';
     $meta = [
       'Fecha y hora de entrega' => DeliveryDate::long($row['fecha_entrega'] ?? '') ?: DeliveryDate::long($row['fecha'] ?? ''),
@@ -64,7 +73,7 @@ final class DeliveryActPublicView
     $meta = array_filter($meta, static fn(string $value): bool => $value !== '');
     $content = '<article class="scm-corrective-public-card scm-corrective-public-hero">'
       . '<div class="scm-corrective-public-title"><h1>' . $this->h($title) . '</h1>' . $this->signedStamp($row) . '</div>'
-      . '<div class="scm-corrective-public-actions"><button type="button" data-scm-print>Imprimir</button></div>'
+      . ($printButton ? '<div class="scm-corrective-public-actions"><button type="button" data-scm-print>Imprimir</button></div>' : '')
       . '</article>'
       . '<section class="scm-corrective-public-card"><h2>Información general</h2><div class="scm-corrective-public-grid">' . $this->grid($meta) . '</div>'
       . $this->facts($row) . $this->documents($row) . '</section>'

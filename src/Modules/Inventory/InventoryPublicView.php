@@ -36,6 +36,16 @@ final class InventoryPublicView
     if (!$row) {
       return $this->error('Inventario no encontrado', 'No encontramos un inventario con ese número.', 404);
     }
+    return $this->renderRow($row);
+  }
+
+  /**
+   * Documento de un registro ya leído (también la copia guardada al enviarlo a firma).
+   * @param array<string,mixed> $row @return array{title:string,content:string,status:int}
+   */
+  public function renderRow(array $row, bool $printButton = true): array
+  {
+    $inventoryId = (int) ($row['_ID'] ?? 0);
     $type = $this->propertyType($row);
     $profile = InventorySchema::profile($type);
     $title = 'Inventario #' . $inventoryId;
@@ -52,7 +62,7 @@ final class InventoryPublicView
     ];
     $content = '<article class="scm-corrective-public-card scm-corrective-public-hero">'
       . '<div class="scm-corrective-public-title"><h1>' . $this->h($title) . '</h1></div>'
-      . '<div class="scm-corrective-public-actions"><button type="button" data-scm-print>Imprimir</button></div>'
+      . ($printButton ? '<div class="scm-corrective-public-actions"><button type="button" data-scm-print>Imprimir</button></div>' : '')
       . '</article>'
       . '<section class="scm-corrective-public-card"><h2>Información general</h2><div class="scm-corrective-public-grid">' . $this->grid($meta) . '</div>' . $this->propertyFacts($row) . $this->photos($row) . '</section>'
       . $this->boundaries($row)

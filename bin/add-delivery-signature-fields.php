@@ -3,7 +3,8 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require dirname(__DIR__) . '/bootstrap/app.php';
 
-// Campos de la firma por eSignatures del inventario y del acta de entrega (docs/firma-inventario-acta-esignatures.md).
+// Campos de la firma del inventario y del acta de entrega (docs/firma-inventario-acta-entrega.md). id_esignatures quedó de la
+// primera versión (eSignatures) y ya no se usa: la firma vive en la tabla privada wp_scm_delivery_signatures.
 // Ver docs/cct-agregar-columnas.md.
 //
 // Uso: php bin/add-delivery-signature-fields.php                                   (solo muestra lo que haría)

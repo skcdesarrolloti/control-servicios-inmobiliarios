@@ -149,24 +149,26 @@ $_POST = ['payload' => $payload(['categoria_inventario' => 'No amoblado', 'inmue
 $notes = $app->update(1, 2);
 $assert(str_contains($notes['message'], 'ya fue exportado') && (int) $report(2)['valor'] === 160912, 'Reporte exportado intacto.');
 
-// Firmado en eSignatures: no se edita ni se elimina. Enviado a firma sin token: no se elimina (no se pudo anular).
+// Firmado: no se edita ni se elimina.
 $db->pdo()->exec('ALTER TABLE wp_jet_cct_inventario ADD COLUMN estado_firma TEXT');
 $db->pdo()->exec('ALTER TABLE wp_jet_cct_inventario ADD COLUMN id_esignatures TEXT');
 $db->update('wp_jet_cct_inventario', ['estado_firma' => 'Firmado'], ['_ID' => 1]);
 $_POST = ['payload' => $payload(['cantidad_pisos' => '2']), 'version' => (string) $inv(1)['cct_modified']];
 try { $app->update(1, 1); $assert(false, 'Firmado no se edita.'); } catch (DomainException $e) { $assert(str_contains($e->getMessage(), 'ya fue firmado'), $e->getMessage()); }
 try { $app->remove(1, 1); $assert(false, 'Firmado no se elimina.'); } catch (DomainException $e) { $assert(str_contains($e->getMessage(), 'no se puede eliminar'), $e->getMessage()); }
-$db->update('wp_jet_cct_inventario', ['estado_firma' => 'Enviado', 'id_esignatures' => 'contrato-qa'], ['_ID' => 1]);
-$previousConfig = $GLOBALS['scmConfig'] ?? null;
-$GLOBALS['scmConfig'] = ['esignatures_token' => ''];
-try { $app->remove(1, 1); $assert(false, 'Enviado sin poder anular no se elimina.'); } catch (DomainException $e) { $assert(str_contains($e->getMessage(), 'No se eliminó') && $inv(1)['cct_status'] !== 'trash', $e->getMessage()); }
-$GLOBALS['scmConfig'] = $previousConfig;
-$db->update('wp_jet_cct_inventario', ['estado_firma' => '', 'id_esignatures' => ''], ['_ID' => 1]);
+// Enviado a firma: al eliminarlo se anula el envío (el enlace de quien firma deja de servir).
+$db->update('wp_jet_cct_inventario', ['estado_firma' => 'Enviado'], ['_ID' => 1]);
+$db->pdo()->exec('CREATE TABLE wp_scm_delivery_signatures (id INTEGER PRIMARY KEY AUTOINCREMENT, doc TEXT, record_id INTEGER, ticket_id INTEGER, status TEXT, signer_name TEXT, signer_document TEXT, signer_email TEXT, signer_phone TEXT, signer_role TEXT, channels TEXT, payload_json TEXT, payload_hash TEXT, token_nonce TEXT, expires_at INTEGER, otp_json TEXT, delivery_json TEXT, signed_at INTEGER, signed_json TEXT, signed_pdf BLOB, pdf_hash TEXT, pdf_hmac TEXT, voided_at INTEGER, void_note TEXT, voided_by_name TEXT, created_by_id TEXT, created_by_name TEXT, created_at INTEGER, updated_at INTEGER)');
+$db->insert('wp_scm_delivery_signatures', ['doc' => 'inventario', 'record_id' => 1, 'ticket_id' => 1, 'status' => 'pendiente', 'payload_json' => '{}', 'payload_hash' => hash('sha256', '{}'), 'token_nonce' => str_repeat('a', 64), 'expires_at' => time() + 3600, 'created_at' => time(), 'updated_at' => time()]);
+$tableCache = new ReflectionProperty($inspector, 'tableExistsCache');
+$tableCache->setValue($inspector, ['wp_scm_delivery_signatures' => true] + $tableCache->getValue($inspector));
+(new ReflectionProperty($app, 'deliverySignatureServiceInstance'))->setValue($app, new \SCM\Modules\DeliverySignature\DeliverySignature($db, 'secreto-qa', 'https://panel.test', static fn(): int => 1, static fn(): string => '%PDF', $inspector));
 
 // Eliminar el principal: pasa a papelera, promueve otro y borra su reporte pendiente.
 $removed = $app->remove(1, 1);
 $assert($inv(1)['cct_status'] === 'trash' && $contract()['id_inventario'] === '4' && $ticket()['id_inventario'] === '4' && $report(1) === null, 'Eliminación incorrecta.');
 $assert(str_contains($removed['message'], 'eliminó su reporte'), $removed['message']);
+$assert(str_contains($removed['message'], 'Se anuló su envío a firma') && $db->getVar("SELECT status FROM wp_scm_delivery_signatures WHERE record_id = 1") === 'anulado', 'Eliminar un inventario enviado a firma anula el envío.');
 $deletedExported = $app->remove(1, 2);
 $assert($report(2) !== null && str_contains($deletedExported['message'], 'se conserva'), 'El exportado se conserva.');
 try { $app->remove(1, 1); $assert(false, 'Ya eliminado.'); } catch (DomainException) {}

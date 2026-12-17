@@ -6,86 +6,23 @@ namespace SCM\App\Concerns;
 
 use SCM\Core\Auth;
 use SCM\Modules\DeliverySignature\DeliverySignature;
-use SCM\Modules\DeliverySignature\DeliverySignatureDocuments;
 use SCM\Support\SchemaInspector;
 
 /**
- * Firma por eSignatures del inventario y del acta de entrega desde el caso: enviar, editar a quien firma y reenviar.
- * Reemplaza el JetForm "Enviar inventario" y los escenarios de Make. Ver docs/firma-inventario-acta-esignatures.md.
+ * Firma propia del inventario y del acta de entrega desde el caso (como el acta de satisfacción): enviar a quien
+ * recibe, reenviar (con otro firmante o después de editar) y anular el envío. Quien recibe firma en
+ * entrega-firma.php con su nombre, su documento y un código. Ver docs/firma-inventario-acta-entrega.md.
  *
  * Operaciones (dentro de la acción AJAX de cada documento): sign_form (formulario), sign_send (enviar o reenviar) y
- * sign_signer (cambiar a quien firma en el mismo contrato).
+ * sign_void (anular el envío pendiente).
  */
 trait HandlesDeliverySignatures
 {
-  /** @var array<string,string> */
-  private static array $deliverySignatureTables = ['inventario' => 'jet_cct_inventario', 'acta' => 'jet_cct_actas_de_entrega'];
+  private ?DeliverySignature $deliverySignatureServiceInstance = null;
 
-  /** Campos {{…}} del documento. @param array<string,mixed> $row @return list<array<string,string>> */
-  private function deliverySignatureFields(string $doc, array $row): array
+  private function deliverySignatureService(): DeliverySignature
   {
-    $photos = trim((string) ($row['registro_fotografico'] ?? ''));
-    $photos = preg_match('#^https?://#i', $photos) === 1 ? $photos : '';
-    if ($doc === 'inventario') {
-      return DeliverySignatureDocuments::inventory($row, ['link' => self::signedInventoryPublicUrl((int) $row['_ID']), 'registro' => $photos], $this->deliverySignatureExtra($row));
-    }
-    $inventoryId = (int) $this->correctiveReviewDigits((string) ($row['id_inventario'] ?? ''));
-    return DeliverySignatureDocuments::act($row, ['inventario' => $inventoryId > 0 ? self::signedInventoryPublicUrl($inventoryId) : '', 'registro' => $photos], $this->deliverySignatureExtra($row));
-  }
-
-  /**
-   * Barrio, destinación, tipo de inmueble y de negocio del contrato, el caso o el inmueble, para cuando el inventario o
-   * el acta no los guardaron.
-   *
-   * @param array<string,mixed> $row @return array<string,string>
-   */
-  private function deliverySignatureExtra(array $row): array
-  {
-    $sources = [];
-    try {
-      $contractId = (int) $this->correctiveReviewDigits((string) ($row['id_contrato'] ?? ''));
-      $contracts = $this->db->table('jet_cct_contratos_arrendamiento');
-      $contract = $contractId > 0 ? ($this->db->getRow("SELECT * FROM `{$contracts}` WHERE `_ID` = ? LIMIT 1", [$contractId]) ?: []) : [];
-      $ticketId = (int) $this->correctiveReviewDigits((string) ($row['id_ticket'] ?? ''));
-      $ticket = $ticketId > 0 ? ($this->correctiveReviewTicket($ticketId) ?: []) : [];
-      $propertyId = (int) $this->correctiveReviewDigits($this->correctiveReviewFirstText([$contract['id_inmueble_data'] ?? '', $ticket['id_inmueble_data'] ?? '']));
-      $properties = $this->db->table('jet_cct_inmuebles');
-      $property = $propertyId > 0 && $this->table_exists($properties) ? ($this->db->getRow("SELECT * FROM `{$properties}` WHERE `_ID` = ? LIMIT 1", [$propertyId]) ?: []) : [];
-      $sources = [$property, $contract, $ticket];
-    } catch (\Throwable $error) {
-      error_log('[firma-entrega] datos del inmueble: ' . $error->getMessage());
-    }
-    $pick = function (array $keys) use ($sources): string {
-      foreach ($sources as $source) {
-        foreach ($keys as $key) {
-          $value = trim((string) ($source[$key] ?? ''));
-          if ($value !== '' && !str_starts_with($value, 'a:')) {
-            return $value;
-          }
-        }
-      }
-      return '';
-    };
-    return array_filter([
-      'barrio' => $pick(['barrio']),
-      'destinacion' => $pick(['destinacion', 'destinacion_inmueble']),
-      'tipo_de_inmueble' => $pick(['tipo_inmueble', 'tipo_de_inmueble']),
-      'tipo_negocio' => $pick(['tipo_negocio', 'gestion_inmueble']),
-    ], static fn(string $value): bool => $value !== '');
-  }
-
-  /** @param array<string,mixed> $row @return array{state:string,contract:string,changed:bool,sent:bool,signed:bool} */
-  private function deliverySignatureStatus(string $doc, array $row): array
-  {
-    $contract = trim((string) ($row['id_esignatures'] ?? ''));
-    $state = trim((string) ($row['estado_firma'] ?? ''));
-    if ($state === '') {
-      $state = $contract !== '' ? DeliverySignature::SENT : DeliverySignature::NOT_SENT;
-    }
-    $sent = $contract !== '' && $state === DeliverySignature::SENT;
-    $fingerprint = trim((string) ($row['huella_firma'] ?? ''));
-    $changed = $sent && $fingerprint !== '' && $fingerprint !== DeliverySignature::fingerprint($this->deliverySignatureFields($doc, $row));
-    return ['state' => $state, 'contract' => $contract, 'changed' => $changed, 'sent' => $sent, 'signed' => $state === DeliverySignature::SIGNED];
+    return $this->deliverySignatureServiceInstance ??= DeliverySignature::fromRuntime($this->db);
   }
 
   /** ¿Ya lo firmó quien recibe? Entonces es el documento legal: no se edita ni se elimina. @param array<string,mixed> $row */
@@ -99,43 +36,27 @@ trait HandlesDeliverySignatures
   {
     if ($this->deliverySignatureLocked($row)) {
       $label = $doc === 'acta' ? 'El acta de entrega #' . ($row['_ID'] ?? '') . ' ya fue firmada' : 'El inventario #' . ($row['_ID'] ?? '') . ' ya fue firmado';
-      throw new \DomainException($label . ' en eSignatures: no se puede ' . $action . ', porque dejaría de coincidir con el PDF firmado.');
+      throw new \DomainException($label . ': no se puede ' . $action . ', porque dejaría de coincidir con el PDF firmado.');
     }
   }
 
   /**
-   * Antes de eliminar un documento enviado a firma, anula su contrato en eSignatures para que quien firma ya no pueda
-   * firmarlo. Si no se puede anular, no se elimina. Devuelve la nota para el historial.
+   * Antes de eliminar un documento enviado a firma, anula el envío para que su enlace deje de servir. Un firmado no se
+   * elimina. Devuelve la nota para el historial.
    *
    * @param array<string,mixed> $row
    */
   private function deliverySignatureWithdrawBeforeDelete(string $doc, array $row): string
   {
     $this->deliverySignatureGuardChange($doc, $row, 'eliminar');
-    $status = $this->deliverySignatureStatus($doc, $row);
-    if (!$status['sent']) {
-      return '';
-    }
-    $service = DeliverySignature::fromRuntime();
-    if ($service === null) {
-      throw new \DomainException('Está enviado a firma y no se puede anular en eSignatures porque falta ESIGNATURES_TOKEN en el .env del panel. No se eliminó.');
-    }
-    try {
-      $service->api()->withdraw($status['contract']);
-    } catch (\Throwable $error) {
-      error_log('[firma-entrega] anular ' . $doc . ' #' . ($row['_ID'] ?? '') . ' al eliminar: ' . $error->getMessage());
-      throw new \DomainException('Está enviado a firma y eSignatures no permitió anularlo. Intenta de nuevo en unos minutos; no se eliminó.');
-    }
-    return ' Se anuló su envío a firma en eSignatures.';
+    $voided = $this->deliverySignatureService()->void($doc, (int) ($row['_ID'] ?? 0), 'Se eliminó el documento.', $this->ticketCompletionActor());
+    return $voided !== null ? ' Se anuló su envío a firma: el enlace de quien firma dejó de servir.' : '';
   }
 
-  /** Columnas de la firma: se crean con bin/add-delivery-signature-fields.php. */
-  private function deliverySignatureRequireColumns(SchemaInspector $schema, string $doc): void
+  /** @param array<string,mixed> $row @return array{state:string,row:array<string,mixed>|null,sent:bool,signed:bool,changed:bool,expired:bool} */
+  private function deliverySignatureStatus(string $doc, array $row): array
   {
-    $table = $this->db->table(self::$deliverySignatureTables[$doc]);
-    if (!$schema->columnExists($table, 'id_esignatures') || !$schema->columnExists($table, 'estado_firma')) {
-      throw new \DomainException('Falta preparar la base de datos para la firma: ejecuta php bin/add-delivery-signature-fields.php --aplicar en el servidor.');
-    }
+    return $this->deliverySignatureService()->status($doc, $row);
   }
 
   /** Estado y botones de la firma en el listado del caso. @param array<string,mixed> $row */
@@ -143,36 +64,41 @@ trait HandlesDeliverySignatures
   {
     $h = static fn($value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
     $id = (string) ($row['_ID'] ?? '');
-    $status = $this->deliverySignatureStatus($doc, $row);
-    $tone = ['Firmado' => 'is-signed', 'Enviado' => 'is-sent', 'Anulado' => 'is-withdrawn'][$status['state']] ?? 'is-pending';
-    $receiver = DeliverySignature::receiver($row);
+    try {
+      $status = $this->deliverySignatureStatus($doc, $row);
+    } catch (\Throwable $error) {
+      error_log('[firma-entrega] estado ' . $doc . ' #' . $id . ': ' . $error->getMessage());
+      return '';
+    }
+    $sent = $status['row'];
+    $stateText = $status['sent'] ? 'Pendiente de firma' . ($status['expired'] ? ' (enlace vencido)' : '') : $status['state'];
+    $tone = $status['signed'] ? 'is-signed' : ($status['sent'] ? 'is-sent' : ($status['state'] === DeliverySignature::WITHDRAWN ? 'is-withdrawn' : 'is-pending'));
     $html = '<div class="scm-esign" data-esign-doc="' . $h($doc) . '">'
-      . '<span class="scm-esign-state ' . $tone . '">Firma: ' . $h($status['state']) . '</span>';
-    if ($status['contract'] !== '' && $receiver['nombre'] !== '') {
-      $html .= '<span class="scm-esign-who">Firma ' . $h($receiver['nombre']) . ($receiver['correo'] !== '' ? ' · ' . $h($receiver['correo']) : '') . '</span>';
+      . '<span class="scm-esign-state ' . $tone . '">Firma: ' . $h($stateText) . '</span>';
+    if ($sent !== null) {
+      $html .= '<span class="scm-esign-who">' . ($status['signed'] ? 'Firmó ' : 'Firma ') . $h((string) $sent['signer_name']) . ((string) $sent['signer_email'] !== '' ? ' · ' . $h((string) $sent['signer_email']) : '') . '</span>';
     }
     $html .= '<span class="scm-esign-actions">';
     if ($status['signed']) {
-      $pdf = trim((string) ($row['pdf_firmado'] ?? ''));
-      if ($pdf !== '') {
-        $html .= '<button type="button" class="scm-acta-button scm-acta-secondary" data-scm-open-iframe data-iframe-url="' . $h($pdf) . '" data-iframe-title="' . $h(DeliverySignature::DOCS[$doc]['label'] . ' #' . $id . ' firmado') . '">Ver PDF firmado</button>';
-      }
+      $html .= '<button type="button" class="scm-acta-button scm-acta-secondary" data-scm-open-iframe data-iframe-url="' . $h($this->deliverySignatureService()->staffUrl((int) $sent['id']) . '&format=pdf&inline=1') . '" data-iframe-title="' . $h(DeliverySignature::label($doc, (int) $id) . ' firmado') . '">Ver PDF firmado</button>';
     } elseif ($status['sent']) {
-      $html .= '<button type="button" class="scm-acta-button scm-acta-secondary" data-esign-open="signer" data-esign-id="' . $h($id) . '">Editar firmante</button>'
-        . '<button type="button" class="scm-acta-button scm-acta-secondary" data-esign-open="resend" data-esign-id="' . $h($id) . '">Reenviar</button>';
+      $html .= '<button type="button" class="scm-acta-button scm-acta-secondary" data-esign-open="resend" data-esign-id="' . $h($id) . '">Reenviar o cambiar firmante</button>'
+        . '<button type="button" class="scm-acta-button scm-acta-danger" data-esign-void="' . $h($id) . '">Anular envío</button>';
     } else {
-      $html .= '<button type="button" class="scm-acta-button" data-esign-open="send" data-esign-id="' . $h($id) . '">' . ($status['state'] === DeliverySignature::WITHDRAWN ? 'Reenviar a firma' : 'Enviar a firma') . '</button>';
+      $html .= '<button type="button" class="scm-acta-button" data-esign-open="send" data-esign-id="' . $h($id) . '">Enviar a firma</button>';
     }
     $html .= '</span>';
     if ($status['changed']) {
       $html .= '<small class="scm-esign-warning">Se editó después de enviarlo a firma: reenvíalo para que quien firma vea los cambios.</small>';
+    } elseif ($status['expired']) {
+      $html .= '<small class="scm-esign-warning">El enlace venció sin firmar: reenvíalo.</small>';
     } elseif ($status['state'] === DeliverySignature::WITHDRAWN) {
-      $html .= '<small class="scm-esign-warning">El contrato se anuló o fue rechazado en eSignatures. Corrige lo que haga falta y reenvíalo.</small>';
+      $html .= '<small class="scm-esign-warning">El envío anterior se anuló. Envíalo de nuevo cuando esté listo.</small>';
     }
     return $html . '</div>';
   }
 
-  /** Formulario de quien firma. $mode: send | resend | signer. @param array<string,mixed> $row */
+  /** Formulario de quien firma. $mode: send | resend. @param array<string,mixed> $row */
   private function renderDeliverySignatureForm(string $doc, array $row, string $mode): string
   {
     $h = static fn($value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
@@ -180,15 +106,15 @@ trait HandlesDeliverySignatures
     $label = DeliverySignature::DOCS[$doc]['label'];
     $receiver = DeliverySignature::receiver($row);
     $actor = $this->ticketCompletionActor();
-    $titles = ['send' => 'Enviar a firma', 'resend' => 'Reenviar a firma', 'signer' => 'Editar firmante'];
+    $whatsapp = DeliverySignature::whatsappEnabled();
+    $titles = ['send' => 'Enviar a firma', 'resend' => 'Reenviar a firma'];
     $notes = [
-      'send' => 'Se envía por eSignatures a quien recibe el inmueble. Tú firmas automáticamente como quien elabora en representación de SKC SuCasa Inmobiliaria.',
-      'resend' => 'Se crea un contrato nuevo en eSignatures con el contenido actual y se anula el anterior: el enlace que ya tenía quien firma deja de servir y le llega uno nuevo.',
-      'signer' => 'Cambia a quien firma en el mismo contrato de eSignatures, sin reenviar el documento. Si cambias el correo o el celular, le llega el enlace de nuevo.',
+      'send' => 'Le llega a quien recibe el inmueble un enlace personal para revisar el documento y firmarlo con su nombre, su documento y un código que se le envía al abrir el enlace. El enlace vence en 30 días.',
+      'resend' => 'Se envía un enlace nuevo con el contenido actual del documento y el firmante que indiques: el enlace anterior deja de servir.',
     ];
     $field = static fn(string $name, string $text, string $value, string $type = 'text', string $extra = ''): string => '<label class="scm-esign-field"><span>' . $text . '</span><input type="' . $type . '" name="' . $name . '" value="' . $h($value) . '"' . $extra . '></label>';
     $delegate = $receiver['rol'] === DeliverySignature::ROLE_DELEGATE;
-    return '<form class="scm-esign-form" data-esign-form data-esign-operation="' . ($mode === 'signer' ? 'sign_signer' : 'sign_send') . '" data-esign-mode="' . $h($mode) . '" novalidate>'
+    return '<form class="scm-esign-form" data-esign-form data-esign-operation="sign_send" data-esign-mode="' . $h($mode) . '" novalidate>'
       . '<h3>' . $h($titles[$mode] ?? $titles['send']) . ' · ' . $h($label) . ' #' . $h($id) . '</h3>'
       . '<p class="scm-inv-hint">' . $h($notes[$mode] ?? $notes['send']) . '</p>'
       . '<input type="hidden" name="review_id" value="' . $h($id) . '">'
@@ -197,12 +123,16 @@ trait HandlesDeliverySignatures
       . '<label><input type="radio" name="firmante_rol" value="' . $h(DeliverySignature::ROLE_DELEGATE) . '"' . ($delegate ? ' checked' : '') . '> Delegado del arrendatario</label>'
       . '</fieldset>'
       . '<div class="scm-esign-grid">'
-      . $field('firmante_nombre', 'Nombre', $receiver['nombre'], 'text', ' required maxlength="120"')
-      . $field('firmante_documento', 'Documento', $receiver['documento'], 'text', ' maxlength="30"')
+      . $field('firmante_nombre', 'Nombre *', $receiver['nombre'], 'text', ' required maxlength="120"')
+      . $field('firmante_documento', 'Documento *', $receiver['documento'], 'text', ' required maxlength="30"')
       . $field('firmante_correo', 'Correo', $receiver['correo'], 'email', ' maxlength="150"')
       . $field('firmante_celular', 'Celular', $receiver['celular'], 'tel', ' maxlength="20"')
       . '</div>'
-      . '<p class="scm-esign-sender">Firma automática: <strong>' . $h((string) ($actor['name'] ?? '')) . '</strong>' . (trim((string) ($actor['email'] ?? '')) !== '' ? ' · ' . $h((string) $actor['email']) : ' · <em>sin correo en Funcionarios</em>') . '</p>'
+      . '<fieldset class="scm-esign-role"><legend>Enviar el enlace por</legend>'
+      . '<label><input type="checkbox" name="canales[]" value="email" checked> Correo</label>'
+      . ($whatsapp ? '<label><input type="checkbox" name="canales[]" value="whatsapp"' . ($receiver['celular'] !== '' ? ' checked' : '') . '> WhatsApp</label>' : '<small class="scm-inv-hint">WhatsApp se activa cuando Meta apruebe la plantilla.</small>')
+      . '</fieldset>'
+      . '<p class="scm-esign-sender">Lo envía: <strong>' . $h((string) ($actor['name'] ?? '')) . '</strong>, en representación de SKC SuCasa Inmobiliaria. Te avisamos cuando lo firmen.</p>'
       . '<div class="scm-corrective-existing-actions">'
       . '<button type="submit" class="scm-acta-button">' . $h($titles[$mode] ?? $titles['send']) . '</button>'
       . '<button type="button" class="scm-acta-button scm-acta-secondary" data-esign-cancel>Cancelar</button>'
@@ -215,90 +145,39 @@ trait HandlesDeliverySignatures
    */
   private function deliverySignatureSend(string $doc, array $row, array $ticket): array
   {
-    $schema = new SchemaInspector($this->db);
-    $this->deliverySignatureRequireColumns($schema, $doc);
-    $service = DeliverySignature::fromRuntime();
-    if ($service === null) {
-      throw new \DomainException('La firma digital no está configurada: falta ESIGNATURES_TOKEN en el .env del panel.');
-    }
     $receiver = DeliverySignature::receiverFromInput($_POST);
-    $id = (int) $row['_ID'];
-    $status = $this->deliverySignatureStatus($doc, $row);
-    if ($status['signed']) {
-      throw new \DomainException('Este documento ya fue firmado; no se puede reenviar.');
-    }
+    $channels = array_values(array_filter((array) ($_POST['canales'] ?? ['email']), 'is_string'));
     $actor = $this->ticketCompletionActor();
-    $fields = $this->deliverySignatureFields($doc, $row);
-    try {
-      $contract = $service->send($doc, $id, trim((string) ($row['inmueble'] ?? '')), $fields, $receiver, ['name' => (string) ($actor['name'] ?? ''), 'email' => (string) ($actor['email'] ?? ''), 'phone' => (string) ($actor['phone'] ?? '')], $status['contract']);
-    } catch (\DomainException $error) {
-      throw $error;
-    } catch (\Throwable $error) {
-      error_log('[firma-entrega] ' . $doc . ' #' . $id . ': ' . $error->getMessage());
-      throw new \DomainException('eSignatures no recibió el documento. Intenta de nuevo en unos minutos.');
-    }
-    $now = time();
-    $table = $this->db->table(self::$deliverySignatureTables[$doc]);
-    $update = [
-      'id_esignatures' => $contract,
-      'estado_firma' => DeliverySignature::SENT,
-      'fecha_envio_firma' => $now,
-      'firmante_nombre' => $receiver['nombre'],
-      'firmante_documento' => $receiver['documento'],
-      'firmante_correo' => $receiver['correo'],
-      'firmante_celular' => $receiver['celular'],
-      'firmante_rol' => $receiver['rol'],
-      'enviado_por' => (string) ($actor['name'] ?? Auth::user()),
-      'huella_firma' => DeliverySignature::fingerprint($fields),
-      'cct_modified' => date('Y-m-d H:i:s', $now),
-    ];
-    if ($doc === 'inventario') {
-      $update['se_envio'] = 'Si';
-    }
-    $this->db->update($table, $schema->filterTableData($table, $update), ['_ID' => $id]);
-    $resent = $status['contract'] !== '';
+    $result = $this->deliverySignatureService()->send($doc, $row, $ticket, $receiver, $channels, $actor);
+    $id = (int) $row['_ID'];
     $label = $doc === 'acta' ? 'el acta de entrega #' . $id : 'el inventario #' . $id;
-    $this->deliverySignatureHistory($schema, $doc, $id, $ticket, $actor, ($resent ? 'Se reenvió ' : 'Se envió ') . $label . ' a firma por eSignatures a ' . $receiver['nombre'] . ($receiver['correo'] !== '' ? ' (' . $receiver['correo'] . ')' : '') . '.');
-    return ['message' => ($resent ? 'Reenviado' : 'Enviado') . ' a firma: le llega a ' . $receiver['nombre'] . ' por ' . implode(' y ', array_filter([$receiver['correo'] !== '' ? 'correo' : '', $receiver['celular'] !== '' ? 'SMS' : ''])) . '.'];
+    $sentBy = array_keys(array_filter($result['queued']));
+    $this->deliverySignatureHistory($doc, $id, $ticket, $actor, ($result['resent'] ? 'Se reenvió ' : 'Se envió ') . $label . ' a firma a ' . $receiver['nombre'] . ' (documento ' . $receiver['documento'] . ')' . ($sentBy !== [] ? ' por ' . implode(' y ', array_map(static fn(string $c): string => $c === 'email' ? 'correo' : 'WhatsApp', $sentBy)) : '') . '.');
+    if ($sentBy === []) {
+      return ['message' => 'Quedó listo para firma, pero no se pudo encolar el mensaje a ' . $receiver['nombre'] . '. Revisa su correo o celular y reenvíalo.'];
+    }
+    return ['message' => ($result['resent'] ? 'Reenviado' : 'Enviado') . ' a firma: le llega a ' . $receiver['nombre'] . ' por ' . implode(' y ', array_map(static fn(string $c): string => $c === 'email' ? 'correo' : 'WhatsApp', $sentBy)) . '. Te avisamos cuando lo firme.'];
   }
 
-  /** Cambia a quien firma en el mismo contrato. @param array<string,mixed> $row @param array<string,mixed> $ticket @return array{message:string} */
-  private function deliverySignatureUpdateSigner(string $doc, array $row, array $ticket): array
+  /** Anula el envío pendiente (pide confirmación con motivo en el panel). @param array<string,mixed> $row @param array<string,mixed> $ticket @return array{message:string} */
+  private function deliverySignatureVoid(string $doc, array $row, array $ticket): array
   {
-    $schema = new SchemaInspector($this->db);
-    $this->deliverySignatureRequireColumns($schema, $doc);
-    $service = DeliverySignature::fromRuntime();
-    if ($service === null) {
-      throw new \DomainException('La firma digital no está configurada: falta ESIGNATURES_TOKEN en el .env del panel.');
-    }
-    $status = $this->deliverySignatureStatus($doc, $row);
-    if (!$status['sent']) {
-      throw new \DomainException('Este documento no está pendiente de firma: usa Enviar a firma.');
-    }
-    $receiver = DeliverySignature::receiverFromInput($_POST);
+    $note = trim((string) ($_POST['motivo'] ?? ''));
+    if (mb_strlen($note) < 5) throw new \DomainException('Escribe el motivo para anular el envío a firma.');
     $id = (int) $row['_ID'];
-    try {
-      $resent = $service->updateReceiver($status['contract'], $receiver);
-    } catch (\DomainException $error) {
-      throw $error;
-    } catch (\Throwable $error) {
-      error_log('[firma-entrega] firmante ' . $doc . ' #' . $id . ': ' . $error->getMessage());
-      throw new \DomainException('eSignatures no aceptó el cambio de firmante. Intenta de nuevo o reenvía el documento.');
-    }
-    $table = $this->db->table(self::$deliverySignatureTables[$doc]);
-    $this->db->update($table, $schema->filterTableData($table, [
-      'firmante_nombre' => $receiver['nombre'], 'firmante_documento' => $receiver['documento'], 'firmante_correo' => $receiver['correo'],
-      'firmante_celular' => $receiver['celular'], 'firmante_rol' => $receiver['rol'], 'cct_modified' => date('Y-m-d H:i:s'),
-    ]), ['_ID' => $id]);
     $actor = $this->ticketCompletionActor();
-    $label = $doc === 'acta' ? 'del acta de entrega #' . $id : 'del inventario #' . $id;
-    $this->deliverySignatureHistory($schema, $doc, $id, $ticket, $actor, 'Se cambió quien firma ' . $label . ': ' . $receiver['nombre'] . ($receiver['correo'] !== '' ? ' (' . $receiver['correo'] . ')' : '') . '.');
-    return ['message' => 'Firmante actualizado' . ($resent ? ' y se le reenvió el enlace.' : '.')];
+    if ($this->deliverySignatureService()->void($doc, $id, $note, $actor) === null) {
+      throw new \DomainException('Este documento no tiene un envío a firma pendiente.');
+    }
+    $label = $doc === 'acta' ? 'el acta de entrega #' . $id : 'el inventario #' . $id;
+    $this->deliverySignatureHistory($doc, $id, $ticket, $actor, 'Se anuló el envío a firma de ' . $label . '. Motivo: ' . $note);
+    return ['message' => 'Envío a firma anulado: el enlace de quien firma dejó de servir.'];
   }
 
   /** @param array<string,mixed> $ticket @param array<string,mixed> $actor */
-  private function deliverySignatureHistory(SchemaInspector $schema, string $doc, int $id, array $ticket, array $actor, string $message): void
+  private function deliverySignatureHistory(string $doc, int $id, array $ticket, array $actor, string $message): void
   {
+    $schema = new SchemaInspector($this->db);
     $table = $this->db->table('jet_cct_historial_del_ticket');
     $ticketId = (string) ($ticket['_ID'] ?? '');
     if ($ticketId === '' || !$schema->tableExists($table)) {
@@ -310,7 +189,7 @@ trait HandlesDeliverySignatures
       'cct_status' => 'publish', 'cct_author_id' => $employeeId, 'cct_created' => date('Y-m-d H:i:s', $now), 'cct_modified' => date('Y-m-d H:i:s', $now),
       'id_ticket' => $ticketId, 'fecha' => $now, 'id_empleado' => $employeeId, 'nombre' => $actor['name'] ?? Auth::user(),
       'correo' => $actor['email'] ?? '', 'celular' => $actor['phone'] ?? '', 'respuesta' => '<p>' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</p>',
-      $doc === 'acta' ? 'id_acta_entrega' : 'id_inventario' => (string) $id,
+      DeliverySignature::DOCS[$doc]['history'] => (string) $id,
     ]);
     if ($payload) {
       $this->db->insert($table, $payload);
@@ -324,14 +203,15 @@ trait HandlesDeliverySignatures
   private function deliverySignatureOperation(string $doc, string $operation, array $row, array $ticket): ?array
   {
     if ($operation === 'sign_form') {
+      $this->deliverySignatureGuardChange($doc, $row, 'reenviar');
       $mode = (string) ($_POST['mode'] ?? 'send');
-      return ['result' => [], 'form' => $this->renderDeliverySignatureForm($doc, $row, in_array($mode, ['send', 'resend', 'signer'], true) ? $mode : 'send')];
+      return ['result' => [], 'form' => $this->renderDeliverySignatureForm($doc, $row, $mode === 'resend' ? 'resend' : 'send')];
     }
     if ($operation === 'sign_send') {
       return ['result' => $this->deliverySignatureSend($doc, $row, $ticket), 'form' => ''];
     }
-    if ($operation === 'sign_signer') {
-      return ['result' => $this->deliverySignatureUpdateSigner($doc, $row, $ticket), 'form' => ''];
+    if ($operation === 'sign_void') {
+      return ['result' => $this->deliverySignatureVoid($doc, $row, $ticket), 'form' => ''];
     }
     return null;
   }

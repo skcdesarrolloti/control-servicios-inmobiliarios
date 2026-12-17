@@ -1,0 +1,158 @@
+# Firma del inventario y del acta de entrega (firma propia)
+
+Reemplaza los JetForm **Enviar inventario** y **Añadir acta de entrega**, sus escenarios de Make y la primera versión con
+eSignatures (que nunca llegó a usarse: ningún documento se envió por ahí). Funciona como el **acta de satisfacción** y el
+**pagaré**: sin costo por documento.
+
+## Cómo se firma
+
+1. Desde el caso, en el inventario o en el acta: **Enviar a firma**. Se elige quién firma (arrendatario o su delegado;
+   nombre, **documento obligatorio**, correo y celular) y por dónde le llega el enlace (correo; WhatsApp cuando Meta
+   apruebe la plantilla).
+2. A quien firma le llega un **enlace personal** (`entrega-firma.php?id=…&token=…`, token HMAC, vence en 30 días). Abre el
+   documento completo (el mismo de la vista pública) y debajo el formulario.
+3. Pide un **código de 6 dígitos** al contacto guardado (correo, o WhatsApp con la plantilla de código del acta de
+   satisfacción). Vence en 10 minutos; máximo 5 solicitudes y 5 intentos fallidos por hora. Solo se guarda su HMAC.
+4. Escribe su **nombre** exactamente como aparece, su **número de documento** (debe coincidir; se ignoran puntos, espacios
+   y el tipo "CC") y acepta expresamente.
+5. Al firmar se guarda la evidencia (IP, navegador, código, huella del documento, HMAC) y el **PDF firmado** con su HMAC:
+   el documento con un certificado de firma electrónica y pista de auditoría al final. Si no se puede generar el PDF, la
+   firma no se registra.
+
+Después: el registro queda **Firmado** (`estado_firma`, `fecha_firma`, `pdf_firmado` con el enlace al PDF), historial en el
+caso ("Firma electrónica"), copia a quien firmó (enlace para descargar su PDF) y aviso por correo a quien lo envió y a los
+funcionarios de **Notificaciones internas › Entregas › Inventario o acta de entrega firmado**.
+
+Es firma electrónica con nombre, documento, verificación de contacto y aceptación expresa, igual que el acta de
+satisfacción y el pagaré; no es firma digital certificada.
+
+## Desde el caso
+
+| Estado | Botones |
+| --- | --- |
+| No enviado / Anulado | **Enviar a firma** |
+| Pendiente de firma | **Reenviar o cambiar firmante** · **Anular envío** (pide motivo) |
+| Firmado | **Ver PDF firmado** (dentro del panel) |
+
+- **Reenviar** crea un enlace nuevo con el contenido actual y el firmante indicado; el anterior deja de servir.
+- Si el documento se **edita después de enviarlo**, el caso lo avisa ("reenvíalo para que quien firma vea los cambios"):
+  quien firma ve la copia que se le envió, no la versión editada. La copia firmada es la que se le mostró.
+- Si el enlace **venció** sin firmar, el caso lo avisa para reenviarlo.
+- **Firmado = documento legal**: no se edita, no se elimina, no se reenvía ni se anula (se ocultan los botones y el
+  servidor lo rechaza).
+- **Eliminar un inventario enviado a firma** anula el envío: el enlace de quien firma deja de servir.
+
+## Dónde se guarda
+
+Tabla privada `wp_scm_delivery_signatures` (la crea el panel la primera vez, como la del pagaré; no es un CCT): una fila por
+envío con el firmante, los canales, la **copia del documento enviado** (`payload_json`, con su huella), el token, el
+código, la evidencia y el PDF firmado (MEDIUMBLOB). Un envío reemplazado o anulado queda como `anulado` con su motivo.
+
+En el inventario y el acta solo va el estado, en las columnas que ya existen (`bin/add-delivery-signature-fields.php`):
+`estado_firma` (Enviado · Firmado · Anulado), `fecha_envio_firma`, `fecha_firma`, `pdf_firmado`, `firmante_*`,
+`enviado_por` y `huella_firma`. `id_esignatures` quedó de la primera versión y no se usa.
+
+## WhatsApp (opcional)
+
+Sin configurar nada, el enlace y la copia firmada van por **correo**. Para enviarlos también por WhatsApp, crear en Meta las
+plantillas `scm_entrega_firma_v1` (invitación) y `scm_entrega_firmada_v1` (copia firmada) y, cuando estén aprobadas,
+agregar al `.env` de este panel:
+
+```dotenv
+SCM_ENTREGA_WHATSAPP_INVITATION_TEMPLATE=scm_entrega_firma_v1
+SCM_ENTREGA_WHATSAPP_SIGNED_TEMPLATE=scm_entrega_firmada_v1
+```
+
+Paso a paso en `docs/crear-plantilla-whatsapp-firma-entrega.md`. El código para firmar usa la plantilla de autenticación
+del acta de satisfacción (`scm_acta_firma_otp_v1`); el idioma sale de `SCM_ACTA_WHATSAPP_LANGUAGE` (por defecto `es_CO`).
+
+## Fecha y hora de entrega (hora de Colombia)
+
+El acta pide **fecha y hora de entrega** (campo `datetime-local`, por defecto la hora actual) y la guarda como
+timestamp real en hora de Colombia (`SCM\\Modules\\DeliveryAct\\DeliveryDate`) en el acta, el contrato y su
+inventario; al editar el acta se actualizan los tres. En los documentos de firma sale como
+"13 de diciembre de 2026, 3:45 p. m.". Las actas del formulario de WordPress guardaban solo el día (medianoche UTC):
+se muestran sin hora y sin correrse al día anterior.
+
+## Acta de entrega nativa
+
+Formulario en popup del caso con los campos del JetForm (glosarios 175, 1011, 1003 y 853): fecha de entrega,
+parqueadero, depósito, arrendatario, delegado, observaciones, servicios (NIC/póliza, medidor, lectura inicial, fecha de
+corte), acuerdos precontractuales y transporte. Viene lleno con lo del contrato y del inventario. Al guardar hace lo que
+hacía el JetForm, sin el hook `entregar-inmueble`:
+
+1. Acta en `actas_de_entrega`; historial del caso y del inmueble; contrato `Entregado` con sus datos.
+2. Caso: `estado = Cerrado`, `estado_administrativo = Entregado`, `estado_acta_entrega = Si` (regla del flujo);
+   caso del cliente (si hay) `Entregado`/`Cerrado`.
+3. Inmueble `Arrendado` (CCT y ficha de WordPress) y despublicación "Arrendado por nosotros".
+4. Estudio de aseguradora `estado_contrato = Entregado`.
+5. Reporte administrativo (antes `reporte-administrativos-unificado`, tipo `entrega`) si el caso tiene menos de 2.
+6. Puntos PPH (`asignar-puntos-efectivo-cliente`) si el contrato tiene club PPH y `bandera = No`.
+7. Meses del contrato (`crear-meses-contratos`): `mes_revision_servicios` (+3 meses) y `mes_preventiva` (+1 año).
+8. Correo al propietario (en cola) y aviso interno por **Notificaciones internas** (en lugar de la lista fija de copias).
+
+
+## Cobro del acta
+
+reporte administrativo categoría **Entrega**, solo si el caso tiene menos de 2 reportes (como el
+hook `reporte-administrativos-unificado`). Tarifa: la misma base del inventario (`InventoryBilling::fee`: salario /
+días de trabajo × porcentaje) sin duplicar, más transporte opcional (`valor_transporte` × 2). *Supuesto: ajustar si
+la tarifa de la entrega es otra.*
+
+
+## Acta de entrega nativa (`HandlesDeliveryActActions`)
+
+Botón **Crear acta de entrega / Gestionar acta de entrega** en los casos de entrega (permiso `inventory_manage`). Sigue
+visible con el caso cerrado si ya hay acta, igual que el del inventario, para poder enviarla o reenviarla a firma.
+
+Al crear (en una transacción), como hacía el JetForm y sus hooks:
+
+- acta con `cct_author_id` = `id_empleado` real, arrendador `SKC SuCasa Inmobiliaria`, vínculos a inventario y revisión;
+- contrato **Entregado** con los datos del acta (servicios, parqueadero, depósito, delegado, acuerdos) e `id_acta_entrega`;
+- caso **Cerrado** · `estado_administrativo` **Entregado** · `estado_acta_entrega` Si (regla del flujo de entrega);
+  caso del cliente (`id_ticket_cliente`) Entregado y cerrado, con su historial;
+- inmueble Arrendado (CCT y ficha de WordPress: entregas +1, actualizaciones +1, servicios, parqueadero…), registro en
+  despublicaciones, historial del inmueble, estudio de aseguradora Entregado;
+- reporte de la entrega (arriba);
+- **Club PPH** (`ClubPphPoints`, hook `asignar-puntos-efectivo-cliente`): puntos del referidor, membresía, historial,
+  fondo solidario. Corrige el error del hook original, que no sumaba el fondo porque no leía el `_ID` de la tabla de
+  parámetros. Si faltan los parámetros del club, la entrega sigue y se avisa;
+- **Meses del contrato** (`ContractMonths`, hook `crear-meses-contratos`): `mes_revision_servicios` (+3 meses) y
+  `mes_preventiva` (+1 año) desde la fecha de entrega.
+
+Después se encolan el aviso interno **Acta de entrega registrada** (Notificaciones internas › Entregas) y el correo al
+propietario (inmueble entregado, con revisión, inventario, registro fotográfico y portal). Editar el acta actualiza el
+contrato y los meses, avisa con **Acta de entrega editada** y, si ya estaba enviada a firma, marca que hay que reenviarla.
+El hook `entregar-inmueble` ya no existe y no se portó.
+
+
+## Vista nativa del acta
+
+`acta-entrega.php?numero=ID` (`SCM\Modules\DeliveryAct\DeliveryActPublicView`) reemplaza la página `acta-de-entrega/` de
+WordPress en el botón **Ver** del caso, los anexos y la documentación del contrato, el historial y la línea de tiempo de
+Entrega, y en los correos (botón **Ver acta de entrega**). Con sesión abre directo; sin sesión exige enlace firmado
+(`expires` + `sig`, cinco años como el del inventario, porque va en los anexos). Muestra fecha y hora de entrega, partes,
+parqueadero y depósito, enlaces al inventario (misma pestaña) y al registro fotográfico (Drive, otra pestaña con aviso),
+servicios con lectura inicial y fecha de corte, observaciones, acuerdos escritos, sello "Firmada electrónicamente" y las
+firmas con "Acta de entrega realizada por" al final; sin sucursal. Imprime con los estilos del inventario (`@media print`).
+Botón **Copiar vínculo** en el listado del caso.
+
+Las actas del formulario de WordPress guardaban el día a medianoche UTC o a medianoche de Colombia: las dos se muestran
+sin hora.
+
+
+## Puesta en marcha
+
+1. Nada que instalar: la tabla `wp_scm_delivery_signatures` se crea sola al primer uso. Las columnas de estado ya existen.
+2. Configuración › Notificaciones internas › Entregas: funcionarios para **Acta de entrega registrada**, **editada** e
+   **Inventario o acta de entrega firmado**.
+3. Opcional: plantillas de WhatsApp (arriba).
+4. Ya no se usan `ESIGNATURES_TOKEN`, `ESIGNATURES_TEST` ni `ESIGNATURES_TEMPLATE_*` en este panel. En el panel comercial,
+   el reenvío del webhook de eSignatures para `inventario:`/`acta:` queda sin uso (`INMOBILIARIO_URL` sigue sirviendo para
+   sus otras funciones, como las hojas de cierre).
+
+## Pruebas
+
+`php tests/delivery-signature-check.php`: firmante, huella, envío, edición y reenvío, código, firma, PDF, certificado,
+anulación, bloqueo del firmado, acta nativa completa y su vista, sobre SQLite con mensajes y PDF falsos.
+`php tests/inventory-flow-check.php`: el inventario firmado no se edita ni se elimina; eliminar uno enviado anula el envío.

@@ -13,7 +13,8 @@ use SCM\Core\Database;
  */
 final class OwnerCreditPromissoryVerification
 {
-  public function __construct(private Database $db, private string $table, private string $secret) {}
+  /** $scope separa los códigos de cada documento (pagaré, inventario o acta de entrega). */
+  public function __construct(private Database $db, private string $table, private string $secret, private string $scope = 'pagare') {}
 
   /** @param callable(string,string):bool $send */
   public function request(array $row, string $channel, callable $send): array
@@ -62,7 +63,7 @@ final class OwnerCreditPromissoryVerification
 
   private function hash(array $row, string $nonce, string $code): string
   {
-    return hash_hmac('sha256', 'pagare|' . $row['id'] . '|' . $row['token_nonce'] . '|' . $row['payload_hash'] . '|' . $nonce . '|' . $code, $this->secret);
+    return hash_hmac('sha256', $this->scope . '|' . $row['id'] . '|' . $row['token_nonce'] . '|' . $row['payload_hash'] . '|' . $nonce . '|' . $code, $this->secret);
   }
 
   private function save(int $id, array $state): void

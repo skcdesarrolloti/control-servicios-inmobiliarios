@@ -17,7 +17,7 @@ use SCM\Support\SchemaInspector;
 /**
  * Acta de entrega nativa en los casos de entrega. Reemplaza el JetForm "Añadir acta de entrega", sus hooks
  * (reporte-administrativos-unificado tipo entrega, asignar-puntos-efectivo-cliente, crear-meses-contratos) y el escenario
- * de Make; el hook entregar-inmueble ya no existe. La firma va por eSignatures (HandlesDeliverySignatures).
+ * de Make; el hook entregar-inmueble ya no existe. La firma es propia, con enlace y código (HandlesDeliverySignatures).
  */
 trait HandlesDeliveryActActions
 {
@@ -51,7 +51,7 @@ trait HandlesDeliveryActActions
       } elseif ($operation === 'edit') {
         $this->deliverySignatureGuardChange('acta', $this->deliveryActTarget($context, $actId), 'editar');
         $mode = 'edit';
-      } elseif (in_array($operation, ['sign_form', 'sign_send', 'sign_signer'], true)) {
+      } elseif (in_array($operation, ['sign_form', 'sign_send', 'sign_void'], true)) {
         $sign = (array) $this->deliverySignatureOperation('acta', $operation, $this->deliveryActTarget($context, $actId), $context['ticket']);
         if ($sign['form'] !== '') {
           $this->jsonOk(['html' => '<div class="scm-acta scm-corrective-review scm-preventive-review scm-delivery-act">' . $sign['form'] . '</div>']);
@@ -147,7 +147,7 @@ trait HandlesDeliveryActActions
       $id = (int) $row['_ID'];
       $html .= '<article><div class="scm-corrective-existing-info">'
         . '<strong>Acta de entrega #' . $h((string) $id) . '</strong>'
-        . '<span>Entrega: ' . $h(\SCM\Modules\DeliverySignature\DeliverySignatureDocuments::longDate($row['fecha_entrega'] ?? '', $row['fecha'] ?? '') ?: '-') . ' · ' . $h((string) ($row['creador'] ?? '')) . '</span>'
+        . '<span>Entrega: ' . $h((DeliveryDate::long($row['fecha_entrega'] ?? '') ?: DeliveryDate::long($row['fecha'] ?? '')) ?: '-') . ' · ' . $h((string) ($row['creador'] ?? '')) . '</span>'
         . '<span>Arrendatario: ' . $h(trim((string) ($row['arrendatario'] ?? '')) ?: '-') . ' · Inmueble ' . $h(trim((string) ($row['inmueble'] ?? '')) ?: '-') . '</span>'
         . $this->renderDeliverySignatureBlock('acta', $row)
         . '</div><div class="scm-corrective-existing-actions">'
@@ -388,7 +388,7 @@ trait HandlesDeliveryActActions
         $this->db->update($contractTable, $monthUpdate, ['_ID' => $contractId]);
       }
       $actor = $this->ticketCompletionActor();
-      $this->deliverySignatureHistory($schema, 'acta', $actId, $context['ticket'], $actor, 'Se editó el acta de entrega #' . $actId . '.');
+      $this->deliverySignatureHistory('acta', $actId, $context['ticket'], $actor, 'Se editó el acta de entrega #' . $actId . '.');
       $pdo->commit();
     } catch (\Throwable $error) {
       if ($pdo->inTransaction()) {

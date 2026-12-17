@@ -1,0 +1,18 @@
+{
+  "name": "scm_entrega_firma_v1",
+  "language": "es_CO",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}.\n\nTe enviamos {{2}} del inmueble {{3}} para que lo revises y lo firmes electrónicamente.\n\nFirma únicamente si estás de acuerdo con su contenido. Para firmar necesitarás tu nombre, tu número de documento y un código que te enviaremos al abrir el enlace.\n\nRevisar y firmar: {{4}}\n\nEste enlace es personal. No lo compartas.",
+      "example": {
+        "body_text": [["María Pérez", "el inventario No. 603", "10670", "https://sucasainmobiliaria.com.co/control-servicios-inmobiliarios/public/entrega-firma.php?id=12&token=EJEMPLO_NO_VALIDO"]]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "SKC SuCasa Inmobiliaria"
+    }
+  ]
+}

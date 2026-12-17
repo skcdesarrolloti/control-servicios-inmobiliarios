@@ -49,8 +49,8 @@ trait HandlesInventoryActions
           $this->jsonFail('No tienes permiso para eliminar inventarios.');
         }
         $result = $this->inventoryDelete($ticketId, $inventoryId);
-      } elseif (in_array($operation, ['sign_form', 'sign_send', 'sign_signer'], true)) {
-        // Firma por eSignatures (antes JetForm "Enviar inventario" + Make). Solo el inventario de la entrega.
+      } elseif (in_array($operation, ['sign_form', 'sign_send', 'sign_void'], true)) {
+        // Firma propia (antes JetForm "Enviar inventario" + Make). Solo el inventario de la entrega.
         $context = $this->inventoryContext($ticketId);
         if ($context['receipt']) {
           throw new \DomainException('El inventario anterior de un caso de recibo no se envía a firma.');
@@ -547,7 +547,7 @@ trait HandlesInventoryActions
     $actor = $this->ticketCompletionActor();
     $employeeId = $this->correctiveReviewFirstText([$actor['employee_id'] ?? '', Auth::userId()]);
     $nowSql = date('Y-m-d H:i:s');
-    // Firmado no se elimina; enviado a firma, primero se anula en eSignatures.
+    // Firmado no se elimina; enviado a firma, primero se anula el envío (el enlace deja de servir).
     $note = $this->deliverySignatureWithdrawBeforeDelete('inventario', $row);
     $trash = ['cct_status' => 'trash', 'cct_modified' => $nowSql] + ($note !== '' ? ['estado_firma' => \SCM\Modules\DeliverySignature\DeliverySignature::WITHDRAWN] : []);
     $pdo = $this->db->pdo();

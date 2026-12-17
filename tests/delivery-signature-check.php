@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-// Firma del inventario y del acta de entrega por eSignatures, acta de entrega nativa y los hooks portados
-// (puntos PPH, meses del contrato, reporte de la entrega) sobre SQLite en memoria. La API de eSignatures es falsa.
+// Firma propia del inventario y del acta de entrega (enlace personal, código, nombre y documento), acta de entrega nativa
+// y los hooks portados (puntos PPH, meses del contrato, reporte de la entrega) sobre SQLite en memoria. Los mensajes y
+// el PDF son falsos: no se envía nada.
 
 require dirname(__DIR__) . '/src/Core/Autoloader.php';
 \SCM\Core\Autoloader::register(dirname(__DIR__) . '/src');
@@ -19,45 +20,37 @@ use SCM\Modules\DeliveryAct\ContractMonths;
 use SCM\Modules\DeliveryAct\DeliveryActInput;
 use SCM\Modules\DeliveryAct\DeliveryDate;
 use SCM\Modules\DeliverySignature\DeliverySignature;
-use SCM\Modules\DeliverySignature\DeliverySignatureDocuments;
-use SCM\Modules\DeliverySignature\DeliverySignatureWebhook;
-use SCM\Support\ESignatures;
 
 $assert = static function (bool $ok, string $message): void {
   if (!$ok) { throw new RuntimeException($message); }
 };
-$byKey = static function (array $fields): array {
-  $out = [];
-  foreach ($fields as $field) {
-    $out[$field['placeholder_key']] = $field['replace_with_text'] ?? $field['replace_with_markdown'] ?? null;
-  }
-  return $out;
-};
 
-// 1. Documento del inventario: escrito en tablas por espacio y linderos (sin imágenes), enlace a la vista del panel, fecha con hora y "No aplica".
+// 1. Quien firma y lo que se firma.
 $inventory = [
-  '_ID' => 31, 'fecha' => '1790000000', 'fecha_entrega' => '1791000000', 'contrato' => '859', 'inmueble' => '10670', 'categoria_inventario' => 'Amoblado', 'tipo_inventario' => 'Nuevo',
-  'tipo_de_inmueble' => 'Apartamento', 'direccion' => 'K 22A 29A 108', 'arrendatario' => 'Pedro Pérez', 'cedula_arrendatario' => '123', 'correo_arrendatario' => 'pedro@example.test',
-  'celular_arrendatario' => '3001234567', 'tiene_delegado' => 'No', 'delegado' => 'No debe salir', 'tiene_parqueadero' => 'Si', 'tipo_parqueadero' => 'Privado', 'parqueaderos' => '1', 'numero_parqueadero' => '14',
-  'tiene_deposito' => 'No', 'depositos' => '3', 'observaciones' => "Pintura nueva\nPiso brillado", 'luz' => '1187772', 'agua' => '', 'gas' => '',
-  'acuerdos_precontractuales_pro' => 'Pintar | antes', 'fecha_linderos' => '1792126800',
-  'inmueble_lin' => serialize(['item-0' => ['norte_inmueble' => 'Pasillo', 'sur_inmueble' => 'Apto 5B', 'oriente_inmueble' => '', 'occidente_inmueble' => '', 'cenit_inmueble' => 'Apto 6A', 'nadir_inmueble' => '']]),
-  'sala' => serialize(['item-0' => ['descripcion_sala' => 'Paredes', 'cantidad_sala' => 'Todo el espacio', 'tipo_de_material_sala' => 'Estuco | pintura', 'estado_sala' => 'Bueno', 'observaciones_sala' => "Ninguna\nlimpias"]]),
-  'sala_muebles' => serialize(['item-0' => ['descripcion_sala_muebles' => 'Sofá', 'cantidad_sala_muebles' => '1', 'estado_sala_muebles' => 'Regular', 'observaciones_sala_muebles' => 'Mancha']]),
+  '_ID' => 31, 'fecha' => '1790000000', 'contrato' => '859', 'inmueble' => '10670', 'arrendatario' => 'Pedro Pérez', 'cedula_arrendatario' => '123', 'correo_arrendatario' => 'pedro@example.test',
+  'celular_arrendatario' => '3001234567', 'tiene_delegado' => 'No', 'delegado' => 'No debe salir',
 ];
-$fields = $byKey(DeliverySignatureDocuments::inventory($inventory, ['link' => 'https://panel.test/inventario.php?numero=31&sig=x', 'registro' => ''], ['barrio' => 'Manga', 'destinacion' => 'Vivienda', 'tipo_de_inmueble' => 'Casa']));
-$datos = (string) $fields['datos'];
-$assert(str_contains($datos, '| **Barrio** | Manga |') && str_contains($datos, '| **Destinación** | Vivienda |') && str_contains($datos, '| **Tipo de inmueble** | Apartamento |') && str_contains($datos, '| **Categoría** | Amoblado |'), 'Datos con barrio y destinación del contrato; el tipo del registro manda: ' . $datos);
-$assert(str_contains($datos, '| **# Parqueadero** | 14 |') && str_contains($datos, '| **Depósito** | No |') && !str_contains($datos, 'Delegado') && !str_contains($datos, 'No debe salir') && !str_contains($datos, 'No aplica') && str_contains($datos, '| **Arrendador** | SKC SuCasa Inmobiliaria |'), 'Sin delegado no salen sus filas ni filas "No aplica".');
-$assert($fields['servicios'] === "| Servicio | NIC / póliza / contrato | Medidor |\n| --- | --- | --- |\n| **Energía** | 1187772 | - |", 'Solo los servicios con datos: ' . $fields['servicios']);
-$assert($fields['acuerdos'] === "| Acuerdos con | Acuerdo |\n| --- | --- |\n| **Propietario** | Pintar / antes |" && DeliverySignatureDocuments::agreementsTable([]) === 'Ninguno', 'Solo los acuerdos escritos.');
-$assert($fields['fecha'] === DeliverySignatureDocuments::longDate('1791000000') && str_ends_with($fields['fecha'], 'p. m.'), 'La fecha del inventario es la de entrega, en letras y con hora: ' . $fields['fecha']);
-$assert(!isset($fields['link-pagina']) && str_starts_with((string) $fields['link'], 'https://panel.test/inventario.php'), 'El enlace lleva a la vista pública del panel.');
-$table = (string) $fields['tabla_inventario'];
-$assert(str_contains($table, '| Elemento | Cantidad | Material | Estado | Observaciones |') && str_contains($table, '| Paredes | Todo el espacio | Estuco / pintura | Bueno | Ninguna · limpias |'), 'La tabla del inventario va escrita, sin barras ni saltos dentro de las celdas: ' . $table);
-$assert(str_contains($table, '*Muebles y enseres*') && str_contains($table, '| Sofá | 1 | Regular | Mancha |'), 'Los muebles van en su propia tabla.');
-$assert(str_contains((string) $fields['linderos'], '| **Norte** | Pasillo |') && str_contains((string) $fields['linderos'], 'Fecha de toma de linderos') && !str_contains((string) $fields['linderos'], 'Oriente'), 'Linderos con lo diligenciado.');
-$assert(DeliverySignatureDocuments::inventoryTables(['tipo_de_inmueble' => 'Apartamento']) === 'No aplica', 'Inventario vacío: No aplica.');
+$receiver = DeliverySignature::receiver($inventory);
+$assert($receiver['nombre'] === 'Pedro Pérez' && $receiver['documento'] === '123' && $receiver['rol'] === DeliverySignature::ROLE_TENANT, 'Firma el arrendatario si no hay delegado.');
+$assert(DeliverySignature::receiver(['tiene_delegado' => 'Si', 'delegado' => 'Ana', 'correo_delegado' => 'ana@example.test'] + $inventory)['rol'] === DeliverySignature::ROLE_DELEGATE, 'Con delegado firma el delegado.');
+$assert(DeliverySignature::receiver(['firmante_nombre' => 'Editado', 'firmante_correo' => 'e@example.test'] + $inventory)['nombre'] === 'Editado', 'El firmante cambiado manda.');
+foreach ([['firmante_nombre' => 'X', 'firmante_documento' => '12345'], ['firmante_nombre' => 'X', 'firmante_correo' => 'x@example.test'], ['firmante_nombre' => 'X', 'firmante_documento' => '12345', 'firmante_correo' => 'malo']] as $bad) {
+  try {
+    DeliverySignature::receiverFromInput($bad);
+    $assert(false, 'Firmante inválido: ' . json_encode($bad));
+  } catch (DomainException) {
+  }
+}
+$assert(DeliverySignature::recordHash($inventory) === DeliverySignature::recordHash($inventory + ['estado_firma' => 'Enviado', 'cct_modified' => 'x', 'id_empleado' => '9']) && DeliverySignature::recordHash($inventory) !== DeliverySignature::recordHash(['inmueble' => '99'] + $inventory), 'La huella ignora el estado de la firma y la auditoría, no el contenido.');
+$signer = ['nombre' => 'Pedro Pérez', 'documento' => 'C.C. 1.234.567', 'rol' => DeliverySignature::ROLE_TENANT];
+$assert(DeliverySignature::signature(['accepted' => '1', 'signature_name' => ' pedro   pérez ', 'document' => '1234567'], $signer)['document'] === '1234567', 'Nombre sin distinguir mayúsculas y documento sin puntos ni tipo.');
+foreach ([['accepted' => '', 'signature_name' => 'Pedro Pérez', 'document' => '1234567'], ['accepted' => '1', 'signature_name' => 'Pedro', 'document' => '1234567'], ['accepted' => '1', 'signature_name' => 'Pedro Pérez', 'document' => '7654321']] as $bad) {
+  try {
+    DeliverySignature::signature($bad, $signer);
+    $assert(false, 'Firma inválida: ' . json_encode($bad));
+  } catch (DomainException) {
+  }
+}
 
 // Fecha y hora de Colombia.
 $ts = DeliveryDate::parse('2026-12-13T15:45');
@@ -67,77 +60,6 @@ $legacy = (string) (new DateTimeImmutable('2026-12-13 00:00:00', new DateTimeZon
 $assert(DeliveryDate::long($legacy) === '13 de diciembre de 2026' && DeliveryDate::input($legacy) === '2026-12-13T12:00', 'Las actas de WordPress (solo el día) no se corren al día anterior.');
 $assert(DeliveryDate::long('1795842000') === '28 de noviembre de 2026' && DeliveryDate::input('1795842000') === '2026-11-28T12:00', 'Las actas de WordPress guardadas a medianoche de Colombia tampoco muestran hora.');
 $assert(DeliveryDate::parse('2026-02-30T10:00') === null && DeliveryDate::parse('2026-12-13') === null && DeliveryDate::long('') === '', 'Fecha inválida o sin hora.');
-$assert($fields['categoria'] === 'Amoblado' && $fields['tipo'] === 'Nuevo' && $fields['cedula-arrendatario'] === '123' && $fields['correo_arrendatario'] === 'pedro@example.test', 'Campos de la plantilla del inventario.');
-$assert($fields['delegado'] === 'No aplica' && $fields['depositos'] === 'No aplica' && $fields['numero_parqueadero'] === '14', 'Sin delegado ni depósito sus datos salen "No aplica".');
-$assert($fields['link-registro'] === 'No aplica' && $fields['agua'] === 'No aplica', 'Campos vacíos salen "No aplica".');
-$assert($fields['observaciones'] === 'Pintura nueva · Piso brillado', 'Texto largo en una línea.');
-
-// 2. Servicio de firma contra una API falsa.
-$calls = [];
-$contracts = ['old-sent' => ['status' => 'sent', 'signers' => [['id' => 's1', 'signing_order' => 1, 'email' => 'pedro@example.test', 'mobile' => '+573001234567'], ['id' => 's2', 'signing_order' => 2]]], 'old-signed' => ['status' => 'signed']];
-$failOwner = false;
-$http = static function (string $method, string $path, ?array $body) use (&$calls, &$contracts, &$failOwner): array {
-  $calls[] = [$method, $path, $body];
-  if ($method === 'GET' && str_starts_with($path, 'templates/')) {
-    return ['data' => ['markdown' => "| Fecha | {{fecha}} |\n{{link}}\n{{tabla_inventario}}\n{{linderos}}\n{{arrendatario}}"]];
-  }
-  if ($method === 'GET' && preg_match('#^contracts/([^/]+)$#', $path, $m)) {
-    return ['data' => ['contract' => ($contracts[$m[1]] ?? []) + ['id' => $m[1]]]];
-  }
-  if ($method === 'POST' && $path === 'contracts') {
-    if ($failOwner && isset($body['assigned_user_email'])) {
-      throw new RuntimeException('assigned_user_email not found');
-    }
-    return ['data' => ['contract' => ['id' => 'new-' . count($calls)]]];
-  }
-  return ['data' => []];
-};
-$service = new DeliverySignature(new ESignatures('token', true, $http), ['inventario' => 'tpl-inv', 'acta' => 'tpl-acta']);
-$receiver = DeliverySignature::receiver($inventory);
-$assert($receiver['nombre'] === 'Pedro Pérez' && $receiver['rol'] === DeliverySignature::ROLE_TENANT, 'Firma el arrendatario si no hay delegado.');
-$assert(DeliverySignature::receiver(['tiene_delegado' => 'Si', 'delegado' => 'Ana', 'correo_delegado' => 'ana@example.test'] + $inventory)['rol'] === DeliverySignature::ROLE_DELEGATE, 'Con delegado firma el delegado.');
-$assert(DeliverySignature::receiver(['firmante_nombre' => 'Editado', 'firmante_correo' => 'e@example.test'] + $inventory)['nombre'] === 'Editado', 'El firmante editado manda.');
-$sender = ['name' => 'Funcionario QA', 'email' => 'qa@example.test', 'phone' => '3001112233'];
-$docFields = DeliverySignatureDocuments::inventory($inventory, ['link' => 'x', 'registro' => '']);
-$new = $service->send('inventario', 31, '10670', $docFields, $receiver, $sender, '');
-$post = array_values(array_filter($calls, static fn(array $c): bool => $c[0] === 'POST' && $c[1] === 'contracts'))[0][2];
-$assert($new !== '' && $post['template_id'] === 'tpl-inv' && $post['metadata'] === 'inventario:31' && $post['test'] === 'yes', 'Contrato nuevo con plantilla, metadata y modo prueba.');
-$assert($post['title'] === 'INVENTARIO #31 DEL INMUEBLE #10670', 'Título del contrato.');
-$assert(array_column($post['placeholder_fields'], 'placeholder_key') === ['fecha', 'link', 'arrendatario', 'linderos', 'tabla_inventario'], 'Solo se envían los campos que tiene la plantilla.');
-$assert($post['signers'][0]['signing_order'] === 1 && $post['signers'][0]['auto_sign'] === 'no' && $post['signers'][0]['name'] === 'Pedro Pérez - 123' && $post['signers'][0]['mobile'] === '+573001234567', 'Primero firma quien recibe.');
-$assert($post['signers'][1]['signing_order'] === 2 && $post['signers'][1]['auto_sign'] === 'yes' && $post['signers'][1]['email'] === 'qa@example.test' && $post['assigned_user_email'] === 'qa@example.test', 'Después el funcionario que lo envía, con firma automática y como dueño.');
-
-$calls = [];
-$service->send('inventario', 31, '10670', $docFields, $receiver, $sender, 'old-sent');
-$assert(end($calls)[1] === 'contracts/old-sent/withdraw', 'Al reenviar se anula el contrato anterior después de crear el nuevo.');
-try {
-  $service->send('inventario', 31, '10670', $docFields, $receiver, $sender, 'old-signed');
-  $assert(false, 'Un documento firmado no se reenvía.');
-} catch (DomainException) {
-}
-$calls = [];
-$failOwner = true;
-$service->send('inventario', 31, '10670', $docFields, $receiver, $sender, '');
-$assert(count(array_filter($calls, static fn(array $c): bool => $c[1] === 'contracts')) === 2 && !isset(end($calls)[2]['assigned_user_email']), 'Si el funcionario no es usuario de eSignatures se envía sin dueño.');
-$failOwner = false;
-try {
-  DeliverySignature::signers($receiver, ['name' => 'Sin correo']);
-  $assert(false, 'Sin correo del funcionario no se envía.');
-} catch (DomainException) {
-}
-
-$calls = [];
-$resent = $service->updateReceiver('old-sent', ['nombre' => 'Pedro Pérez', 'documento' => '123', 'correo' => 'nuevo@example.test', 'celular' => '3001234567', 'rol' => DeliverySignature::ROLE_TENANT]);
-$assert($resent && $calls[1][1] === 'contracts/old-sent/signers/s1' && $calls[1][2]['email'] === 'nuevo@example.test' && $calls[2][1] === 'contracts/old-sent/signers/s1/send_contract', 'Editar firmante cambia el mismo contrato y reenvía el enlace si cambió el correo.');
-$calls = [];
-$assert(!$service->updateReceiver('old-sent', ['nombre' => 'Pedro P.', 'documento' => '', 'correo' => 'pedro@example.test', 'celular' => '3001234567', 'rol' => DeliverySignature::ROLE_TENANT]) && count($calls) === 2, 'Solo el nombre: no se reenvía.');
-try {
-  DeliverySignature::receiverFromInput(['firmante_nombre' => 'X']);
-  $assert(false, 'Quien firma necesita correo o celular.');
-} catch (DomainException) {
-}
-$assert(ESignatures::mobile('573001234567') === '+573001234567' && ESignatures::mobile('300 123 4567') === '+573001234567' && ESignatures::mobile('+1 305 555 0101') === '+13055550101', 'Celular internacional.');
-$assert(DeliverySignature::fingerprint($docFields) === DeliverySignature::fingerprint(DeliverySignatureDocuments::inventory($inventory, ['link' => 'x', 'registro' => ''])), 'La huella es estable.');
 
 // 3. Puntos PPH y meses del contrato (fórmulas del hook).
 $params = ['meses_contrato' => '12', 'derechos_inmobiliarios' => '100', 'tasa_administracion' => '10', 'factor_seguridad' => '20', 'valor_punto' => '1000', 'porcentaje_plata' => '1.1', 'porcentaje_oro' => '1.2', 'porcentaje_platino' => '1.5', 'limite_bronce' => '100', 'limite_plata' => '200', 'limite_oro' => '300', 'tasa_fondo_solidario' => '10'];
@@ -169,11 +91,7 @@ foreach ([['medidor_gas' => ''], ['tipo_parqueadero' => 'Inventado'], ['correo_a
   } catch (DomainException) {
   }
 }
-$actFields = $byKey(DeliverySignatureDocuments::act($c + ['contrato' => '859', 'inmueble' => '10670', 'tipo_de_inmueble' => 'Apartamento', 'id_inventario' => '31'], ['inventario' => 'https://panel.test/inv', 'registro' => '']));
-$assert($actFields['fecha-entrega'] === DeliverySignatureDocuments::longDate($c['fecha_entrega']) && $actFields['tipo_de_inmueble_texto'] === 'Apartamento' && $actFields['arrendatario-email'] === 'pedro@example.test', 'Campos del acta con los nombres de la plantilla.');
-$assert(str_contains((string) $actFields['datos'], '| **Fecha y hora de entrega** | 12 de diciembre de 2026, 9:30 a. m. |') && !str_contains((string) $actFields['datos'], 'Categoría'), 'Datos del acta con la hora: ' . $actFields['datos']);
-$assert(str_contains((string) $actFields['servicios'], '| **Energía** | 1187772 | M1 | 32516 | 20/12/2026 |') && str_contains((string) $actFields['servicios'], '| **Gas** | G1 | MG | - | - |') && !str_contains((string) $actFields['servicios'], 'Agua'), 'Servicios del acta: ' . $actFields['servicios']);
-$assert($actFields['fecha_corte_luz'] === '20/12/2026' && $actFields['lectura_inicial_luz'] === '32516' && $actFields['link-inventario'] === 'https://panel.test/inv' && $actFields['fecha_corte_agua'] === 'No aplica', 'Servicios y enlaces del acta.');
+
 
 // 5. Acta nativa sobre SQLite: crear (cierra el caso, cobro, PPH, meses, despublicación) y webhook.
 final class SignMysqlishPdo extends PDO
@@ -199,7 +117,7 @@ final class SignMysqlishPdo extends PDO
 }
 $pdo = new SignMysqlishPdo('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-$sign = 'id_esignatures estado_firma fecha_envio_firma fecha_firma pdf_firmado firmante_nombre firmante_documento firmante_correo firmante_celular firmante_rol enviado_por huella_firma';
+$sign = 'id_esignatures estado_firma fecha_envio_firma fecha_firma pdf_firmado firmante_nombre firmante_documento firmante_correo firmante_celular firmante_rol enviado_por huella_firma se_envio';
 $tables = [
   'jet_cct_tickets' => '_ID cct_modified id_ticket tema_ayuda estado estado_administrativo estado_acta_entrega estado_comercial id_acta_entrega id_inventario id_revision_entrega reportes tuvo_reporte fecha_actualizacion id_contrato contrato id_inmueble inmueble id_inmueble_data id_sucursal propietario arrendatario direccion fecha id_ticket_cliente id_estudio_aseguradora numero_solicitud',
   'jet_cct_contratos_arrendamiento' => '_ID contrato estado id_inmueble id_inmueble_data inmueble direccion propietario arrendatario correo_propietario celular_propietario documento_arrendatario correo_arrendatario celular_arrendatario tiene_delegado delegado documento_delegado correo_delegado celular_delegado sucursal registro_fotografico id_inventario id_acta_entrega fecha_entrega luz medidor_luz lectura_inicial_luz agua medidor_agua lectura_inicial_agua gas medidor_gas lectura_inicial_gas servicios_publicos tiene_parqueadero tipo_parqueadero parqueaderos numero_parqueadero tiene_deposito depositos acuerdos_precontractuales acuerdos_precontractuales_pro acuerdos_precontractuales_inm acuerdos_precontractuales_arre acuerdos_precontractuales_ext acuerdos_precontractuales_co tipo_inmueble gestion_inmueble destinacion_inmueble id_pph bandera tarjeta_pph nombre_pph valor_canon meses_contrato derechos_inmobiliarios tasa_administracion mes_revision_servicios mes_preventiva id_estudio_aseguradora',
@@ -252,6 +170,20 @@ $app = new \SCM\App\SuCasaControlServiciosInmobiliarios($db);
 $call = static function (string $method, ...$args) use ($app) {
   return (new ReflectionMethod($app, $method))->invoke($app, ...$args);
 };
+// 6. Firma propia: servicio con mensajes y PDF falsos.
+$pdo->exec('CREATE TABLE wp_scm_delivery_signatures (id INTEGER PRIMARY KEY AUTOINCREMENT, doc TEXT, record_id INTEGER, ticket_id INTEGER, status TEXT, signer_name TEXT, signer_document TEXT, signer_email TEXT, signer_phone TEXT, signer_role TEXT, channels TEXT, payload_json TEXT, payload_hash TEXT, token_nonce TEXT, expires_at INTEGER, otp_json TEXT, delivery_json TEXT, signed_at INTEGER, signed_json TEXT, signed_pdf BLOB, pdf_hash TEXT, pdf_hmac TEXT, voided_at INTEGER, void_note TEXT, voided_by_name TEXT, created_by_id TEXT, created_by_name TEXT, created_at INTEGER, updated_at INTEGER)');
+$sent = [];
+$signService = new DeliverySignature($db, SCM_APP_SECRET, SCM_BASE_URL, static function (string $channel, string $to, array $message) use (&$sent): int {
+  $sent[] = ['channel' => $channel, 'to' => $to] + $message;
+  return 1;
+}, static fn(array $row, array $payload): string => '%PDF-falso ' . $payload['number']);
+(new ReflectionProperty($app, 'deliverySignatureServiceInstance'))->setValue($app, $signService);
+$lastUrl = static function () use (&$sent): array {
+  $url = (string) end($sent)['url'];
+  parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+  return ['url' => $url, 'id' => (int) $query['id'], 'token' => (string) $query['token']];
+};
+
 
 $context = $call('deliveryActContext', 900);
 $form = $call('renderDeliveryActPanel', $context, 'new', 0);
@@ -290,42 +222,131 @@ try {
 $list = $call('renderDeliveryActPanel', $call('deliveryActContext', 900), 'list', 0);
 $assert(str_contains($list, 'Firma: No enviado') && str_contains($list, 'data-esign-open="send"'), 'El listado ofrece Enviar a firma.');
 
-// Enviar a firma sin las columnas creadas: mensaje claro. Con columnas (las del test): estado Enviado y huella.
 $actRow = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega LIMIT 1');
+$actId = (int) $actRow['_ID'];
+$ticketRow = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 900');
 $signForm = $call('renderDeliverySignatureForm', 'acta', $actRow, 'send');
-$assert(str_contains($signForm, 'value="Pedro Pérez"') && str_contains($signForm, 'Firma automática: <strong>Funcionario QA</strong>'), 'Formulario de firma con el arrendatario y el funcionario.');
-$db->update('wp_jet_cct_actas_de_entrega', ['id_esignatures' => 'c-1', 'estado_firma' => DeliverySignature::SENT, 'huella_firma' => DeliverySignature::fingerprint($call('deliverySignatureFields', 'acta', $actRow))], ['_ID' => (int) $actRow['_ID']]);
+$assert(str_contains($signForm, 'value="Pedro Pérez"') && str_contains($signForm, 'name="firmante_documento" value="123"') && str_contains($signForm, 'value="email" checked') && str_contains($signForm, 'Lo envía: <strong>Funcionario QA</strong>'), 'Formulario de firma con el arrendatario, su documento, el canal y quien lo envía.');
+try {
+  $_POST = ['firmante_nombre' => 'Pedro Pérez', 'firmante_documento' => '', 'firmante_correo' => 'pedro@example.test', 'canales' => ['email']];
+  $call('deliverySignatureSend', 'acta', $actRow, $ticketRow);
+  $assert(false, 'Sin documento no se envía.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'documento'), $error->getMessage());
+}
+$_POST = ['firmante_nombre' => 'Pedro Pérez', 'firmante_documento' => '123.456', 'firmante_correo' => 'pedro@example.test', 'firmante_celular' => '3001234567', 'firmante_rol' => DeliverySignature::ROLE_TENANT, 'canales' => ['email', 'whatsapp']];
+$result = $call('deliverySignatureSend', 'acta', $actRow, $ticketRow);
+$first = $lastUrl();
+$assert(str_contains($result['message'], 'Enviado a firma') && count($sent) === 1 && $sent[0]['channel'] === 'email' && $sent[0]['event'] === 'invitation' && str_starts_with($first['url'], 'https://panel.test/entrega-firma.php?id='), 'Sin la plantilla de WhatsApp aprobada solo sale por correo, con el enlace personal: ' . $result['message']);
 $actRow = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega LIMIT 1');
+$assert($actRow['estado_firma'] === DeliverySignature::SENT && $actRow['firmante_documento'] === '123.456' && $actRow['enviado_por'] === 'Funcionario QA', 'El acta queda Enviada con su firmante.');
+$assert(str_contains((string) $db->getVar("SELECT respuesta FROM wp_jet_cct_historial_del_ticket WHERE id_acta_entrega = ? ORDER BY _ID DESC LIMIT 1", [(string) $actId]), 'Se envió el acta de entrega #' . $actId . ' a firma a Pedro Pérez'), 'Historial del envío.');
 $status = $call('deliverySignatureStatus', 'acta', $actRow);
 $assert($status['sent'] && !$status['changed'], 'Recién enviada no está cambiada.');
 $_POST = ['observaciones' => 'Llave adicional entregada', 'fecha_entrega' => '2026-12-12T16:10'] + $actPost;
-$call('deliveryActUpdate', $call('deliveryActContext', 900), (int) $actRow['_ID']);
+$call('deliveryActUpdate', $call('deliveryActContext', 900), $actId);
 $actRow = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega LIMIT 1');
 $assert($db->getVar('SELECT fecha_entrega FROM wp_jet_cct_inventario WHERE _ID = 31') === (string) DeliveryDate::parse('2026-12-12T16:10') && str_contains($call('renderDeliveryActPanel', $call('deliveryActContext', 900), 'list', 0), '12 de diciembre de 2026, 4:10 p. m.'), 'Editar la hora la cambia también en el inventario y se ve en el listado.');
 $assert($call('deliverySignatureStatus', 'acta', $actRow)['changed'], 'Editar el acta después de enviarla pide reenviarla.');
 $list = $call('renderDeliveryActPanel', $call('deliveryActContext', 900), 'list', 0);
-$assert(str_contains($list, 'data-esign-open="signer"') && str_contains($list, 'data-esign-open="resend"') && str_contains($list, 'Se editó después de enviarlo a firma'), 'Enviada: Editar firmante y Reenviar, con aviso de cambios.');
+$assert(str_contains($list, 'Pendiente de firma') && str_contains($list, 'data-esign-open="resend"') && str_contains($list, 'data-esign-void') && str_contains($list, 'Se editó después de enviarlo a firma'), 'Enviada: reenviar y anular, con aviso de cambios.');
 
-// Webhook: firmado guarda el PDF; un contrato que no es el vigente no cambia nada.
-$webhookApi = new ESignatures('token', false, static function (string $method, string $path) {
-  return ['data' => ['contract' => ['id' => 'c-1', 'status' => 'signed', 'metadata' => 'acta:1', 'contract_pdf_url' => 'https://esignatures.test/c-1.pdf']]];
-});
-$webhook = new DeliverySignatureWebhook($db, $webhookApi, static fn(string $url): string => 'https://panel.test/file.php?n=firmado.pdf');
-$assert(str_contains($webhook->process(['status' => 'contract-signed', 'data' => ['contract' => ['id' => 'c-1']]]), 'Firmado'), 'El aviso de firma deja el acta firmada.');
-$actRow = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega LIMIT 1');
-$assert($actRow['estado_firma'] === 'Firmado' && $actRow['pdf_firmado'] === 'https://panel.test/file.php?n=firmado.pdf', 'PDF firmado guardado.');
-$assert(str_contains($webhook->process(['status' => 'contract-signed', 'data' => ['contract' => ['id' => 'otro']]]), 'no es el vigente'), 'Un contrato viejo no cambia nada.');
-$assert(str_contains($webhook->process(['status' => 'contract-viewed', 'data' => ['contract' => ['id' => 'c-1']]]), 'Ignorado'), 'Otros avisos se ignoran.');
-$list = $call('renderDeliveryActPanel', $call('deliveryActContext', 900), 'list', 0);
-$assert(str_contains($list, 'Firma: Firmado') && str_contains($list, 'Ver PDF firmado') && !str_contains($list, 'data-esign-open'), 'Firmada: solo ver el PDF.');
-$assert(!str_contains($list, 'data-delivery-act-edit-btn') && str_contains($list, 'acta-entrega.php?numero=' . $actRow['_ID']) && str_contains($list, 'data-scm-copy-link'), 'Firmada: sin Editar; Ver abre la vista nativa y se puede copiar el vínculo firmado.');
+// Reenviar: enlace nuevo con el contenido actual; el anterior deja de servir.
+$_POST = ['firmante_nombre' => 'Pedro Pérez', 'firmante_documento' => '123.456', 'firmante_correo' => 'pedro@example.test', 'firmante_rol' => DeliverySignature::ROLE_TENANT, 'canales' => ['email']];
+$result = $call('deliverySignatureSend', 'acta', $actRow, $ticketRow);
+$link = $lastUrl();
+$assert(str_contains($result['message'], 'Reenviado') && $link['id'] !== $first['id'] && !$call('deliverySignatureStatus', 'acta', $actRow)['changed'], 'Reenviada con el contenido actual.');
 try {
-  $call('deliveryActUpdate', $call('deliveryActContext', 900), (int) $actRow['_ID']);
+  $signService->publicRow($first['id'], $first['token']);
+  $assert(false, 'El enlace anterior ya no sirve.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'ya no está vigente'), $error->getMessage());
+}
+try {
+  $signService->publicRow($link['id'], str_repeat('a', 64));
+  $assert(false, 'Un token falso no abre.');
+} catch (DomainException) {
+}
+$signRow = $signService->publicRow($link['id'], $link['token']);
+$payload = $signService->payloadOf($signRow);
+$page = $signService->document($signRow, $payload, '<form data-acta-sign-form></form>', static fn(int $id): string => 'https://panel.test/inventario.php?numero=' . $id);
+$assert(str_contains($page, 'Acta de entrega #' . $actId) && str_contains($page, 'Llave adicional entregada') && str_contains($page, 'data-acta-sign-form') && !str_contains($page, 'PISTA DE AUDITORÍA') && !str_contains($page, 'data-scm-print'), 'La página de firma muestra la copia enviada y el formulario.');
+$assert($signService->verificationChannels($signRow) === ['email' => 'Correo: pe***@example.test'], 'El código solo va al contacto guardado (WhatsApp necesita la plantilla de código).');
+
+// Código y firma.
+try {
+  $signService->sign($link['id'], $link['token'], ['accepted' => '1', 'signature_name' => 'Pedro Pérez', 'document' => '123456', 'otp_code' => '000000', 'document_hash' => $signRow['payload_hash']], '127.0.0.1', 'QA');
+  $assert(false, 'Sin código vigente no firma.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'vigente'), $error->getMessage());
+}
+$code = $signService->requestCode($link['id'], $link['token'], 'email');
+$otp = end($sent);
+$assert($code['queued'] && $otp['event'] === 'otp' && preg_match('/^\d{6}$/', (string) $otp['code']) === 1, 'Código enviado al correo.');
+try {
+  $signService->sign($link['id'], $link['token'], ['accepted' => '1', 'signature_name' => 'Otro Nombre', 'document' => '123456', 'otp_code' => $otp['code'], 'document_hash' => $signRow['payload_hash']], '127.0.0.1', 'QA');
+  $assert(false, 'Con otro nombre no firma.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'exactamente'), $error->getMessage());
+}
+try {
+  $signService->sign($link['id'], $link['token'], ['accepted' => '1', 'signature_name' => 'Pedro Pérez', 'document' => '123456', 'otp_code' => $otp['code'] === '111111' ? '222222' : '111111', 'document_hash' => $signRow['payload_hash']], '127.0.0.1', 'QA');
+  $assert(false, 'Con otro código no firma.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'Código incorrecto'), $error->getMessage());
+}
+$signed = $signService->sign($link['id'], $link['token'], ['accepted' => '1', 'signature_name' => 'pedro pérez', 'document' => '123456', 'otp_code' => $otp['code'], 'document_hash' => $signRow['payload_hash']], '127.0.0.1', 'QA');
+$assert($signed['status'] === 'firmado' && $signService->pdf($signed) === '%PDF-falso Acta de entrega #' . $actId, 'Firmada con su PDF verificado.');
+$copy = end($sent);
+$assert($copy['event'] === 'signed' && str_ends_with((string) $copy['url'], '&format=pdf') && $copy['to'] === 'pedro@example.test', 'Le llega su copia firmada.');
+$actRow = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega LIMIT 1');
+$assert($actRow['estado_firma'] === DeliverySignature::SIGNED && (int) $actRow['fecha_firma'] > 0 && str_contains((string) $actRow['pdf_firmado'], 'entrega-firma.php?id=' . $link['id'] . '&format=pdf'), 'El acta queda Firmada con el enlace a su PDF.');
+$assert(str_contains((string) $db->getVar("SELECT respuesta FROM wp_jet_cct_historial_del_ticket WHERE nombre = 'Firma electrónica' ORDER BY _ID DESC LIMIT 1"), 'firmado electrónicamente por pedro pérez (documento 123456)'), 'Historial de la firma.');
+$certificate = $signService->document($signed, $payload);
+$assert(str_contains($certificate, 'PISTA DE AUDITORÍA') && str_contains($certificate, 'Documento enviado para firma por Funcionario QA') && str_contains($certificate, 'IP: 127.0.0.1') && str_contains($certificate, 'Huella del documento'), 'Certificado de la firma con su auditoría.');
+$assert($signService->sign($link['id'], $link['token'], [], '127.0.0.1', 'QA')['status'] === 'firmado', 'Firmar de nuevo no cambia nada.');
+$tampered = ['signed_pdf' => '%PDF-otro'] + $signed;
+try {
+  $signService->pdf($tampered);
+  $assert(false, 'Un PDF alterado no se entrega.');
+} catch (DomainException) {
+}
+$list = $call('renderDeliveryActPanel', $call('deliveryActContext', 900), 'list', 0);
+$assert(str_contains($list, 'Firma: Firmado') && str_contains($list, 'Ver PDF firmado') && !str_contains($list, 'data-esign-open') && !str_contains($list, 'data-esign-void'), 'Firmada: solo ver el PDF.');
+$assert(!str_contains($list, 'data-delivery-act-edit-btn') && str_contains($list, 'acta-entrega.php?numero=' . $actId) && str_contains($list, 'data-scm-copy-link'), 'Firmada: sin Editar; Ver abre la vista nativa y se puede copiar el vínculo firmado.');
+try {
+  $call('deliveryActUpdate', $call('deliveryActContext', 900), $actId);
   $assert(false, 'Un acta firmada no se edita.');
 } catch (DomainException $error) {
   $assert(str_contains($error->getMessage(), 'ya fue firmada'), $error->getMessage());
 }
+try {
+  $_POST = ['firmante_nombre' => 'Pedro Pérez', 'firmante_documento' => '123456', 'firmante_correo' => 'pedro@example.test', 'canales' => ['email']];
+  $call('deliverySignatureSend', 'acta', $actRow, $ticketRow);
+  $assert(false, 'Un acta firmada no se reenvía.');
+} catch (DomainException) {
+}
 
+// Inventario: enviar y anular el envío; el enlace deja de servir.
+$inventoryRow = $db->getRow('SELECT * FROM wp_jet_cct_inventario WHERE _ID = 31');
+$_POST = ['firmante_nombre' => 'Pedro Pérez', 'firmante_documento' => '123456', 'firmante_correo' => 'pedro@example.test', 'canales' => ['email']];
+$call('deliverySignatureSend', 'inventario', $inventoryRow, $ticketRow);
+$inventoryLink = $lastUrl();
+$assert($db->getVar('SELECT se_envio FROM wp_jet_cct_inventario WHERE _ID = 31') === 'Si', 'El inventario queda marcado como enviado.');
+try {
+  $_POST = ['motivo' => 'x'];
+  $call('deliverySignatureVoid', 'inventario', $inventoryRow, $ticketRow);
+  $assert(false, 'Anular pide motivo.');
+} catch (DomainException) {
+}
+$_POST = ['motivo' => 'Se cambió el arrendatario'];
+$call('deliverySignatureVoid', 'inventario', $inventoryRow, $ticketRow);
+$assert($db->getVar('SELECT estado_firma FROM wp_jet_cct_inventario WHERE _ID = 31') === DeliverySignature::WITHDRAWN && $call('deliverySignatureStatus', 'inventario', $db->getRow('SELECT * FROM wp_jet_cct_inventario WHERE _ID = 31'))['state'] === DeliverySignature::WITHDRAWN, 'Envío anulado.');
+try {
+  $signService->publicRow($inventoryLink['id'], $inventoryLink['token']);
+  $assert(false, 'El enlace anulado ya no sirve.');
+} catch (DomainException) {
+}
 // Vista nativa del acta (reemplaza acta-de-entrega de WordPress).
 $actView = new \SCM\Modules\DeliveryAct\DeliveryActPublicView($db, static fn(int $id): string => 'https://panel.test/inventario.php?numero=' . $id . '&sig=x');
 $actHtml = (string) $actView->render((int) $actRow['_ID'])['content'];
@@ -339,12 +360,5 @@ $assert($actView->render(99999)['status'] === 404 && $actView->render(0)['status
 $signedActUrl = \SCM\App\SuCasaControlServiciosInmobiliarios::signedDeliveryActPublicUrl(7);
 parse_str((string) parse_url($signedActUrl, PHP_URL_QUERY), $actQuery);
 $assert(str_contains($signedActUrl, 'acta-entrega.php?numero=7') && \SCM\App\SuCasaControlServiciosInmobiliarios::deliveryActPublicSignatureValid(7, (int) $actQuery['expires'], (string) $actQuery['sig']) && !\SCM\App\SuCasaControlServiciosInmobiliarios::deliveryActPublicSignatureValid(8, (int) $actQuery['expires'], (string) $actQuery['sig']), 'Enlace firmado del acta, que no sirve para otro número.');
-
-// Webhook: la anulación de un inventario que se eliminó en el panel no pide reenviarlo.
-$db->update('wp_jet_cct_inventario', ['id_esignatures' => 'c-inv', 'estado_firma' => DeliverySignature::WITHDRAWN, 'cct_status' => 'trash'], ['_ID' => 31]);
-$withdrawnApi = new ESignatures('token', false, static fn(string $method, string $path): array => ['data' => ['contract' => ['id' => 'c-inv', 'status' => 'withdrawn', 'metadata' => 'inventario:31']]]);
-$historyBefore = (int) $db->getVar('SELECT COUNT(*) FROM wp_jet_cct_historial_del_ticket');
-$assert(str_contains((new DeliverySignatureWebhook($db, $withdrawnApi, static fn(string $url): string => ''))->process(['status' => 'contract-withdrawn', 'data' => ['contract' => ['id' => 'c-inv']]]), 'eliminado en el panel') && (int) $db->getVar('SELECT COUNT(*) FROM wp_jet_cct_historial_del_ticket') === $historyBefore, 'Inventario eliminado: la anulación no deja historial de reenviar.');
-$assert(ESignatures::validSignature('{"a":1}', hash_hmac('sha256', '{"a":1}', 'tok'), 'tok') && !ESignatures::validSignature('{"a":1}', 'x', 'tok'), 'Firma del aviso.');
 
 echo "delivery-signature-check: OK\n";

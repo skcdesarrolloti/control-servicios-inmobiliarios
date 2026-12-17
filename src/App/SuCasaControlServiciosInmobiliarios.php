@@ -829,12 +829,7 @@ final class SuCasaControlServiciosInmobiliarios
           ],
           'entrega_documento_firmado' => [
             'label' => 'Inventario o acta de entrega firmado',
-            'description' => 'Cuando quien recibe el inmueble firma en eSignatures el inventario o el acta de entrega. El correo trae el PDF firmado.',
-            'channel' => 'Email interno en cola',
-          ],
-          'entrega_documento_anulado' => [
-            'label' => 'Inventario o acta de entrega rechazado o anulado',
-            'description' => 'Cuando eSignatures avisa que el inventario o el acta de entrega fue rechazado o anulado: hay que corregirlo y reenviarlo a firma desde el caso.',
+            'description' => 'Cuando quien recibe el inmueble firma desde su enlace el inventario o el acta de entrega. El correo trae el PDF firmado. Quien lo envió a firma también recibe el aviso.',
             'channel' => 'Email interno en cola',
           ],
         ],

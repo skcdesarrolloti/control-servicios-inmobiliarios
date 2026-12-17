@@ -1,0 +1,73 @@
+/* Firma propia del inventario y del acta de entrega (entrega-firma.php y su PDF). El documento usa los estilos de
+   inventory-public.css; aquí solo se ajustan el formulario de firma y el certificado al ancho del documento. */
+.scm-delivery-signature-page .scm-acta,
+.scm-delivery-signature-page .scm-delivery-signature-certificate {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto 18px;
+}
+.scm-delivery-signature-page > .scm-acta.scm-acta-print,
+.scm-delivery-signature-page > .scm-acta:not(.scm-acta-document) {
+  padding: 18px 20px 0;
+}
+.scm-delivery-sign {
+  background: #fff;
+  border: 1px solid #dbe5f1;
+  border-radius: 22px;
+  padding: 22px;
+  box-shadow: 0 18px 40px rgba(16, 38, 74, 0.08);
+}
+.scm-delivery-sign h2 { margin-top: 0; }
+.scm-delivery-sign label { display: block; margin: 12px 0; font-weight: 600; }
+.scm-delivery-sign input[type="text"],
+.scm-delivery-sign input:not([type]),
+.scm-delivery-sign input[name],
+.scm-delivery-sign select {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 460px;
+}
+.scm-delivery-sign .scm-acta-check input { width: auto; }
+/* Certificado de la firma: los mismos estilos del acta de satisfacción (allí limitados a .scm-acta-receipt). */
+.scm-delivery-signature-certificate { padding: 22px; position: relative; isolation: isolate; overflow: hidden; }
+.scm-delivery-signature-certificate::before { inset: 115px -24px -30px; }
+.scm-delivery-signature-certificate .scm-acta-certificate-head { display: grid; grid-template-columns: 1.4fr 1fr; align-items: start; gap: 40px; margin-bottom: 36px; }
+.scm-delivery-signature-certificate .scm-acta-certificate-head h2 { margin: 0; font-size: 36px; line-height: 1.02; }
+.scm-delivery-signature-certificate .scm-acta-certificate-head > div { font-size: 11px; line-height: 1.5; }
+.scm-delivery-signature-certificate .scm-acta-certificate-head p { margin: 8px 0 0; }
+.scm-delivery-signature-certificate .scm-acta-certificate-row { display: grid; grid-template-columns: 1.4fr 1fr; gap: 40px; align-items: center; margin: 0 0 28px; }
+.scm-delivery-signature-certificate .scm-acta-typed-signature { margin: 0; padding-bottom: 8px; border-bottom: 2px dotted #333; font: 600 32px/1.3 Caveat, 'Segoe Print', Georgia, serif; overflow-wrap: anywhere; }
+.scm-delivery-signature-certificate .scm-acta-signature-mark small { display: block; margin-top: 6px; font: italic 10px/1.5 Arial, sans-serif; }
+.scm-delivery-signature-certificate .scm-acta-signature-contact { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.scm-delivery-signature-certificate .scm-acta-signature-contact strong { color: #111; font-size: 14px; }
+.scm-delivery-signature-certificate .scm-acta-signature-contact p { margin: 4px 0; }
+.scm-delivery-signature-certificate .scm-acta-certificate-consent { margin: 18px 0 28px; font-size: 12px; color: #555; }
+.scm-delivery-signature-certificate .scm-acta-audit-title { color: #111; font-size: 12px; margin: 0 0 14px; }
+.scm-delivery-signature-certificate .scm-acta-audit { margin: 0; font-size: 11px; }
+.scm-delivery-signature-certificate .scm-acta-audit > div { display: grid; grid-template-columns: 30% 1fr; gap: 20px; margin: 0 0 12px; }
+.scm-delivery-signature-certificate .scm-acta-audit dt { font-weight: 400; }
+.scm-delivery-signature-certificate .scm-acta-audit dd { margin: 0; }
+@media (max-width: 640px) {
+  .scm-delivery-signature-certificate .scm-acta-certificate-head,
+  .scm-delivery-signature-certificate .scm-acta-certificate-row { grid-template-columns: 1fr; gap: 18px; }
+  .scm-delivery-signature-certificate .scm-acta-audit > div { grid-template-columns: 1fr; gap: 4px; }
+}
+.scm-acta-fingerprint { font-size: 11px; color: #64748b; word-break: break-all; margin: 8px 0 24px; }
+
+@media (max-width: 560px) {
+  .scm-delivery-sign { padding: 16px; border-radius: 16px; }
+}
+
+@media print {
+  .scm-acta-print,
+  .scm-delivery-sign { display: none !important; }
+  .scm-delivery-signature-certificate,
+  .scm-acta-certificate-row,
+  .scm-acta-audit > div {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .scm-delivery-signature-certificate { padding: 10px 12px; margin: 6px 0; box-shadow: none; }
+  .scm-acta-fingerprint { font-size: 8px; margin: 4px 0; }
+}

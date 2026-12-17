@@ -20,7 +20,7 @@ el mismo CCT `inventario` con las mismas claves de fila, así que los inventario
   los elementos hacia el contrato de otro caso. No genera reporte administrativo.
 - **Documento**: `inventario.php?numero=ID`. Con sesión del panel abre directo; sin sesión exige enlace firmado (`expires` + `sig`,
   cinco años, porque va en anexos y cartas).
-- **Firma**: desde el caso se envía a eSignatures, se edita el firmante y se reenvía. Ver `docs/firma-inventario-acta-esignatures.md`.
+- **Firma**: desde el caso se envía a quien recibe (enlace personal con código), se reenvía o se anula el envío. Ver `docs/firma-inventario-acta-entrega.md`.
 
 ## Varios inventarios por contrato
 

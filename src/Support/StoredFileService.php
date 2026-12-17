@@ -241,8 +241,8 @@ final class StoredFileService
   }
 
   /**
-   * Guarda un PDF que no llegó como subida (el documento firmado que se descarga de eSignatures, cuyo enlace vence a los
-   * 3 días) y devuelve su enlace firmado (file.php). Igual que en el panel comercial.
+   * Guarda un PDF que no llegó como subida (por ejemplo, un informe generado en el servidor)
+   * y devuelve su enlace firmado (file.php). Igual que en el panel comercial.
    */
   public function storePdfBytes(string $bytes): string
   {

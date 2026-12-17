@@ -4571,9 +4571,9 @@
       } else if (operation === "sign_form") {
         message("Cargando…", false);
       } else if (operation === "sign_send") {
-        message("Enviando a eSignatures…", false);
-      } else if (operation === "sign_signer") {
-        message("Actualizando quien firma…", false);
+        message("Enviando…", false);
+      } else if (operation === "sign_void") {
+        message("Anulando el envío…", false);
       } else if (operation !== "read") {
         message("Guardando " + cfg.lower + "…", false);
       }
@@ -4613,7 +4613,7 @@
             operation === "delete" ||
             operation === "send" ||
             operation === "sign_send" ||
-            operation === "sign_signer"
+            operation === "sign_void"
           ) {
             dispatchCaseActionSaved(root, caseBtn.dataset.ticketPk || "", sub);
           }
@@ -4675,7 +4675,40 @@
           request("edit", editData);
           return;
         }
-        // Firma por eSignatures (inventario y acta de entrega): enviar, editar firmante, reenviar.
+        // Firma propia (inventario y acta de entrega): anular el envío pendiente, con confirmación y motivo.
+        var voidBtn = event.target.closest("[data-esign-void]");
+        if (voidBtn && body.contains(voidBtn)) {
+          event.preventDefault();
+          var voidId = voidBtn.getAttribute("data-esign-void") || "";
+          var sendVoid = function (reason) {
+            var voidData = new FormData();
+            voidData.set("review_id", voidId);
+            voidData.set("motivo", reason);
+            request("sign_void", voidData);
+          };
+          if (window.Swal && typeof window.Swal.fire === "function") {
+            window.Swal.fire({
+              icon: "warning",
+              title: "¿Anular el envío a firma?",
+              text: "El enlace que recibió quien firma deja de servir. Después lo puedes enviar de nuevo.",
+              input: "text",
+              inputPlaceholder: "Motivo",
+              inputValidator: function (value) {
+                return String(value || "").trim().length < 5 ? "Escribe el motivo (mínimo 5 caracteres)." : undefined;
+              },
+              showCancelButton: true,
+              confirmButtonText: "Anular envío",
+              cancelButtonText: "Cancelar",
+            }).then(function (result) {
+              if (result && result.isConfirmed) sendVoid(String(result.value || "").trim());
+            });
+          } else {
+            var reason = window.prompt("Motivo para anular el envío a firma (el enlace deja de servir):", "");
+            if (reason && reason.trim().length >= 5) sendVoid(reason.trim());
+          }
+          return;
+        }
+        // Firma propia (inventario y acta de entrega): enviar o reenviar a quien recibe.
         var signBtn = event.target.closest("[data-esign-open]");
         if (signBtn && body.contains(signBtn)) {
           event.preventDefault();
@@ -5216,7 +5249,7 @@
       });
     }
 
-    // Quien firma el inventario o el acta de entrega en eSignatures. Pide confirmación antes de enviar o reenviar.
+    // Quien firma el inventario o el acta de entrega (firma propia con enlace y código). Pide confirmación antes de enviar o reenviar.
     function bindSignatureForm(form) {
       if (form._scmSignBound) return;
       form._scmSignBound = true;
@@ -5230,9 +5263,19 @@
           if (name) name.focus();
           return;
         }
+        var docField = form.querySelector("[name=firmante_documento]");
+        if (!docField || String(docField.value || "").replace(/\D/g, "").length < 4) {
+          message("Escribe el número de documento de quien firma: lo necesita para firmar.", true);
+          if (docField) docField.focus();
+          return;
+        }
         if (!String((mail && mail.value) || "").trim() && !String((phone && phone.value) || "").trim()) {
           message("Quien firma necesita correo o celular.", true);
           if (mail) mail.focus();
+          return;
+        }
+        if (!form.querySelector("[name='canales[]']:checked")) {
+          message("Elige cómo le llega el enlace (correo o WhatsApp).", true);
           return;
         }
         var operation = form.getAttribute("data-esign-operation") || "sign_send";
@@ -5240,8 +5283,8 @@
         function go() {
           request(operation, new FormData(form));
         }
-        if (mode === "signer" || !window.Swal || typeof window.Swal.fire !== "function") {
-          if (mode === "signer" || window.confirm("¿Enviar a firma a " + name.value.trim() + "?")) go();
+        if (!window.Swal || typeof window.Swal.fire !== "function") {
+          if (window.confirm("¿Enviar a firma a " + name.value.trim() + "?")) go();
           return;
         }
         window.Swal.fire({
@@ -5251,7 +5294,7 @@
             "Le llega a " +
             name.value.trim() +
             (mail && mail.value.trim() ? " (" + mail.value.trim() + ")" : "") +
-            " por eSignatures." +
+            " un enlace personal para revisar y firmar." +
             (mode === "resend" ? " El enlace anterior deja de servir." : ""),
           showCancelButton: true,
           confirmButtonText: mode === "resend" ? "Reenviar" : "Enviar",
