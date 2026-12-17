@@ -74,6 +74,16 @@ if ($view !== null) {
       </ul></section>
     <?php endif; ?>
   </article>
+  <section class="lcp-card lcp-reply" aria-labelledby="lcp-reply-title">
+    <h2 id="lcp-reply-title">Responder</h2>
+    <p class="lcp-reply-hint">Escribe aquí tu respuesta a esta comunicación. Quedará registrada en el caso y le llegará al funcionario que te la envió.</p>
+    <form data-lcp-reply data-numero="<?= $e((string) $id) ?>" data-expires="<?= $e((string) (int) ($_GET['expires'] ?? 0)) ?>" data-sig="<?= $e(is_string($_GET['sig'] ?? null) ? $_GET['sig'] : '') ?>">
+      <label for="lcp-reply-text" class="lcp-reply-label">Tu respuesta</label>
+      <textarea id="lcp-reply-text" name="respuesta" rows="6" maxlength="5000" required></textarea>
+      <p class="lcp-reply-status" data-lcp-reply-status role="status" aria-live="polite"></p>
+      <div class="lcp-reply-actions"><button type="submit" class="lcp-button lcp-button-primary">Enviar respuesta</button></div>
+    </form>
+  </section>
 <?php endif; ?>
 </main>
 <dialog class="lcp-dialog" data-lcp-dialog><header><strong data-lcp-title>Documento</strong><span><a class="lcp-button" data-lcp-download download>Descargar</a> <button type="button" class="lcp-button" data-lcp-close>Cerrar</button></span></header><div data-lcp-body></div></dialog>

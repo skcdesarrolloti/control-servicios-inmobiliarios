@@ -27,12 +27,24 @@ body { margin: 0; background: #f8fafc; color: #1e293b; font: 15px/1.6 Arial, Hel
 .lcp-dialog iframe { display: block; width: 100%; height: 100%; border: 0; }
 .lcp-dialog img { max-width: 100%; }
 .lcp-dialog p { padding: 24px; }
+.lcp-reply { margin-top: 16px; }
+.lcp-reply h2 { margin: 0 0 6px; font-size: 17px; color: var(--lcp-navy); }
+.lcp-reply-hint { margin: 0 0 12px; color: var(--lcp-muted); font-size: 14px; }
+.lcp-reply-label { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 700; color: #334155; }
+.lcp-reply textarea { width: 100%; min-height: 130px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: 15px/1.5 Arial, Helvetica, sans-serif; resize: vertical; }
+.lcp-reply textarea:focus { outline: 2px solid var(--lcp-navy); outline-offset: 1px; }
+.lcp-reply-status { min-height: 1.4em; margin: 8px 0; font-size: 14px; }
+.lcp-reply-status.is-error { color: #be123c; }
+.lcp-reply-status.is-ok { color: #047857; font-weight: 700; }
+.lcp-reply-actions { display: flex; justify-content: flex-end; }
+.lcp-button-primary { border-color: var(--lcp-navy); background: var(--lcp-navy); color: #fff; }
+.lcp-button:disabled { opacity: .6; cursor: not-allowed; }
 @media (max-width: 520px) { .lcp-card { padding: 18px; } .lcp-card h1 { font-size: 19px; } }
 @media print {
   @page { size: letter; margin: 15mm; }
   body { background: #fff; font-size: 11pt; line-height: 1.4; }
   .lcp-page { max-width: none; padding: 0; }
-  .lcp-actions, .lcp-dialog { display: none !important; }
+  .lcp-actions, .lcp-dialog, .lcp-reply { display: none !important; }
   .lcp-card { padding: 0; border: 0; }
   .lcp-card h1 { font-size: 15pt; margin-bottom: 8px; }
   .lcp-meta { grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; padding: 6px 0; }

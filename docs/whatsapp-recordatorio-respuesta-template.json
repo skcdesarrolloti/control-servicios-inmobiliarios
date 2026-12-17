@@ -1,0 +1,38 @@
+{
+  "name": "scm_recordatorio_respuesta_v1",
+  "language": "es_CO",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}.\n\nSKC SuCasa Inmobiliaria te recuerda que seguimos esperando tu respuesta sobre {{2}}, que te enviamos el {{3}}.\n\nPuedes consultarla y responder desde el botón. Si ya respondiste, por favor omite este mensaje.\n\nAtentamente,\n{{4}}",
+      "example": {
+        "body_text": [
+          [
+            "María Pérez",
+            "la cotización de mantenimiento #1234 (caso #5678)",
+            "10 de diciembre de 2026",
+            "Royner Guardo - Asistente de Desarrollo TI - Cel. 3015232054"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "SKC SuCasa Inmobiliaria"
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "URL",
+          "text": "Ver y responder",
+          "url": "https://sucasainmobiliaria.com.co/{{1}}",
+          "example": [
+            "https://sucasainmobiliaria.com.co/cotizacion-mantenimiento.php?numero=1234&expires=1893456000&sig=ejemplo"
+          ]
+        }
+      ]
+    }
+  ]
+}

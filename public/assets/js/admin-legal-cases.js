@@ -5,11 +5,11 @@
   var MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
   var EVENT_ICONS = {
     caso_creado: "add_circle", caso_editado: "edit", estado_cambiado: "swap_horiz", parte_agregada: "person_add", parte_retirada: "person_remove",
-    nota: "sticky_note_2", respuesta_registrada: "reply", documento: "attach_file", comunicacion_enviada: "send", pdf_exportado: "picture_as_pdf", recordatorio_fecha_limite: "alarm",
+    nota: "sticky_note_2", respuesta_registrada: "reply", documento: "attach_file", comunicacion_enviada: "send", pdf_exportado: "picture_as_pdf", recordatorio_fecha_limite: "alarm", recordatorio_respuesta: "notifications_active",
   };
   var EVENT_TITLES = {
     caso_creado: "Caso creado", caso_editado: "Caso editado", estado_cambiado: "Cambio de estado", parte_agregada: "Parte agregada", parte_retirada: "Parte retirada",
-    nota: "Nota interna", respuesta_registrada: "Respuesta recibida", documento: "Documentos cargados", comunicacion_enviada: "Comunicación enviada", pdf_exportado: "Constancia exportada", recordatorio_fecha_limite: "Recordatorio de fecha límite",
+    nota: "Nota interna", respuesta_registrada: "Respuesta recibida", documento: "Documentos cargados", comunicacion_enviada: "Comunicación enviada", pdf_exportado: "Constancia exportada", recordatorio_fecha_limite: "Recordatorio de fecha límite", recordatorio_respuesta: "Recordatorio por falta de respuesta",
   };
 
   var TIMELINE_FILTERS = [["todo", "Todo"], ["comunicaciones", "Comunicaciones"], ["respuestas", "Respuestas"], ["notas", "Notas"], ["documentos", "Documentos"], ["estados", "Estados"], ["bitacora", "Bitácora"]];
@@ -397,6 +397,7 @@
         case "nota": return '<div class="scm-lc-event-text">' + esc(details.texto) + "</div>";
         case "pdf_exportado": return esc(details.documento);
         case "recordatorio_fecha_limite": return "Fecha límite: " + esc(formatDate(details.fecha_limite));
+        case "recordatorio_respuesta": return '<div class="scm-lc-event-text">' + esc(details.texto) + "</div>" + (details.communication_id ? '<button type="button" class="scm-lc-link" data-scm-lc-comm="' + Number(details.communication_id) + '">Ver comunicación</button>' : "");
         case "comunicacion_enviada": return "<strong>" + esc(details.asunto) + "</strong><br>" + esc((details.canales || []).join(" y ")) + " · Para: " + esc((details.destinatarios || []).join(", ")) + (details.communication_id ? '<br><button type="button" class="scm-lc-link" data-scm-lc-comm="' + Number(details.communication_id) + '">Ver comunicación</button>' : "");
         case "respuesta_registrada": return "De " + esc(details.remitente) + " · " + esc(details.canal) + " · recibida el " + esc(formatDate(details.fecha_recepcion)) + (details.asunto ? "<br><strong>" + esc(details.asunto) + "</strong>" : "") + '<div class="scm-lc-event-text">' + esc(details.texto) + "</div>";
         default: return "";
@@ -478,7 +479,15 @@
       submitForm(modal, modal.body.querySelector("form"), "scm_legal_case_note", { case_id: item.id }, function () { return reloadDetail(detailModal, item.id); });
     }
 
+    function activeReminders(detailModal) {
+      return ((detailModal.data && detailModal.data.reminders) || []).filter(function (reminder) { return reminder.status === "activo"; });
+    }
+
     function openReplyForm(item, detailModal) {
+      var active = activeReminders(detailModal);
+      var stopBox = active.length ? '<fieldset class="scm-lc-field scm-lc-field-full"><span>Detener recordatorios de quien respondió</span><div class="scm-lc-check-list">' + active.map(function (reminder) {
+        return '<label><input type="checkbox" data-scm-lc-stop-reminder="' + reminder.id + '"' + (active.length === 1 ? " checked" : "") + "> " + esc(reminder.person_name) + " <small>" + esc(reminder.subject) + " · próximo: " + esc(formatDate(reminder.next_date)) + "</small></label>";
+      }).join("") + '</div></fieldset>' : "";
       var channels = ["Correo", "WhatsApp", "Físico", "Otro"].map(function (name) { return { value: name, label: name }; });
       var modal = openModal("Registrar respuesta · " + item.code, '<form class="scm-lc-form" autocomplete="off"><div class="scm-lc-grid">'
         + '<label class="scm-lc-field"><span>Llegó por</span><select name="channel" required>' + options(channels, "Correo") + "</select></label>"
@@ -486,8 +495,17 @@
         + '<label class="scm-lc-field scm-lc-field-full"><span>Quién respondió</span><input name="from" maxlength="190" required></label>'
         + '<label class="scm-lc-field scm-lc-field-full"><span>Asunto (opcional)</span><input name="subject" maxlength="255"></label>'
         + '<label class="scm-lc-field scm-lc-field-full"><span>Contenido de la respuesta</span><textarea name="body" maxlength="20000" required></textarea></label>'
-        + '<label class="scm-lc-field scm-lc-field-full"><span>Adjuntos (opcional)</span>' + FILE_INPUT + "</label></div>" + FORM_ACTIONS + "</form>");
-      submitForm(modal, modal.body.querySelector("form"), "scm_legal_case_reply", { case_id: item.id }, function () { return reloadDetail(detailModal, item.id); });
+        + '<label class="scm-lc-field scm-lc-field-full"><span>Adjuntos (opcional)</span>' + FILE_INPUT + "</label>" + stopBox + "</div>" + FORM_ACTIONS + "</form>");
+      var replyForm = modal.body.querySelector("form");
+      var stopField = document.createElement("input");
+      stopField.type = "hidden";
+      stopField.name = "stop_reminder_ids";
+      replyForm.appendChild(stopField);
+      // Se lee al enviar: el FormData del formulario ya incluye este campo oculto.
+      replyForm.addEventListener("submit", function () {
+        stopField.value = JSON.stringify(Array.prototype.filter.call(replyForm.querySelectorAll("[data-scm-lc-stop-reminder]"), function (box) { return box.checked; }).map(function (box) { return Number(box.getAttribute("data-scm-lc-stop-reminder")); }));
+      }, true);
+      submitForm(modal, replyForm, "scm_legal_case_reply", { case_id: item.id }, function () { return reloadDetail(detailModal, item.id); });
     }
 
     function openDocumentsForm(item, detailModal) {
@@ -511,11 +529,20 @@
           return '<div class="scm-lc-party"><div><strong>' + esc(party.name) + "</strong><small>" + esc(party.role_label) + (party.company ? " · " + esc(party.company) : "") + "</small><small>" + esc(party.email || "Sin correo") + " · " + esc(party.phone || "Sin celular") + "</small></div>"
             + (canManage ? '<button type="button" class="scm-lc-icon-btn" data-scm-lc-party-remove="' + party.id + '" data-name="' + esc(party.name) + '" aria-label="Retirar a ' + esc(party.name) + '"><span class="material-symbols-outlined" aria-hidden="true">person_remove</span></button>' : "") + "</div>";
         }).join("") : '<p class="scm-lc-hint">Este caso no tiene partes.</p>') + "</div></section>"
+        + remindersSection(data)
         + '<section class="scm-lc-section"><h3>Documentos</h3>' + (data.documents.length ? '<div class="scm-lc-files">' + data.documents.map(documentButton).join("") + "</div>" : '<p class="scm-lc-hint">Aún no hay documentos.</p>') + "</section>"
         + '<section class="scm-lc-section"><div class="scm-lc-section-head"><h3>Línea de tiempo</h3>' + (canManage ? '<div class="scm-lc-actions"><button type="button" class="scm-lc-btn scm-lc-btn-sm" data-scm-lc-note>Nota interna</button><button type="button" class="scm-lc-btn scm-lc-btn-sm" data-scm-lc-reply>Registrar respuesta</button><button type="button" class="scm-lc-btn scm-lc-btn-sm" data-scm-lc-upload>Cargar documentos</button></div>' : "") + "</div>"
         + '<div class="scm-lc-chips" role="group" aria-label="Filtrar la línea de tiempo">' + TIMELINE_FILTERS.map(function (filter) { return '<button type="button" class="scm-lc-chip' + (filter[0] === "todo" ? " is-active" : "") + '" data-scm-lc-timeline-filter="' + filter[0] + '">' + filter[1] + "</button>"; }).join("") + "</div>"
         + '<div data-scm-lc-timeline>' + renderTimeline(data, "todo") + "</div></section>";
       modal.data = data;
+    }
+
+    function remindersSection(data) {
+      var active = (data.reminders || []).filter(function (reminder) { return reminder.status === "activo"; });
+      if (!active.length) return "";
+      return '<section class="scm-lc-section"><h3>Recordatorios activos</h3><div class="scm-lc-parties">' + active.map(function (reminder) {
+        return '<div class="scm-lc-party"><div><strong>' + esc(reminder.person_name) + "</strong><small>" + esc(reminder.subject) + "</small><small>Enviados " + reminder.sent_count + " de " + reminder.max_count + " · próximo: " + esc(formatDate(reminder.next_date)) + '</small></div><button type="button" class="scm-lc-link" data-scm-lc-comm="' + Number(reminder.communication_id) + '">Ver</button></div>';
+      }).join("") + "</div></section>";
     }
 
     function info(label, value) {
@@ -667,9 +694,14 @@
         + '<section class="scm-lc-section"><h3>Adjuntos</h3>'
         + (data.documents.length ? '<div class="scm-lc-check-list">' + data.documents.map(function (doc) { return '<label><input type="checkbox" data-scm-lc-attach="' + doc.id + '"> ' + esc(doc.name) + " <small>" + esc(fileSize(doc.bytes)) + "</small></label>"; }).join("") + "</div>" : "")
         + '<label class="scm-lc-field"><span>Cargar archivos nuevos</span>' + FILE_INPUT + "</label></section>"
+        + reminderSection()
         + '<div class="scm-lc-form-actions"><button type="button" class="scm-lc-btn" data-scm-lc-close>Cancelar</button><button type="submit" class="scm-lc-btn scm-lc-btn-primary" disabled>Revisar y enviar</button></div></form>';
       var modal = openModal("Nueva comunicación · " + item.code, html, true);
       var form = modal.body.querySelector("form");
+      if (window.SCMFollowupReminders && form.querySelector("[data-scm-lc-reminder]")) {
+        window.SCMFollowupReminders.bindCcPicker(form.querySelector("[data-scm-lc-reminder-options]"));
+        form.querySelector("[data-scm-lc-reminder]").addEventListener("change", function (event) { form.querySelector("[data-scm-lc-reminder-options]").hidden = !event.target.checked; });
+      }
       var submit = form.querySelector('[type="submit"]');
       var uuid = requestId();
       var quill = null;
@@ -703,6 +735,13 @@
         body.append("subject", form.elements.subject.value);
         body.append("body", quill.getSemanticHTML());
         body.append("template_id", form.querySelector("[data-scm-lc-template]").value || 0);
+        var reminder = form.querySelector("[data-scm-lc-reminder]");
+        if (reminder && reminder.checked) {
+          body.append("reminder", "1");
+          body.append("reminder_interval", form.querySelector("[data-scm-lc-reminder-interval]").value);
+          body.append("reminder_max", form.querySelector("[data-scm-lc-reminder-max]").value);
+          body.append("reminder_cc", JSON.stringify(window.SCMFollowupReminders.readCc(form.querySelector("[data-scm-lc-reminder-options]"))));
+        }
         return body;
       }
 
@@ -767,6 +806,18 @@
       });
     }
 
+    function reminderSection() {
+      var config = state.boot.reminder || {};
+      if (!config.can || !window.SCMFollowupReminders) return "";
+      return '<section class="scm-lc-section"><h3>Recordatorio si no responde</h3>'
+        + '<label class="scm-lc-check"><input type="checkbox" data-scm-lc-reminder> Reenviar un recordatorio a cada destinatario "Para" que no responda</label>'
+        + '<div data-scm-lc-reminder-options hidden><div class="scm-lc-grid">'
+        + '<label class="scm-lc-field"><span>Cada cuántos días hábiles</span><input type="number" min="1" max="15" value="' + Number(config.interval_days || 3) + '" data-scm-lc-reminder-interval></label>'
+        + '<label class="scm-lc-field"><span>Máximo de recordatorios</span><input type="number" min="1" max="10" value="' + Number(config.max_count || 3) + '" data-scm-lc-reminder-max></label></div>'
+        + '<div class="scm-lc-field"><span>Copia a funcionarios</span>' + window.SCMFollowupReminders.ccPickerHtml(config.staff || [], config.default_cc || []) + "</div>"
+        + '<p class="scm-lc-hint">Se detiene solo cuando la persona responde desde el enlace, cuando registras su respuesta o cuando se cierra el caso. Usa los mismos canales de esta comunicación.</p></div></section>';
+    }
+
     function openSendReview(preview, onConfirm) {
       var parts = [];
       if (preview.email_count) parts.push(preview.email_count + (preview.email_count === 1 ? " correo" : " correos"));
@@ -795,7 +846,8 @@
       request("scm_legal_case_communication", { communication_id: id }).then(function (data) {
         modal.setTitle(data.case_code + " · " + data.subject);
         var first = data.recipients[0];
-        modal.body.innerHTML = (canExport ? '<div class="scm-lc-form-actions"><button type="button" class="scm-lc-btn" data-scm-lc-comm-export>Constancia PDF</button></div>' : "") + '<dl class="scm-lc-info">' + info("Enviada por", data.sender_name) + info("Fecha", formatDateTime(data.created_at)) + info("Canales", data.channels.join(" y ")) + info("Respuestas a", data.reply_to || "No aplica") + (data.whatsapp_template ? info("Plantilla WhatsApp", data.whatsapp_template) : "") + "</dl>"
+        var reminderButton = window.SCMFollowupReminders ? '<button type="button" class="scm-lc-btn" data-scm-lc-comm-reminders><span class="material-symbols-outlined" aria-hidden="true">notifications_active</span>Recordatorios</button>' : "";
+        modal.body.innerHTML = '<div class="scm-lc-form-actions">' + reminderButton + (canExport ? '<button type="button" class="scm-lc-btn" data-scm-lc-comm-export>Constancia PDF</button>' : "") + "</div>" + '<dl class="scm-lc-info">' + info("Enviada por", data.sender_name) + info("Fecha", formatDateTime(data.created_at)) + info("Canales", data.channels.join(" y ")) + info("Respuestas a", data.reply_to || "No aplica") + (data.whatsapp_template ? info("Plantilla WhatsApp", data.whatsapp_template) : "") + "</dl>"
           + '<section class="scm-lc-section"><h3>Destinatarios y estado</h3><table class="scm-lc-table"><thead><tr><th>Destinatario</th><th>Canal</th><th>Estado</th><th>Contenido</th></tr></thead><tbody>' + data.recipients.map(function (person, index) {
             return "<tr><td>" + esc(person.name) + "<small>" + esc(person.destination) + (person.kind === "cc" ? " · Copia" : "") + '</small></td><td data-label="Canal">' + esc(person.channel_label) + '</td><td data-label="Estado">' + statusBadge(person.status, person.status_label) + "<small>" + esc(person.accepted_at ? formatDateTime(person.accepted_at) : "") + "</small><small>" + esc(person.error) + "</small><small>" + esc(person.provider_id) + '</small></td><td data-label="Contenido"><button type="button" class="scm-lc-link" data-scm-lc-rendered="' + index + '">Ver</button></td></tr>';
           }).join("") + '</tbody></table><p class="scm-lc-hint">"Aceptado por el servidor" significa que el correo o Meta recibieron el mensaje. No confirma que haya llegado ni que se haya leído.</p></section>'
@@ -809,6 +861,7 @@
         modal.body.addEventListener("click", function (event) {
           var button = event.target.closest("[data-scm-lc-rendered]");
           if (button) showRendered(data.recipients[Number(button.getAttribute("data-scm-lc-rendered"))]);
+          if (event.target.closest("[data-scm-lc-comm-reminders]")) window.SCMFollowupReminders.open({ source: "legal", key: "legal:" + id + ":*", title: "Recordatorios · " + data.subject, onChange: function () { state.modals.forEach(function (item) { if (item.data && item.data.case && item.data.case.id === data.case_id) reloadDetail(item, data.case_id); }); } });
           if (event.target.closest("[data-scm-lc-comm-export]")) viewPdf("Constancia de comunicación", "scm_legal_case_communication_pdf", { communication_id: id }, "comunicacion-" + id + ".pdf");
         });
       }).catch(function (error) { modal.body.innerHTML = '<p class="scm-lc-form-error">' + esc(error.message) + "</p>"; });

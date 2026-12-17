@@ -10942,6 +10942,19 @@
               '<button type="button" class="scm-case-work-btn scm-primary-action" data-scm-repair-followup-notice><span class="material-symbols-outlined scm-btn-icon">engineering</span><div class="scm-btn-text"><span class="scm-btn-label">Seguimiento reparaciones</span><span class="scm-btn-sub">Control de ejecución</span></div></button>',
             );
           }
+          // Recordatorio cada N días hábiles mientras la cotización enviada siga sin respuesta (admin-followup-reminders.js).
+          if (
+            canUseDashboardAction("followup_reminder_manage") &&
+            cotizacionId &&
+            caseHasCotizacion(btn) &&
+            String(btn.dataset.cotFechaEnvio || "").trim() !== "" &&
+            String(btn.dataset.cotFechaEnvio || "").trim() !== "0" &&
+            ["", "esperando respuesta"].indexOf(String(btn.dataset.cotEstado || "").trim().toLowerCase()) >= 0
+          ) {
+            quoteActionButtons.push(
+              '<button type="button" class="scm-case-work-btn" data-scm-followup-reminder data-source="cotizacion" data-key="cotizacion:' + escHtml(cotizacionId) + '" data-ticket-pk="' + escHtml(calendarTicketPk || "") + '" data-title="Recordatorio · Cotizaci&oacute;n #' + escHtml(cotizacionId) + '"><span class="material-symbols-outlined scm-btn-icon">notifications_active</span><div class="scm-btn-text"><span class="scm-btn-label">Recordatorio si no responde</span><span class="scm-btn-sub">Cada N d&iacute;as h&aacute;biles a quien aprueba</span></div></button>',
+            );
+          }
         }
         if (
           !isPublicPqr &&

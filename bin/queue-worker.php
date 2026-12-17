@@ -48,6 +48,11 @@ try {
   } catch (\Throwable $exception) {
     error_log('[daily-task-reminder] ' . $exception->getMessage());
   }
+  try {
+    (new \SCM\App\SuCasaControlServiciosInmobiliarios($scmDb))->processFollowupReminders();
+  } catch (\Throwable $exception) {
+    error_log('[followup-reminder] ' . $exception->getMessage());
+  }
   $bridge = new \SCM\Support\SharedNotificationsBridge($scmDb);
   if (!$bridge->isAvailable()) {
     throw new \RuntimeException($bridge->lastError() !== '' ? $bridge->lastError() : 'No se pudo iniciar shared-notifications.');

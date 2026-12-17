@@ -35,6 +35,7 @@ final class SuCasaControlServiciosInmobiliarios
   use \SCM\App\Concerns\HandlesAutologinLinks;
   use \SCM\App\Concerns\HandlesContractOwnership;
   use \SCM\App\Concerns\HandlesLegalCases;
+  use \SCM\App\Concerns\HandlesFollowupReminders;
   use \SCM\App\Concerns\HandlesOrganizationManager;
   use \SCM\App\Concerns\HandlesMetricsPanels;
   use \SCM\App\Concerns\RendersPublicPqr;
@@ -537,6 +538,11 @@ final class SuCasaControlServiciosInmobiliarios
       'gestion_caso' => [
         'label' => 'Gestión del caso',
         'items' => [
+          'recordatorio_sin_respuesta' => [
+            'label' => 'Recordatorios por falta de respuesta',
+            'description' => 'Funcionarios que se proponen como copia al programar un recordatorio cada N días hábiles (comunicaciones de casos jurídicos, cotizaciones y constancias preventivas). En cada recordatorio se puede cambiar la selección.',
+            'channel' => 'Email en copia, en cola',
+          ],
           'nuevo_caso_panel' => [
             'label' => 'Crear caso desde el panel',
             'description' => 'Copias del aviso de creación. El responsable asignado siempre recibe correo y, al activar las plantillas de Crear casos, WhatsApp.',
@@ -1096,6 +1102,7 @@ final class SuCasaControlServiciosInmobiliarios
           'case_link_property' => 'Vincular inmueble o contrato a un caso creado sin contrato',
           'case_magnitude_calculate' => 'Calcular magnitud del daño (botón de los filtros)',
           'case_export_excel' => 'Exportar casos a Excel',
+          'followup_reminder_manage' => 'Programar y detener recordatorios por falta de respuesta (comunicaciones de casos jurídicos, cotizaciones enviadas y constancias preventivas)',
         ],
       ],
       'cotizaciones' => [
