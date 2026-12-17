@@ -324,6 +324,7 @@ $assert($actRow['estado_firma'] === DeliverySignature::SIGNED && (int) $actRow['
 $assert(str_contains((string) $db->getVar("SELECT respuesta FROM wp_jet_cct_historial_del_ticket WHERE nombre = 'Firma electrónica' ORDER BY _ID DESC LIMIT 1"), 'firmado electrónicamente por pedro pérez (documento 123456)'), 'Historial de la firma.');
 $certificate = $signService->document($signed, $payload);
 $assert(str_contains($certificate, 'PISTA DE AUDITORÍA') && str_contains($certificate, 'Documento enviado para firma por Funcionario QA') && str_contains($certificate, 'IP: 127.0.0.1') && str_contains($certificate, 'Huella del documento'), 'Certificado de la firma con su auditoría.');
+$assert(str_contains($certificate, 'Código <strong>' . $otp['code'] . '</strong> enviado por correo electrónico a pedro@example.test') && str_contains($certificate, 'Código ' . $otp['code'] . ' validado') && str_contains($certificate, 'PISTA DE AUDITORÍA (hora de Colombia)') && (json_decode((string) $signed['signed_json'], true)['verification']['code'] ?? '') === $otp['code'], 'El código usado queda en la evidencia y en la auditoría, con el contacto y la hora de Colombia.');
 $assert($signService->sign($link['id'], $link['token'], [], '127.0.0.1', 'QA')['status'] === 'firmado', 'Firmar de nuevo no cambia nada.');
 $tampered = ['signed_pdf' => '%PDF-otro'] + $signed;
 try {

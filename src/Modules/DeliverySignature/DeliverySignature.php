@@ -438,15 +438,18 @@ final class DeliverySignature
     $verification = $signature['verification'] ?? [];
     $date = static fn(int $time): string => (new \DateTimeImmutable('@' . $time))->setTimezone(new \DateTimeZone('America/Bogota'))->format('d/m/Y H:i:s');
     $sender = (array) ($payload['sender'] ?? []);
+    $otpEmail = ($verification['channel'] ?? '') === 'email';
+    $otpTo = $otpEmail ? (string) ($row['signer_email'] ?? '') : (string) ($row['signer_phone'] ?? '');
+    $otpSent = (!empty($verification['code']) ? 'Código <strong>' . self::e((string) $verification['code']) . '</strong> enviado' : 'Código solicitado') . ' por ' . ($otpEmail ? 'correo electrónico' : 'WhatsApp') . ($otpTo !== '' ? ' a ' . self::e($otpTo) : '') . '.';
     return '<section class="scm-corrective-public-card scm-acta-signature-certificate scm-delivery-signature-certificate">'
       . '<div class="scm-acta-certificate-head"><h2>Firma<br>Electrónica</h2><div><strong>DOCUMENTO FINALIZADO</strong><p>' . self::e($date((int) $row['signed_at'])) . ' (Colombia)</p><p>ID: ' . self::e((string) $payload['number']) . '</p></div></div>'
       . '<div class="scm-acta-certificate-row"><div class="scm-acta-signature-mark"><p class="scm-acta-typed-signature">' . self::e((string) ($signature['name'] ?? '')) . '</p><small>Nombre escrito como firma</small></div>'
       . '<div class="scm-acta-signature-contact"><strong>' . self::e((string) ($signature['name'] ?? '')) . '</strong><p>' . self::e((string) ($signature['role'] ?? self::ROLE_TENANT)) . '</p><p>Documento No. ' . self::e((string) ($signature['document'] ?? '')) . '</p></div></div>'
       . '<div class="scm-acta-certificate-consent">' . self::e((string) ($signature['consent_text'] ?? '')) . '</div>'
-      . '<h3 class="scm-acta-audit-title">PISTA DE AUDITORÍA</h3><dl class="scm-acta-audit">'
+      . '<h3 class="scm-acta-audit-title">PISTA DE AUDITORÍA (hora de Colombia)</h3><dl class="scm-acta-audit">'
       . '<div><dt>' . self::e($date((int) $payload['created_at'])) . '</dt><dd>Documento enviado para firma por ' . self::e((string) ($sender['name'] ?? '')) . ', en representación de SKC SuCasa Inmobiliaria.</dd></div>'
-      . (!empty($verification['requested_at']) ? '<div><dt>' . self::e($date((int) $verification['requested_at'])) . '</dt><dd>Código solicitado por ' . (($verification['channel'] ?? '') === 'email' ? 'correo electrónico' : 'WhatsApp') . '.</dd></div>' : '')
-      . (!empty($verification['verified_at']) ? '<div><dt>' . self::e($date((int) $verification['verified_at'])) . '</dt><dd>Código validado y aceptación expresa registrada.</dd></div>' : '')
+      . (!empty($verification['requested_at']) ? '<div><dt>' . self::e($date((int) $verification['requested_at'])) . '</dt><dd>' . $otpSent . '</dd></div>' : '')
+      . (!empty($verification['verified_at']) ? '<div><dt>' . self::e($date((int) $verification['verified_at'])) . '</dt><dd>' . (!empty($verification['code']) ? 'Código ' . self::e((string) $verification['code']) . ' validado' : 'Código validado') . ' y aceptación expresa registrada.</dd></div>' : '')
       . '<div><dt>' . self::e($date((int) $row['signed_at'])) . '</dt><dd>Firmado por ' . self::e((string) ($signature['name'] ?? '')) . (!empty($signature['ip']) ? ' (IP: ' . self::e((string) $signature['ip']) . ')' : '') . '. Documento finalizado.</dd></div>'
       . '</dl></section>';
   }

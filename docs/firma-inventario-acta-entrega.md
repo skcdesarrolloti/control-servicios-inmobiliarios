@@ -15,7 +15,8 @@ eSignatures (que nunca llegó a usarse: ningún documento se envió por ahí). F
    satisfacción). Vence en 10 minutos; máximo 5 solicitudes y 5 intentos fallidos por hora. Solo se guarda su HMAC.
 4. Escribe su **nombre** exactamente como aparece, su **número de documento** (debe coincidir; se ignoran puntos, espacios
    y el tipo "CC") y acepta expresamente.
-5. Al firmar se guarda la evidencia (IP, navegador, código, huella del documento, HMAC) y el **PDF firmado** con su HMAC:
+5. Al firmar se guarda la evidencia (IP, navegador, el código usado y a dónde se envió, huella del documento, HMAC) y el
+   **PDF firmado** con su HMAC (la pista de auditoría muestra el código y las horas en hora de Colombia):
    el documento con un certificado de firma electrónica y pista de auditoría al final. Si no se puede generar el PDF, la
    firma no se registra.
 

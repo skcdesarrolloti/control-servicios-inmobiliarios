@@ -52,7 +52,8 @@ final class OwnerCreditPromissoryVerification
       $this->save((int) $row['id'], $state);
       throw new \DomainException('Código incorrecto. Revisa el último recibido; después de 5 intentos se bloquea la verificación durante una hora.');
     }
-    return ['channel' => $state['channel'], 'challenge' => $state['nonce'], 'requested_at' => $state['last_request'], 'verified_at' => time()];
+    // El código validado queda en la evidencia de la firma (protegida por su HMAC) para la auditoría: ya quedó consumido.
+    return ['channel' => $state['channel'], 'challenge' => $state['nonce'], 'requested_at' => $state['last_request'], 'verified_at' => time(), 'code' => $code];
   }
 
   private function state(array $row): array
