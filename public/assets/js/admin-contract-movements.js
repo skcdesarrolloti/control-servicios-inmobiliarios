@@ -3,7 +3,7 @@
 
   // Los contratos llegan en una sola petición y todo lo demás (vistas, filtros,
   // drill-down por mes, tablas y CSV) se calcula aquí, sin volver al servidor.
-  var CACHE_KEY = "scm-contract-movements-v7";
+  var CACHE_KEY = "scm-contract-movements-v8";
   var CACHE_TTL_MS = 10 * 60 * 1000;
   var PAGE_SIZE = 15;
   var MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -13,6 +13,7 @@
   var INCREASE_LABELS = { canon: "Canon", admin: "Administración" };
   var SUB_FILTERS = {
     aumentos: { "": "Tipo: todos", canon: "Canon", admin: "Administración" },
+    por_terminar: { "": "Situación: todas", salida: "Con salida confirmada", vence: "Sin aviso de salida" },
   };
   var FILTER_LABELS = { estado: "Estado actual", funcionario: "Funcionario", tipo: "Tipo", destinacion: "Destinación", arrendatario: "Arrendatario", inmueble: "Inmueble", contrato: "Contrato" };
   var TEXT_FILTERS = ["arrendatario", "inmueble", "contrato"];
@@ -35,7 +36,7 @@
     por_terminar: {
       title: "Contratos por terminar",
       tab: "metricas_por_terminar",
-      subtitle: "Contratos que se desocupan en el periodo: casos de recibo abiertos, cartas de terminación o no prórroga ya contestadas y avisos de desocupación. En ámbar, los inmuebles en copropiedad para bloquear en el programa contable.",
+      subtitle: "Todos los contratos vigentes (Entregados o Por recibir) en el mes en que terminan, también los del año que viene. Si ya hay salida confirmada (caso de recibo, carta de terminación o no prórroga contestada, o aviso de desocupación) se usa esa fecha; si no, la fecha fin del contrato. En ámbar, los inmuebles en copropiedad que salen, para bloquear en el programa contable.",
     },
     aumentos: {
       title: "Aumentos",
@@ -176,10 +177,55 @@
       });
       return { items: linked, years: Object.keys(itemYears).map(Number).sort(function (a, b) { return b - a; }) };
     }
-    // Por terminar solo muestra lo que falta por recibir: recibo abierto, carta contestada o aviso, y contrato que no figure ya como recibido.
-    var receipts = linkToContract((snapshot.vacates || []).filter(function (item) {
-      return item.abierto && contractOf(item).estado !== "recibido";
-    }), "fin");
+    // Por terminar: todo contrato vigente (Entregado o Por recibir). Si tiene salida confirmada (recibo abierto, carta
+    // contestada o aviso) va en esa fecha; si no, en su fin de contrato. Así salen también los meses del año que viene.
+    var plans = {};
+    (snapshot.vacates || []).forEach(function (item) {
+      if (item.abierto) plans[String(item.id_contrato)] = item;
+    });
+    var endingYears = {};
+    var thisYear = new Date().getFullYear();
+    endingYears[thisYear] = true;
+    endingYears[thisYear + 1] = true;
+    var ending = [];
+    var endingUndated = [];
+    rows.forEach(function (row) {
+      if (row.estado !== "entregado" && row.estado !== "por_recibir") return;
+      var plan = plans[String(row.id)] || byCode[row.contrato] && plans[String(byCode[row.contrato].id)] || null;
+      var date = plan ? plan.fin : row.fin;
+      if (!date) {
+        endingUndated.push(row);
+        return;
+      }
+      var item = {
+        id_contrato: String(row.id),
+        contrato: row.contrato,
+        estado: row.estado,
+        inmueble: row.inmueble || (plan && plan.inmueble) || "",
+        direccion: row.direccion || (plan && plan.direccion) || "",
+        arrendatario: row.arrendatario || (plan && plan.arrendatario) || "",
+        funcionario: row.funcionario,
+        funcionarioNombre: row.funcionarioNombre,
+        tipo: row.tipo || "",
+        destinacion: row.destinacion || "",
+        canon: row.canon || 0,
+        admin: row.admin || 0,
+        fin: date,
+        fin_contrato: row.fin || "",
+        salida: !!plan,
+        caso: plan ? plan.caso || "" : "",
+        origen_label: plan ? plan.origen_label : "Fecha fin del contrato",
+        motivo: plan ? plan.motivo || "" : "",
+        fuentes: plan ? plan.fuentes || [] : [],
+        imprevisto: !!(plan && plan.imprevisto),
+        imprevisto_motivo: plan ? plan.imprevisto_motivo || "" : "",
+        copropiedad: row.copropiedad || (plan && plan.copropiedad) || "",
+        periodY: Number(date.slice(0, 4)),
+        periodM: Number(date.slice(5, 7)),
+      };
+      endingYears[item.periodY] = true;
+      ending.push(item);
+    });
     var increases = linkToContract(snapshot.increases || [], "fecha");
     var sortedOptions = {};
     Object.keys(options).forEach(function (key) {
@@ -193,8 +239,9 @@
       simiEnabled: !!snapshot.simi_enabled,
       correctable: Array.isArray(snapshot.correctable) ? snapshot.correctable : [],
       years: Object.keys(years).map(Number).sort(function (a, b) { return b - a; }),
-      receipts: receipts.items,
-      receiptYears: receipts.years,
+      ending: ending,
+      endingYears: Object.keys(endingYears).map(Number).sort(function (a, b) { return b - a; }),
+      endingUndated: endingUndated,
       increases: increases.items,
       increaseYears: increases.years,
       options: sortedOptions,
@@ -341,7 +388,7 @@
 
     // Cada vista ofrece los años que tienen datos suyos.
     function viewYears() {
-      if (state.view === "por_terminar") return state.data.receiptYears;
+      if (state.view === "por_terminar") return state.data.endingYears;
       if (state.view === "aumentos") return state.data.increaseYears;
       return state.data.years;
     }
@@ -561,34 +608,93 @@
     }
 
     function renderEnding() {
-      var scope = periodOf(baseRows(state.data.receipts));
-      var shown = scope.shown;
+      var list = baseRows(state.data.ending);
+      var scope = periodOf(list);
+      var all = scope.shown;
       var today = todayIso();
-      var canon = sumOf(shown, "canon");
-      var coprop = shown.filter(function (row) { return !!row.copropiedad; }).length;
+      var exits = all.filter(function (row) { return row.salida; });
+      var expiring = all.filter(function (row) { return !row.salida; });
+      var coprop = exits.filter(function (row) { return !!row.copropiedad; }).length;
       var kpis = '<div class="scm-cm-kpis scm-cm-kpis-6">';
-      kpis += kpi("Contratos por terminar", num(shown.length), esc(scope.year ? scope.label : "Histórico completo"), "desoc");
-      kpis += kpi("Fecha vencida sin recibir", num(shown.filter(function (row) { return row.fin < today; }).length), "La fecha ya pasó y sigue abierto", "stock");
-      kpis += kpi("Canon que termina", compactMoney(canon), esc(money(canon) + " mensual"));
-      kpis += kpi("Administración que termina", compactMoney(sumOf(shown, "admin")), esc(money(sumOf(shown, "admin")) + " mensual"));
-      kpis += kpi("En copropiedad", num(coprop), "Bloquear en el programa contable", coprop ? "coprop" : "");
-      kpis += kpi("Imprevistos", num(shown.filter(function (row) { return row.imprevisto; }).length), "Multa, permiso o salida anticipada");
+      kpis += kpi("Contratos por terminar", num(all.length), esc(scope.year ? scope.label : "Todos los años"), "desoc");
+      kpis += kpi("Con salida confirmada", num(exits.length), "Caso de recibo, carta contestada o aviso", "stock");
+      kpis += kpi("Sin aviso de salida", num(expiring.length), "Vencen por fecha fin: confirmar renovación o salida");
+      kpis += kpi("Canon que sale", compactMoney(sumOf(exits, "canon")), esc(money(sumOf(exits, "canon")) + " mensual con salida confirmada"));
+      kpis += kpi("En copropiedad", num(coprop), "Salen: bloquear en el programa contable", coprop ? "coprop" : "");
+      kpis += kpi("Imprevistos", num(all.filter(function (row) { return row.imprevisto; }).length), "Multa, permiso o salida anticipada");
       state.kpiHtml = kpis + "</div>";
 
       state.detailKind = "ending";
-      state.detailEvents = shown.slice()
-        .sort(function (a, b) { return a.fin < b.fin ? -1 : a.fin > b.fin ? 1 : 0; })
+      state.detailEvents = all
+        .filter(function (row) { return !state.sub || (state.sub === "salida" ? row.salida : !row.salida); })
+        .sort(function (a, b) { return a.fin < b.fin ? -1 : a.fin > b.fin ? 1 : a.contrato < b.contrato ? -1 : 1; })
         .map(function (row) { return { row: row, date: row.fin }; });
-      var legend = coprop ? '<p class="scm-cm-note is-coprop"><span class="material-symbols-outlined" aria-hidden="true">apartment</span>' +
-        esc(num(coprop) + (coprop === 1 ? " inmueble está" : " inmuebles están") + " en copropiedad (filas en ámbar): recuerda bloquear la salida en el programa contable.") + "</p>" : "";
-      return legend + card("Detalle · " + scope.label, "<div data-scm-cm-detail></div>", "is-wide");
+
+      var html = "";
+      if (coprop) {
+        html += '<p class="scm-cm-note is-coprop"><span class="material-symbols-outlined" aria-hidden="true">apartment</span>' +
+          esc(num(coprop) + (coprop === 1 ? " inmueble que sale está" : " inmuebles que salen están") + " en copropiedad (filas en ámbar): recuerda bloquear la salida en el programa contable.") + "</p>";
+      }
+      var stale = all.filter(function (row) { return !row.salida && row.fin < today; });
+      if (stale.length) {
+        html += '<p class="scm-cm-note"><span class="material-symbols-outlined" aria-hidden="true">info</span>' +
+          esc(num(stale.length) + (stale.length === 1 ? " contrato tiene" : " contratos tienen") + " la fecha fin vencida y sigue" + (stale.length === 1 ? "" : "n") +
+          " vigente" + (stale.length === 1 ? "" : "s") + " sin aviso de salida: lo más probable es que se prorrogara" + (stale.length === 1 ? "" : "n") + "; actualiza la fecha fin en el contrato.") + "</p>";
+      }
+      html += renderEndingSummary(list, scope.year);
+      html += card("Detalle · " + scope.label, "<div data-scm-cm-detail></div>", "is-wide", subFilterHtml());
+      var undated = baseRows(state.data.endingUndated || []);
+      if (undated.length) {
+        html += '<p class="scm-cm-note"><span class="material-symbols-outlined" aria-hidden="true">info</span>' +
+          esc(num(undated.length) + (undated.length === 1 ? " contrato vigente no tiene" : " contratos vigentes no tienen") + " fecha fin y no se pueden ubicar en un mes: " +
+          undated.slice(0, 8).map(function (row) { return row.contrato || "#" + row.id; }).join(", ") + (undated.length > 8 ? "…" : "")) + "</p>";
+      }
+      return html;
+    }
+
+    // Resumen por mes del año elegido (o por año si se ven todos): toca una fila para ver ese periodo en el detalle.
+    function renderEndingSummary(list, year) {
+      var buckets;
+      if (year) {
+        buckets = MONTHS_LONG.map(function (label, index) {
+          return { label: label, value: index + 1, pick: "month", items: list.filter(function (row) { return row.periodY === year && row.periodM === index + 1; }) };
+        });
+      } else {
+        var years = {};
+        list.forEach(function (row) { years[row.periodY] = true; });
+        buckets = Object.keys(years).map(Number).sort(function (a, b) { return a - b; }).map(function (y) {
+          return { label: String(y), value: y, pick: "year", items: list.filter(function (row) { return row.periodY === y; }) };
+        });
+      }
+      var shownBuckets = buckets.filter(function (bucket) { return bucket.items.length; });
+      if (!shownBuckets.length) return "";
+      var total = { all: 0, exits: 0, canon: 0, canonExits: 0, coprop: 0 };
+      var body = shownBuckets.map(function (bucket) {
+        var exits = bucket.items.filter(function (row) { return row.salida; });
+        var coprop = exits.filter(function (row) { return !!row.copropiedad; }).length;
+        var canon = sumOf(bucket.items, "canon");
+        var canonExits = sumOf(exits, "canon");
+        total.all += bucket.items.length; total.exits += exits.length; total.canon += canon; total.canonExits += canonExits; total.coprop += coprop;
+        var active = bucket.pick === "month" ? state.month === bucket.value : false;
+        return '<tr class="' + (active ? "is-active" : "") + '"><td><button type="button" class="scm-cm-link" data-scm-cm-pick="' + bucket.pick + '" data-value="' + bucket.value + '">' +
+          esc(bucket.label) + '</button></td><td class="is-num">' + num(bucket.items.length) + '</td><td class="is-num">' + num(exits.length) + '</td><td class="is-num">' +
+          num(bucket.items.length - exits.length) + '</td><td class="is-num">' + (coprop ? num(coprop) : "—") + '</td><td class="is-num">' + money(canonExits) + '</td><td class="is-num">' + money(canon) + "</td></tr>";
+      }).join("");
+      var table = '<div class="scm-cm-table-wrap"><table class="scm-cm-table"><thead><tr><th>' + (year ? "Mes" : "Año") +
+        '</th><th class="is-num">Por terminar</th><th class="is-num">Con salida confirmada</th><th class="is-num">Sin aviso de salida</th><th class="is-num">Copropiedad que sale</th>' +
+        '<th class="is-num">Canon que sale</th><th class="is-num">Canon que termina</th></tr></thead><tbody>' + body +
+        '</tbody><tfoot><tr><td>Total</td><td class="is-num">' + num(total.all) + '</td><td class="is-num">' + num(total.exits) + '</td><td class="is-num">' + num(total.all - total.exits) +
+        '</td><td class="is-num">' + (total.coprop ? num(total.coprop) : "—") + '</td><td class="is-num">' + money(total.canonExits) + '</td><td class="is-num">' + money(total.canon) + "</td></tr></tfoot></table></div>";
+      return card(year ? "Resumen por mes · " + year : "Resumen por año", table, "is-wide", '<p class="scm-cm-hint">Toca un ' + (year ? "mes" : "año") + " para ver su detalle</p>");
     }
 
     // Origen de la fecha (aviso, recibo o carta) y las demás fuentes del mismo contrato como apoyo.
     function originCell(row) {
       var others = (row.fuentes || []).slice(1).map(function (source) { return source.label + " (" + formatDate(source.fecha) + ")"; });
+      if (!row.salida) return esc(row.origen_label) + '<small class="scm-cm-source">Sin aviso de salida</small>';
       return esc(row.origen_label || row.caso || "—") +
         (row.motivo ? '<small class="scm-cm-source">' + esc(row.motivo) + "</small>" : "") +
+        (row.fin_contrato && row.fin_contrato !== row.fin ? '<small class="scm-cm-source">Fin del contrato: ' + esc(formatDate(row.fin_contrato)) + "</small>" : "") +
         (others.length ? '<small class="scm-cm-source">También: ' + esc(others.join(" · ")) + "</small>" : "");
     }
 
@@ -599,9 +705,10 @@
         '<th class="is-num">Canon</th><th class="is-num">Administración</th><th class="is-num">Total</th></tr></thead><tbody>' +
         slice.map(function (event) {
           var row = event.row;
-          return '<tr' + (row.copropiedad ? ' class="is-coprop"' : "") + "><td>" + esc(formatDate(row.fin)) + (row.fin < today ? '<small class="scm-cm-source is-bad">Fecha vencida</small>' : "") +
-            (row.imprevisto ? '<span class="scm-cm-badge is-unplanned" title="' + esc(row.imprevisto_motivo) + '">Imprevisto</span>' : "") + "</td><td>" + originCell(row) + "</td><td>" + esc(row.contrato) + "</td><td>" + esc(row.inmueble) +
-            '</td><td class="is-address">' + esc(row.direccion) + (row.copropiedad ? '<span class="scm-cm-badge is-coprop">Copropiedad · ' + esc(row.copropiedad) + "</span>" : "") +
+          var late = row.fin < today ? '<small class="scm-cm-source is-bad">' + (row.salida ? "Fecha vencida sin recibir" : "Vencido sin aviso · revisar prórroga") + "</small>" : "";
+          return '<tr' + (row.salida && row.copropiedad ? ' class="is-coprop"' : "") + "><td>" + esc(formatDate(row.fin)) + late +
+            (row.imprevisto ? '<span class="scm-cm-badge is-unplanned" title="' + esc(row.imprevisto_motivo) + '">Imprevisto</span>' : "") + "</td><td>" + originCell(row) + "</td><td>" + esc(row.contrato) + (row.estado === "por_recibir" ? '<small class="scm-cm-source">Por recibir</small>' : "") + "</td><td>" + esc(row.inmueble) +
+            '</td><td class="is-address">' + esc(row.direccion) + (row.copropiedad ? (row.salida ? '<span class="scm-cm-badge is-coprop">Copropiedad · ' + esc(row.copropiedad) + "</span>" : '<small class="scm-cm-source">Copropiedad · ' + esc(row.copropiedad) + "</small>") : "") +
             '</td><td class="is-name">' + esc(row.arrendatario) + "</td><td>" + esc(row.tipo || "—") + "</td><td>" + esc(row.destinacion || "—") + "</td><td>" + esc(row.funcionarioNombre || "—") +
             '</td><td class="is-num">' + esc(money(row.canon)) + '</td><td class="is-num">' + (row.admin ? esc(money(row.admin)) : '<span class="scm-cm-muted">No aplica</span>') + '</td><td class="is-num is-total">' + esc(money((row.canon || 0) + (row.admin || 0))) + "</td></tr>";
         }).join("") +
@@ -975,10 +1082,10 @@
         });
         name = "ocupaciones-vs-desocupaciones-" + year;
       } else if (state.view === "por_terminar") {
-        lines = [["Fecha de salida", "Origen", "Motivo", "Caso de recibo", "Contrato", "Inmueble", "Direccion", "Arrendatario", "Copropiedad", "Imprevisto", "Tipo inmueble", "Destinacion", "Funcionario", "Canon", "Administracion", "Total"]];
+        lines = [["Fecha de salida", "Situacion", "Fin del contrato", "Origen", "Motivo", "Caso de recibo", "Contrato", "Estado", "Inmueble", "Direccion", "Arrendatario", "Copropiedad", "Imprevisto", "Tipo inmueble", "Destinacion", "Funcionario", "Canon", "Administracion", "Total"]];
         state.detailEvents.forEach(function (event) {
           var row = event.row;
-          lines.push([row.fin, row.origen_label || "", row.motivo || "", row.caso || "", row.contrato, row.inmueble, row.direccion, row.arrendatario, row.copropiedad || "", row.imprevisto ? row.imprevisto_motivo : "", row.tipo, row.destinacion, row.funcionarioNombre, row.canon, row.admin || 0, (row.canon || 0) + (row.admin || 0)]);
+          lines.push([row.fin, row.salida ? "Con salida confirmada" : "Sin aviso de salida", row.fin_contrato || "", row.origen_label || "", row.motivo || "", row.caso || "", row.contrato, STATE_LABELS[row.estado] || row.estado, row.inmueble, row.direccion, row.arrendatario, row.copropiedad || "", row.imprevisto ? row.imprevisto_motivo : "", row.tipo, row.destinacion, row.funcionarioNombre, row.canon, row.admin || 0, (row.canon || 0) + (row.admin || 0)]);
         });
         name = "contratos-por-terminar-" + year + (state.month ? "-" + String(state.month).padStart(2, "0") : "");
       } else if (state.view === "aumentos") {

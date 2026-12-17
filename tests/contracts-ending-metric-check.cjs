@@ -2,7 +2,8 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
-// Métricas › Contratos por terminar y Aumentos: abren en el mes en curso, usan casos de recibo y cartas, y no tocan las otras vistas.
+// Métricas › Contratos por terminar y Aumentos: abren en el mes en curso. Por terminar lista todo contrato vigente por su fecha de
+// salida (recibo, carta o aviso) o, sin ella, por su fin de contrato, también en el año que viene; no toca las otras vistas.
 const root = path.resolve(__dirname, '..');
 const now = new Date();
 const year = now.getFullYear();
@@ -70,7 +71,9 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   assert.equal(await page.inputValue('[data-scm-cm-filter="month"]'), String(month), 'it opens on the current month');
   let values = await kpis();
   assert.equal(values['Contratos por terminar'], '2', 'closed cases and contracts already received do not count');
-  assert.deepEqual(await column(2), ['1001', '1003'], 'only open cases show, ordered by the receipt date');
+  assert.equal(values['Con salida confirmada'], '2', 'both have a confirmed exit');
+  assert.equal(values['Sin aviso de salida'], '0');
+  assert.deepEqual(await column(2), ['1001', '1003'], 'contracts are ordered by their exit date');
   const origins = await column(1);
   assert.match(origins[0], /^Caso de recibo #9001/, 'each row shows where its date comes from');
   assert.match(origins[1], /^Carta de terminación respondida #9003/, 'an answered letter counts even without a receipt case');
@@ -80,9 +83,27 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   assert.match(await page.textContent('[data-scm-cm-detail] tbody tr:last-child'), /Copropiedad · Edificio Mar Azul/);
   assert.match(await page.textContent('[data-scm-cm-content]'), /bloquear la salida en el programa contable/, 'the legend reminds to block it');
   assert.match(await page.textContent('[data-scm-cm-detail] tbody tr:first-child'), /Ana Funcionaria/, 'contract data fills what the case does not have');
-  assert.doesNotMatch(await page.textContent('[data-scm-cm-content]'), /Resumen mensual|Recibido/, 'there is no monthly summary nor received contracts');
-  assert.equal(await page.locator('[data-scm-cm-sub-filter]').count(), 0, 'everything listed is pending, so there is no status filter');
-  console.log('OK Contratos por terminar only lists what is still to be received');
+  assert.doesNotMatch(await page.textContent('[data-scm-cm-detail]'), /Recibido/, 'received contracts never show');
+  assert.match(await page.textContent('[data-scm-cm-content]'), new RegExp('Resumen por mes · ' + year), 'there is a monthly summary of the year');
+  const years = await page.$$eval('[data-scm-cm-filter="year"] option', (options) => options.map((option) => option.value));
+  assert.ok(years.includes(String(year + 1)), 'next year can be chosen');
+  console.log('OK Contratos por terminar lists the confirmed exits of the month');
+
+  // El año que viene: el contrato 1002 (su recibo se cerró sin recibirse) vuelve a su fecha fin; 1004 sale por su recibo si cae ese año.
+  await page.selectOption('[data-scm-cm-filter="year"]', String(year + 1));
+  values = await kpis();
+  assert.equal(values['Contratos por terminar'], nextY === year + 1 ? '2' : '1', 'contracts that end next year show without any letter or case');
+  assert.equal(values['Sin aviso de salida'], '1');
+  const january = await page.$$eval('[data-scm-cm-content] .scm-cm-card:not(.scm-cm-accordion) table:not(.scm-cm-detail) tbody tr', (trs) => trs.map((tr) => tr.children[0].textContent));
+  assert.deepEqual(january, ['Enero'], 'the summary lists the months with contracts');
+  await page.click('[data-scm-cm-pick="month"][data-value="1"]');
+  assert.equal(await page.inputValue('[data-scm-cm-filter="month"]'), '1', 'a month in the summary opens its detail');
+  assert.match(await page.textContent('[data-scm-cm-detail] tbody'), /1002/);
+  await page.selectOption('[data-scm-cm-sub-filter]', 'vence');
+  assert.deepEqual(await column(2), ['1002'], 'the situation filter keeps only the contracts without an exit');
+  assert.match((await column(1))[0], /Fecha fin del contrato[\s\S]*Sin aviso de salida/, 'the origin says the date is the contract end');
+  await page.selectOption('[data-scm-cm-filter="year"]', String(year));
+  console.log('OK next year shows every contract by its end date and month');
 
   await page.selectOption('[data-scm-cm-filter="funcionario"]', '8');
   assert.equal((await kpis())['Contratos por terminar'], '1', 'the shared filters apply to the receipt cases');

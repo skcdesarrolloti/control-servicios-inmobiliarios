@@ -22,7 +22,8 @@ use SCM\Support\SchemaInspector;
  * - Desocupación: contrato Recibido en su fecha de recibo o, si falta, en el
  *   fin del contrato.
  * - Por desocupar: contrato Por recibir con su fin de contrato previsto.
- * - Por terminar: plan de desocupaciones (ContractVacatePlan): recibos, cartas contestadas y avisos de desocupación.
+ * - Por terminar: todo contrato Entregado o Por recibir en su fecha de salida: la del plan de desocupaciones
+ *   (ContractVacatePlan: recibos, cartas contestadas y avisos) o, sin plan, su fin de contrato.
  * - Aumentos: cartas de aumento de canon y administración (ContractIncreases).
  * Los desistidos y los que siguen por entregar nunca ocuparon el inmueble.
  */
@@ -54,6 +55,7 @@ final class ContractMovementsReport
     'obs_simi',
     'derechos',
     'tasa_admin',
+    'copropiedad',
   ];
 
   private const STATES = [
@@ -133,6 +135,12 @@ final class ContractMovementsReport
     $simiEnabled = ContractSimiAudit::columnsExist($this->db, new SchemaInspector($this->db));
     $schema = new SchemaInspector($this->db);
     $simiSelect = $simiEnabled ? ', c.`estado_simi`, c.`observaciones_estado_simi`' : '';
+    // Copropiedad: para resaltar los inmuebles que hay que bloquear en el programa contable antes de la salida.
+    foreach (['propiedad_horizontal', 'copropiedad', 'id_copropiedad'] as $copropColumn) {
+      if ($schema->columnExists($table, $copropColumn)) {
+        $simiSelect .= ', c.`' . $copropColumn . '`';
+      }
+    }
     foreach (['derechos_inmobiliarios', 'tasa_administracion'] as $percentColumn) {
       if ($schema->columnExists($table, $percentColumn)) {
         $simiSelect .= ', c.`' . $percentColumn . '`';
@@ -223,6 +231,7 @@ final class ContractMovementsReport
       trim((string) ($row['observaciones_estado_simi'] ?? '')),
       ContractSimiAudit::parsePercent($row['derechos_inmobiliarios'] ?? null),
       ContractSimiAudit::parsePercent($row['tasa_administracion'] ?? null),
+      ContractVacatePlan::copropiedad($row),
     ];
   }
 

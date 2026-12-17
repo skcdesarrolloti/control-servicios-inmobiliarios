@@ -20,7 +20,7 @@ Entre aviso y recibo manda el más reciente; la carta solo manda si no hay aviso
 
 Lo usan:
 
-- **Actividades de Cartera › Contratos por terminar** (columna Origen, copropiedad en ámbar, KPI En copropiedad e Imprevistos, Excel con origen, motivo y copropiedad).
+- **Actividades de Cartera › Contratos por terminar**: lista **todos** los contratos vigentes (Entregado o Por recibir), también los del año que viene. Cada uno va en el mes de su salida confirmada (recibo, carta contestada o aviso) o, si no la tiene, en el de su `fin_contrato` ("Sin aviso de salida"). Tiene resumen por mes del año elegido (o por año) con contratos por terminar, con salida confirmada, sin aviso, copropiedad que sale y canon; tocar un mes abre su detalle. Filtro de situación (con salida / sin aviso), columna Origen, copropiedad en ámbar solo para los que salen, aviso de contratos con fecha fin vencida sin aviso (posible prórroga sin actualizar) y de contratos sin fecha fin. El Excel incluye situación, fin del contrato y estado.
 - **Actividades contractuales › Contratos por terminar**: cada tarjeta muestra la salida prevista y la copropiedad, y suma los contratos que salen en el mes aunque su `fin_contrato` sea de otro mes.
 - El popup **Contratos por desocupar del mes** (antes solo recibos).
 - El popup grande **Bloquear en copropiedad · inmuebles por salir**.
