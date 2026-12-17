@@ -346,6 +346,10 @@ trait HandlesInventoryActions
     $contractId = (int) ($contract['_ID'] ?? 0);
     if ($contractId > 0 && $schema->tableExists($contractTable)) {
       $update = array_intersect_key($columns, array_flip(['direccion', 'arrendatario', 'correo_arrendatario', 'celular_arrendatario', 'delegado', 'correo_delegado', 'celular_delegado', 'luz', 'agua', 'gas', 'medidor_luz', 'medidor_agua', 'medidor_gas', 'tiene_delegado', 'registro_fotografico', 'servicios_publicos', 'tiene_parqueadero', 'tipo_parqueadero', 'parqueaderos', 'numero_parqueadero', 'tiene_deposito', 'depositos', 'fecha_linderos', 'conjunto_lin', 'torre_lin', 'inmueble_lin', 'parqueadero_lin', 'deposito_lin', 'acuerdos_precontractuales', 'acuerdos_precontractuales_pro', 'acuerdos_precontractuales_inm', 'acuerdos_precontractuales_arre', 'acuerdos_precontractuales_ext', 'acuerdos_precontractuales_co']));
+      // Solo un enlace real reemplaza el registro fotográfico del contrato (no "No asignado").
+      if (!\SCM\Support\PhotoRecordLink::isUrl((string) ($update['registro_fotografico'] ?? ''))) {
+        unset($update['registro_fotografico']);
+      }
       $update['documento_arrendatario'] = (string) ($columns['cedula_arrendatario'] ?? '');
       $update['documento_delegado'] = (string) ($columns['cedula_delegado'] ?? '');
       if ($inventoryId > 0) {

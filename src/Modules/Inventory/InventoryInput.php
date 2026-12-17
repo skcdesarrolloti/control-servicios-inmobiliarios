@@ -38,8 +38,10 @@ final class InventoryInput
     foreach (['contrato' => 'contrato', 'inmueble' => 'inmueble', 'direccion' => 'dirección', 'arrendatario' => 'arrendatario', 'correo_arrendatario' => 'correo del arrendatario', 'celular_arrendatario' => 'celular del arrendatario'] as $field => $label) {
       if ($columns[$field] === '') $missing($label);
     }
-    if ($requirePhotos && !preg_match('#^https?://#i', (string) $columns['registro_fotografico'])) {
-      $missing('enlace del registro fotográfico');
+    // El enlace de la carpeta de Drive o "No asignado" (inventarios hechos antes de asignar el contrato).
+    $columns['registro_fotografico'] = \SCM\Support\PhotoRecordLink::normalize((string) $columns['registro_fotografico']);
+    if ($requirePhotos && !\SCM\Support\PhotoRecordLink::isValid((string) $columns['registro_fotografico'])) {
+      $missing('enlace del registro fotográfico (o «No asignado»)');
     }
 
     $columns += self::conditional($text, $missing);

@@ -70,6 +70,8 @@ El estado viaja como un solo JSON: un inventario amoblado supera `max_input_vars
 
 ## Formulario
 
+- Registro fotográfico: el enlace de la carpeta de Drive o **«No asignado»** (inventarios hechos antes de asignar el
+  contrato). Solo un enlace real reemplaza el del contrato (`SCM\Support\PhotoRecordLink`).
 - Secciones según el tipo de inmueble (`InventorySchema::profile`), en este orden:
   - Apartamento (y apartaestudio): balcón, elementos principales, sala, cocina, patio / área de labores, habitaciones y baños
     por piso y tipo, garaje, depósito, eléctricos.

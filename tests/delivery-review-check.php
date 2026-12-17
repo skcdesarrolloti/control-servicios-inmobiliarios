@@ -145,9 +145,8 @@ $post = [
 // Validaciones.
 $_POST = array_replace($post, ['registro_fotografico' => 'drive.google.com/drive/folders/sin-https']);
 try { $call('deliveryReviewCreate', 11106); $assert(false, 'Un enlace mal escrito no se acepta.'); } catch (DomainException $e) { $assert(str_contains($e->getMessage(), 'registro fotográfico'), $e->getMessage()); }
-// El enlace es opcional: vacío o "No asignado" (lo que traen los contratos nuevos) deja seguir y no se precarga.
-$photoLink = static fn(string $value): string => (new ReflectionMethod($app, 'deliveryReviewPhotoLink'))->invoke(null, $value);
-$assert($photoLink('No asignado') === '' && $photoLink('  ') === '' && $photoLink('N/A') === '' && $photoLink('https://drive.google.com/x') === 'https://drive.google.com/x' && $photoLink('drive.google.com/x') === 'drive.google.com/x', 'Enlace opcional: los textos de relleno quedan vacíos; los enlaces se conservan para validarlos.');
+// Registro fotográfico: el enlace de Drive o "No asignado" (revisiones e inventarios hechos antes de asignar el contrato).
+$assert(\SCM\Support\PhotoRecordLink::normalize(' no ASIGNADO ') === 'No asignado' && \SCM\Support\PhotoRecordLink::isValid('No asignado') && \SCM\Support\PhotoRecordLink::isValid('https://drive.google.com/x') && !\SCM\Support\PhotoRecordLink::isValid('drive.google.com/x') && !\SCM\Support\PhotoRecordLink::isValid('') && !\SCM\Support\PhotoRecordLink::isUrl('No asignado'), 'Registro fotográfico: enlace o No asignado; solo el enlace reemplaza el del contrato.');
 $_POST = $post;
 $_POST['servicios'] = array_replace($post['servicios'], ['num_pol_ag' => '']);
 try { $call('deliveryReviewCreate', 11106); $assert(false, 'Debió exigir la póliza de agua.'); } catch (DomainException $e) { $assert(str_contains($e->getMessage(), 'póliza') && str_contains($e->getMessage(), 'agua'), $e->getMessage()); }

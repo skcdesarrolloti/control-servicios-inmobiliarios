@@ -181,6 +181,9 @@ $bad = static function (array $data, string $needle) use ($payload, $assert): vo
 };
 $bad(['tipo_inventario' => 'Otro'], 'tipo de inventario');
 $bad(['registro_fotografico' => 'no-url'], 'registro fotográfico');
+// "No asignado" vale (inventarios hechos antes de asignar el contrato) y no reemplaza el enlace del contrato.
+$parsedNotAssigned = InventoryInput::parse(json_decode($payload(['registro_fotografico' => ' no asignado ']), true), ['types' => ['Nuevo', 'Anterior'], 'categories' => ['No amoblado', 'Amoblado']], true);
+$assert($parsedNotAssigned['columns']['registro_fotografico'] === 'No asignado', 'El inventario acepta «No asignado» como registro fotográfico.');
 $bad(['tiene_parqueadero' => 'Si'], 'tipo de parqueadero');
 $bad(['tiene_delegado' => 'Si'], 'nombre del delegado');
 $bad(['servicios' => ['Gas'], 'gas' => ''], 'gas');

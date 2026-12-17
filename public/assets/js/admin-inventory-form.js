@@ -262,7 +262,7 @@
         choice("Tipo de inventario", "tipo_inventario", config.receipt ? ["Anterior"] : catalog.types, { required: true }) +
         choice("Categoría", "categoria_inventario", catalog.categories, { required: true }) +
         '</div><div class="scm-inv-grid">' +
-        input("Registro fotográfico (enlace de Drive)", "registro_fotografico", { required: !config.editing, wide: true, placeholder: "https://drive.google.com/..." }) +
+        input("Registro fotográfico (enlace de Drive o «No asignado»)", "registro_fotografico", { required: !config.editing, wide: true, placeholder: "https://drive.google.com/... o No asignado" }) +
         "</div></div>";
       html += '<div class="scm-inv-card"><h4>Inmueble</h4><div class="scm-inv-grid">' +
         input("Contrato", "contrato", { required: true }) + input("Inmueble (código SIMI)", "inmueble", { required: true }) +
@@ -722,7 +722,8 @@
         return String(d(key)).trim() !== "";
       }
       ["tipo_inventario", "categoria_inventario", "contrato", "inmueble", "direccion"].forEach(function (key) { need("datos", filled(key), key); });
-      if (!config.editing) need("datos", /^https?:\/\//i.test(String(d("registro_fotografico"))), "registro_fotografico");
+      // El enlace de Drive o "No asignado" (inventarios hechos antes de asignar el contrato).
+      if (!config.editing) need("datos", /^\s*(https?:\/\/\S+|no\s*asignad[oa])\s*$/i.test(String(d("registro_fotografico"))), "registro_fotografico");
       ["tiene_parqueadero", "tiene_deposito"].forEach(function (key) { need("datos", filled(key), key); });
       if (isYes("tiene_parqueadero")) ["tipo_parqueadero", "parqueaderos", "numero_parqueadero"].forEach(function (key) { need("datos", filled(key), key); });
       if (isYes("tiene_deposito")) need("datos", filled("depositos"), "depositos");

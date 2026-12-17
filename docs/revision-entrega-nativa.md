@@ -22,8 +22,9 @@ Asistente por pasos con autoguardado (también las filas agregadas) en el navega
 Servicios → Resumen**.
 
 - Inmueble: **cantidad de pisos** (columna `piso`, numérica 1–10) y **habitaciones y baños por piso** (al crear salen
-  de lo registrado en el inmueble, en el piso 1), parqueadero, depósito y enlace del registro fotográfico (**opcional**: se puede seguir sin él y agregarlo después
-  editando la revisión; "No asignado" del contrato no se precarga y, si no se escribe, no borra el del contrato. El botón
+  de lo registrado en el inmueble, en el piso 1), parqueadero, depósito y enlace del registro fotográfico (el enlace de la carpeta de Drive o **«No asignado»**, que viene del contrato cuando la
+  revisión se hace antes de asignarlo; se cambia después editando la revisión y solo un enlace real reemplaza el del
+  contrato, `SCM\Support\PhotoRecordLink`. El botón
   "Abrir Drive de registros fotográficos" no fija la cuenta de Google con `/u/1/`: abre con la cuenta activa). El meta `piso`
   de WordPress no se usa ni se modifica (puede ser el piso donde queda el apartamento).
 - Linderos: conjunto, torre, inmueble (obligatorio), parqueaderos y depósitos (solo si aplica).
