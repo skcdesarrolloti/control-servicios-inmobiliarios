@@ -16,7 +16,7 @@ const form = execFileSync('php', [path.join(__dirname, 'delivery-review-check.ph
 const shots = process.env.DELIVERY_SHOTS || '';
 
 (async () => {
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   try {
     const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
     const errors = [];
@@ -27,7 +27,11 @@ const shots = process.env.DELIVERY_SHOTS || '';
       const body = route.request().postDataBuffer().toString('utf8');
       const operation = (body.match(/name="operation"\r\n\r\n([^\r]+)/) || [])[1];
       posts.push({ operation, body });
-      const html = operation === 'read' ? form : '<div class="scm-acta"><p data-corrective-review-message></p>Guardada</div>';
+      if (/name="action"\r\n\r\nscm_inventario_voz/.test(body)) {
+        await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data: { text: 'la pared tiene humedad' } }) });
+        return;
+      }
+      const html = operation === 'read' ? form.replace('data-delivery-review-form', 'data-delivery-review-form data-delivery-voice') : '<div class="scm-acta"><p data-corrective-review-message></p>Guardada</div>';
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data: { html, message: operation === 'create' ? 'Revisión antes de la ocupación #1 guardada.' : '' } }) });
     });
     await page.goto('https://panel.test/');
@@ -123,6 +127,22 @@ const shots = process.env.DELIVERY_SHOTS || '';
     assert.equal(await page.evaluate(sel => [...document.querySelectorAll(sel + ' .scm-delivery-chips input')].every(i => i.checked), firstRoom), true);
     await page.click('[data-delivery-add="esp-patio_p1"]');
     await page.fill('textarea[name="espacios[patio_p1][0][observacion]"]', 'Grieta en el muro');
+    // Dictado de la observación: micrófono dentro del campo (también en filas nuevas); se agrega a lo escrito.
+    const patioMic = '[data-delivery-list="esp-patio_p1"] > [data-delivery-row]:first-child [data-obs-dictate]';
+    await page.click(patioMic);
+    await page.locator(patioMic + '.is-recording').waitFor();
+    await page.waitForTimeout(400);
+    await page.click(patioMic);
+    await page.waitForFunction(() => /humedad/.test(document.querySelector('textarea[name="espacios[patio_p1][0][observacion]"]').value), null, { timeout: 15000 });
+    assert.equal(await page.inputValue('textarea[name="espacios[patio_p1][0][observacion]"]'), 'Grieta en el muro. La pared tiene humedad', 'La observación dictada se agrega con mayúscula inicial');
+    const voicePost = posts.filter(p => /scm_inventario_voz/.test(p.body)).pop();
+    assert.ok(/name="target"\r\n\r\nrevision/.test(voicePost.body) && /name="solo_texto"\r\n\r\n1/.test(voicePost.body) && /name="case_ticket"\r\n\r\n11106/.test(voicePost.body), 'El dictado de la revisión pide solo el texto del caso');
+    await page.click(firstRoom + ' [data-obs-dictate]');
+    await page.locator(firstRoom + ' [data-obs-dictate].is-recording').waitFor();
+    await page.waitForTimeout(400);
+    await page.click(firstRoom + ' [data-obs-dictate]');
+    await page.waitForFunction(sel => /humedad/.test(document.querySelector(sel + ' textarea').value), firstRoom, { timeout: 15000 });
+    assert.equal(await page.inputValue(firstRoom + ' textarea'), 'La pared tiene humedad', '«Ninguna» se reemplaza por lo dictado');
     // «Otros»: se escribe a mano, queda como chip marcado y se envía como nuevo para el glosario.
     const patioRow = '[data-delivery-list="esp-patio_p1"] > [data-delivery-row]:first-child';
     await page.click(patioRow + ' [data-delivery-other]');
@@ -144,6 +164,7 @@ const shots = process.env.DELIVERY_SHOTS || '';
     // Servicios: activar energía exige sus datos; quitar gas lo oculta.
     await page.click('[data-prev-next]');
     assert.equal(await visibleStep(), 'servicios');
+    assert.ok(await page.locator('.scm-delivery-field--obs [data-obs-dictate]').count() > 0, 'Las observaciones de servicios también tienen micrófono');
     assert.equal(await page.isVisible('[data-delivery-service="gas"]'), true, 'Gas comes active from the contract');
     await page.click('[data-delivery-service-toggle="gas"] + span');
     assert.equal(await page.isVisible('[data-delivery-service="gas"]'), false);
@@ -179,7 +200,7 @@ const shots = process.env.DELIVERY_SHOTS || '';
     await page.locator('[data-delivery-review-form]').waitFor();
     await page.waitForFunction(() => {
       const field = document.querySelector('textarea[name="espacios[patio_p1][0][observacion]"]');
-      return field && field.value === 'Grieta en el muro';
+      return field && field.value === 'Grieta en el muro. La pared tiene humedad';
     }, null, { timeout: 5000 });
     assert.equal(await rows('esp-habitacion_p1'), 1, 'Draft restores the room cards');
     assert.equal(await rows('esp-habitacion_p2'), 1, 'Draft restores the second floor');

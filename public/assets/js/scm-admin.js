@@ -4419,6 +4419,174 @@
     };
     lists().forEach(renumber);
     syncConditions();
+    bindObservationDictation(form, helpers);
+  }
+
+  // Dictado de observaciones de la revisión antes de la ocupación: micrófono dentro de cada campo de observación
+  // (espacios y servicios). Graba, el servidor solo transcribe (scm_inventario_voz con solo_texto=1, target revision)
+  // y el texto se pone en ese campo; sin la clave del servidor usa el reconocimiento de voz del navegador.
+  function bindObservationDictation(form, helpers) {
+    var OBS_DICTATION_FIELDS = ".scm-delivery-obs textarea, .scm-delivery-field--obs input[type=text]";
+    var runtime = (helpers && helpers.runtime) || {};
+    var serverVoice = form.hasAttribute("data-delivery-voice") && !!(navigator.mediaDevices && window.MediaRecorder);
+    var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    if (!serverVoice && !Recognition) return;
+    var active = null;
+    function decorate(scope) {
+      (scope.matches && scope.matches(OBS_DICTATION_FIELDS) ? [scope] : Array.from(scope.querySelectorAll(OBS_DICTATION_FIELDS))).forEach(function (field) {
+        if (field.closest("template") || (field.parentNode && field.parentNode.classList && field.parentNode.classList.contains("scm-obs-dictation"))) return;
+        var wrap = document.createElement("span");
+        wrap.className = "scm-obs-dictation" + (field.tagName === "TEXTAREA" ? " is-area" : "");
+        field.parentNode.insertBefore(wrap, field);
+        wrap.appendChild(field);
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "scm-obs-mic";
+        button.setAttribute("data-obs-dictate", "");
+        button.textContent = "🎤";
+        wrap.appendChild(button);
+        paint(button, "");
+      });
+    }
+    function paint(button, mode) {
+      var label = mode === "processing" ? "Escribiendo lo dictado…" : mode === "recording" ? "Terminar el dictado" : "Dictar la observación";
+      button.classList.toggle("is-recording", mode === "recording");
+      button.classList.toggle("is-processing", mode === "processing");
+      button.disabled = mode === "processing";
+      button.setAttribute("aria-label", label);
+      button.title = label;
+    }
+    function apply(field, text) {
+      var value = String(text || "").trim().replace(/\s+/g, " ");
+      if (!value) return false;
+      value = value.charAt(0).toUpperCase() + value.slice(1);
+      var current = String(field.value || "").trim();
+      var none = /^(ninguna?|n\/?a|sin novedad)\.?$/i.test(current);
+      var next = !current || none ? value : current.replace(/[\s.]+$/, "") + ". " + value;
+      var max = Number(field.getAttribute("maxlength")) || 2000;
+      field.value = next.slice(0, max);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    }
+    function finish(text, error) {
+      var state = active;
+      active = null;
+      if (!state) return;
+      if (state.stream) state.stream.getTracks().forEach(function (track) { track.stop(); });
+      if (state.timer) window.clearTimeout(state.timer);
+      paint(state.button, "");
+      if (error) { helpers.message(error, true); return; }
+      if (!apply(state.field, text)) helpers.message("No se escuchó nada. Intenta otra vez.", true);
+    }
+    function microphoneError(error) {
+      var name = error && error.name;
+      if (name === "NotAllowedError" || name === "SecurityError") return "El navegador bloqueó el micrófono. Toca el candado junto a la dirección de la página, permite el micrófono y vuelve a tocar el micrófono.";
+      if (name === "NotFoundError" || name === "OverconstrainedError") return "No se encontró un micrófono en este equipo. Escribe la observación.";
+      if (name === "NotReadableError" || name === "AbortError") return "Otra aplicación está usando el micrófono. Ciérrala y vuelve a intentarlo.";
+      return "No se pudo usar el micrófono. Revisa el permiso del navegador.";
+    }
+    function start(button) {
+      var field = button.parentNode.querySelector("textarea, input");
+      if (!field) return;
+      if (serverVoice) {
+        active = { button: button, field: field };
+        paint(button, "recording");
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+          if (!active || active.button !== button) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+          var chunks = [];
+          var recorder = new MediaRecorder(stream);
+          active.stream = stream;
+          active.recorder = recorder;
+          recorder.ondataavailable = function (event) { if (event.data && event.data.size) chunks.push(event.data); };
+          recorder.onstop = function () {
+            if (!active || active.recorder !== recorder) return;
+            paint(button, "processing");
+            stream.getTracks().forEach(function (track) { track.stop(); });
+            scmVoiceToWav(new Blob(chunks, { type: recorder.mimeType })).then(function (wav) {
+              var data = new FormData();
+              data.set("action", (runtime.actions && runtime.actions.inventory_voice) || "scm_inventario_voz");
+              data.set("nonce", runtime.nonce || "");
+              var ticket = form.querySelector('input[name="ticket_pk"]');
+              data.set("case_ticket", ticket ? ticket.value : "");
+              data.set("target", "revision");
+              data.set("solo_texto", "1");
+              data.set("audio", new File([wav], "observacion.wav", { type: "audio/wav" }));
+              return fetch(runtime.ajaxUrl || "api.php", { method: "POST", body: data, credentials: "same-origin", headers: { Accept: "application/json" } }).then(function (response) { return response.json(); });
+            }).then(function (json) {
+              if (!json || !json.success || !json.data || json.data.transcription_failed) throw new Error((json && json.data && json.data.message) || "");
+              finish(json.data.text, "");
+            }).catch(function (error) { finish("", (error && error.message) || "No se pudo escribir lo dictado. Intenta otra vez o escríbelo."); });
+          };
+          recorder.start();
+          active.timer = window.setTimeout(function () { if (recorder.state === "recording") recorder.stop(); }, 60000);
+        }).catch(function (error) { finish("", microphoneError(error)); });
+        return;
+      }
+      var recognition = new Recognition();
+      recognition.lang = "es-CO";
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      var heard = "";
+      var failed = "";
+      recognition.onresult = function (event) {
+        for (var i = event.resultIndex; i < event.results.length; i++) if (event.results[i].isFinal) heard += " " + event.results[i][0].transcript;
+      };
+      recognition.onerror = function (event) {
+        var code = event && event.error;
+        failed = microphoneError({ name: code === "not-allowed" || code === "service-not-allowed" ? "NotAllowedError" : code === "audio-capture" ? "NotFoundError" : "" });
+      };
+      recognition.onend = function () { if (active && active.recognition === recognition) finish(heard, failed); };
+      active = { button: button, field: field, recognition: recognition };
+      paint(button, "recording");
+      recognition.start();
+    }
+    function stop() {
+      if (!active) return;
+      if (active.recognition) active.recognition.stop();
+      else if (active.recorder && active.recorder.state === "recording") active.recorder.stop();
+    }
+    form.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-obs-dictate]");
+      if (!button || !form.contains(button)) return;
+      event.preventDefault();
+      if (active && active.button === button) stop();
+      else if (!active) start(button);
+      else helpers.message("Termina primero el dictado que está en curso.", true);
+    });
+    decorate(form);
+    // Las filas nuevas (más habitaciones, baños o pisos) salen de plantillas: también llevan su micrófono.
+    new MutationObserver(function (records) {
+      records.forEach(function (record) {
+        record.addedNodes.forEach(function (node) { if (node.nodeType === 1) decorate(node); });
+      });
+    }).observe(form, { childList: true, subtree: true });
+  }
+  // Algunos servicios de transcripción no aceptan el webm que graban los navegadores: se envía WAV mono de 16 kHz.
+  function scmVoiceToWav(blob) {
+    var Context = window.AudioContext || window.webkitAudioContext;
+    return blob.arrayBuffer().then(function (buffer) {
+      var context = new Context();
+      return context.decodeAudioData(buffer).then(function (decoded) { context.close(); return decoded; });
+    }).then(function (decoded) {
+      var offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * 16000)), 16000);
+      var source = offline.createBufferSource();
+      source.buffer = decoded;
+      source.connect(offline.destination);
+      source.start();
+      return offline.startRendering();
+    }).then(function (rendered) {
+      var samples = rendered.getChannelData(0);
+      var view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+      function text(offset, value) { for (var i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); }
+      text(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); text(8, "WAVE"); text(12, "fmt ");
+      view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, 16000, true);
+      view.setUint32(28, 32000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, "data"); view.setUint32(40, samples.length * 2, true);
+      for (var i = 0; i < samples.length; i++) {
+        var value = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(44 + i * 2, value < 0 ? value * 32768 : value * 32767, true);
+      }
+      return view.buffer;
+    });
   }
 
   // Asistente paso a paso de la revisión preventiva (checklist, daños y cobro).
@@ -5333,6 +5501,7 @@
         if (cfg.extras) cfg.extras(form, {
           message: message,
           scheduleSave: scheduleCorrectiveDraftSave,
+          runtime: runtime,
         });
         if (cfg.wizard) bindPreventiveWizard(form, {
           message: message,

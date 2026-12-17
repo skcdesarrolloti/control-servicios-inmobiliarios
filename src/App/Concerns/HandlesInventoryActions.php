@@ -1262,10 +1262,13 @@ trait HandlesInventoryActions
   public function ajax_handler_inventory_voice(): void
   {
     $this->verifyCsrf();
-    if (!$this->canUseDashboardAction('inventory_manage')) {
-      $this->jsonFail('No tienes permiso para gestionar inventarios.');
+    // La revisión antes de la ocupación solo dicta observaciones (texto, sin filas): basta su permiso.
+    $review = (string) ($_POST['target'] ?? '') === 'revision';
+    if ($review ? !$this->canUseDashboardAction('delivery_review_manage') : !$this->canUseDashboardAction('inventory_manage')) {
+      $this->jsonFail($review ? 'No tienes permiso para gestionar revisiones antes de la ocupación.' : 'No tienes permiso para gestionar inventarios.');
     }
-    if (!$this->canAccessInventoryCase((int) ($_POST['case_ticket'] ?? 0))) {
+    $caseTicket = (int) ($_POST['case_ticket'] ?? 0);
+    if (!($review ? $this->canAccessDeliveryReview($caseTicket) : $this->canAccessInventoryCase($caseTicket))) {
       http_response_code(403);
       $this->jsonFail('No tienes permiso para este caso.');
     }
@@ -1277,14 +1280,20 @@ trait HandlesInventoryActions
     if (!$limiter->consume('inventory-voice:employee:' . Auth::employeeId(), 40, 600) || !$limiter->consume('inventory-voice:global', 300, 3600)) {
       $this->jsonFail('Se alcanzó el límite de dictados. Espera unos minutos o registra las filas a mano.');
     }
-    [$kind, $key] = array_pad(explode(':', (string) ($_POST['target'] ?? ''), 2), 2, '');
-    $section = InventorySchema::sections()[$key] ?? null;
-    if ($section === null || !in_array($kind, ['sections', 'furniture'], true)) {
-      $this->jsonFail('La sección del dictado no es válida.');
+    $textOnly = $review || (string) ($_POST['solo_texto'] ?? '') === '1';
+    $furniture = false;
+    $catalog = [];
+    $label = '';
+    if (!$review) {
+      [$kind, $key] = array_pad(explode(':', (string) ($_POST['target'] ?? ''), 2), 2, '');
+      $section = InventorySchema::sections()[$key] ?? null;
+      if ($section === null || !in_array($kind, ['sections', 'furniture'], true)) {
+        $this->jsonFail('La sección del dictado no es válida.');
+      }
+      $furniture = $kind === 'furniture';
+      $catalog = !$textOnly && !$furniture && $section['glossary'] > 0 ? DeliveryReviewForm::glossary($this->db, $section['glossary']) : [];
+      $label = $section['label'] . ($furniture ? ' (muebles y enseres)' : '');
     }
-    $furniture = $kind === 'furniture';
-    $catalog = !$furniture && $section['glossary'] > 0 ? DeliveryReviewForm::glossary($this->db, $section['glossary']) : [];
-    $label = $section['label'] . ($furniture ? ' (muebles y enseres)' : '');
     try {
       $text = mb_substr(trim(strip_tags((string) ($_POST['text'] ?? ''))), 0, InventoryVoiceAssistant::MAX_TEXT, 'UTF-8');
       if ($text === '') {
@@ -1300,7 +1309,7 @@ trait HandlesInventoryActions
         $text = $assistant->transcribe($tmp);
       }
       // Dictado de una observación: solo el texto, sin convertirlo en filas.
-      if ((string) ($_POST['solo_texto'] ?? '') === '1') {
+      if ($textOnly) {
         $this->jsonOk(['text' => $text]);
       }
       $this->jsonOk(['text' => $text, 'rows' => $assistant->structure($text, $label, $catalog, $furniture)]);

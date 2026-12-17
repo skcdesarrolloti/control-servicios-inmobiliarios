@@ -1067,7 +1067,7 @@ trait HandlesDeliveryReviewActions
     }
     ob_start();
     ?>
-    <form class="scm-prev-wizard scm-delivery-wizard" data-delivery-review-form<?= $editing ? ' data-delivery-review-edit' : '' ?> data-delivery-review-version="<?= $h($editing ? hash('sha256', (string) ($review['cct_modified'] ?? '') . $reviewId) : 'new') ?>" autocomplete="off" novalidate>
+    <form class="scm-prev-wizard scm-delivery-wizard" data-delivery-review-form<?= $editing ? ' data-delivery-review-edit' : '' ?><?= $this->canUseInventoryVoice() ? ' data-delivery-voice' : '' ?> data-delivery-review-version="<?= $h($editing ? hash('sha256', (string) ($review['cct_modified'] ?? '') . $reviewId) : 'new') ?>" autocomplete="off" novalidate>
       <input type="hidden" name="ticket_pk" value="<?= $h((string) $ticketId) ?>">
       <?php if ($editing): ?><input type="hidden" name="review_id" value="<?= $h((string) $reviewId) ?>"><?php endif; ?>
       <ol class="scm-prev-steps" data-prev-steps>

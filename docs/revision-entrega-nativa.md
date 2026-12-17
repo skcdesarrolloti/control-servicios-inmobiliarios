@@ -43,6 +43,10 @@ Servicios → Resumen**.
   máximo 120 opciones) para que la próxima vez salga como opción. Solo se aprende lo escrito con Otros que quedó marcado.
   Lo escrito queda bien escrito (`DeliveryReviewForm::optionLabel`): primera letra en mayúscula y el resto en minúscula
   ("lamPARA de TECHO" → "Lampara de techo"); las siglas conocidas (TV, LED, PVC, USB, HDMI…) quedan en mayúscula.
+  Cada **Observación** (de los espacios y de los servicios públicos) tiene un micrófono dentro del campo: se toca para
+  grabar y otra vez para terminar; el servidor solo transcribe (`scm_inventario_voz` con `target=revision`, permiso de la
+  revisión, el mismo servicio del dictado del inventario) y el texto se agrega a lo escrito con mayúscula inicial (reemplaza
+  "Ninguna"). Sin la clave del servidor usa el reconocimiento de voz del navegador; las fichas nuevas también lo traen.
   "Quitar" deja en su lugar un aviso con **Deshacer** hasta el siguiente cambio; al quitar o recuperar una ficha de
   habitación o baño, la cantidad de ese piso (paso Inmueble) se ajusta sola.
 - Servicios: agua, gas y energía solo si están activos; observaciones vacías se guardan como "Ninguna".

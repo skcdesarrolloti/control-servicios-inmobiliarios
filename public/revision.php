@@ -79,6 +79,7 @@ $runtime = [
     'revision_preventiva' => SuCasaControlServiciosInmobiliarios::AJAX_PREVENTIVE_REVIEW,
     'revision_correctiva' => SuCasaControlServiciosInmobiliarios::AJAX_CORRECTIVE_REVIEW,
     'revision_entrega' => SuCasaControlServiciosInmobiliarios::AJAX_DELIVERY_REVIEW,
+    'inventory_voice' => SuCasaControlServiciosInmobiliarios::AJAX_INVENTORY_VOICE,
   ],
 ];
 $asset = static function (string $path) use ($baseUrl): string {
