@@ -154,6 +154,16 @@ $_POST = array_replace($post, ['linderos' => ['inmueble_rep' => [['norte' => '']
 try { $call('deliveryReviewCreate', 11106); $assert(false, 'Debió exigir los linderos del inmueble.'); } catch (DomainException $e) { $assert(str_contains($e->getMessage(), 'linderos'), $e->getMessage()); }
 $_POST = array_replace($post, ['tipo_parqueadero' => '']);
 try { $call('deliveryReviewCreate', 11106); $assert(false, 'Debió exigir los datos del parqueadero.'); } catch (DomainException $e) { $assert(str_contains($e->getMessage(), 'parqueadero'), $e->getMessage()); }
+// Linderos de conjunto y torre con el interruptor "Registrar linderos": apagado no se guardan; encendido sí. Sin el
+// marcador del formulario nuevo (borradores anteriores) se guardan como antes.
+$withBoundaries = array_replace_recursive($post, ['linderos' => ['conjunto' => [['norte' => 'Vía pública', 'sur' => 'Lote']], 'torre' => [['norte' => 'Torre 2']]]]);
+$_POST = $withBoundaries + ['linderos_opcionales' => '1', 'mostrar_linderos' => ['torre' => 'Si']];
+$parsedBoundaries = $call('deliveryReviewInput')['data'];
+$assert(\SCM\Modules\DeliveryReview\DeliveryReviewForm::rows($parsedBoundaries['conjunto']) === [] && (\SCM\Modules\DeliveryReview\DeliveryReviewForm::rows($parsedBoundaries['torre'])[0]['norte_torre'] ?? '') === 'Torre 2', 'Conjunto apagado no se guarda; torre encendida sí.');
+$_POST = $withBoundaries;
+$assert((\SCM\Modules\DeliveryReview\DeliveryReviewForm::rows($call('deliveryReviewInput')['data']['conjunto'])[0]['norte_conjunto'] ?? '') === 'Vía pública', 'Un formulario anterior (sin interruptor) guarda los linderos como antes.');
+$panelHtml = $call('renderDeliveryReviewPanel', $call('deliveryReviewContext', 11106), 0);
+$assert(str_contains($panelHtml, 'data-delivery-boundary-toggle="conjunto"') && str_contains($panelHtml, 'data-delivery-boundary-toggle="torre"') && !str_contains($panelHtml, 'data-delivery-boundary-toggle="inmueble_rep"') && str_contains($panelHtml, 'name="linderos_opcionales"'), 'Interruptor solo en conjunto y torre.');
 $assert((int) $db->getVar('SELECT COUNT(*) FROM wp_jet_cct_revision_entrega') === 0, 'Una validación fallida no debe guardar nada.');
 
 // Crear. Un inventario hecho antes que la revisión (con su reporte) queda enlazado a ella; el de otro caso no.

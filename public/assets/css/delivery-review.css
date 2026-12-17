@@ -573,3 +573,12 @@ h3.scm-delivery-public-subtitle {
   background-size: 14px;
   cursor: pointer;
 }
+
+/* Linderos de conjunto y torre: interruptor "Registrar linderos" (no todos los inmuebles los tienen). */
+.scm-delivery-boundary-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid #dbe5f1; border-radius: 999px; background: #fff; font-size: 13px; font-weight: 600; color: #10264a; cursor: pointer; user-select: none; }
+.scm-delivery-boundary-toggle input { appearance: none; -webkit-appearance: none; width: 36px; height: 20px; margin: 0; border-radius: 999px; background: #cbd5e1; position: relative; cursor: pointer; transition: background .15s ease; }
+.scm-delivery-boundary-toggle input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s ease; }
+.scm-delivery-boundary-toggle input:checked { background: #16a34a; }
+.scm-delivery-boundary-toggle input:checked::after { transform: translateX(16px); }
+.scm-delivery-boundary-toggle input:focus-visible { outline: 2px solid #1e3c76; outline-offset: 2px; }
+.scm-delivery-boundary-toggle:has(input:checked) { border-color: #86efac; background: #f0fdf4; }

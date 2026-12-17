@@ -27,7 +27,9 @@ Servicios → Resumen**.
   contrato, `SCM\Support\PhotoRecordLink`. El botón
   "Abrir Drive de registros fotográficos" no fija la cuenta de Google con `/u/1/`: abre con la cuenta activa). El meta `piso`
   de WordPress no se usa ni se modifica (puede ser el piso donde queda el apartamento).
-- Linderos: conjunto, torre, inmueble (obligatorio), parqueaderos y depósitos (solo si aplica).
+- Linderos: conjunto, torre, inmueble (obligatorio), parqueaderos y depósitos (solo si aplica). Conjunto y torre tienen
+  el interruptor **Registrar linderos** (no todos los inmuebles los tienen): viene encendido si ya tienen datos (por
+  ejemplo, del contrato) y apagado no se guardan. El inventario tiene el mismo interruptor.
 - Espacios: los exteriores (conjunto, torre y fachada) se registran una vez; todo lo interior (habitaciones, baños,
   sala-comedor, cocina, área de labores, garaje y patio) se registra en un bloque por piso, y cada fila guarda su piso
   (`piso_cocina`, `piso_habitacion`, …; las revisiones antiguas sin piso quedan en el piso 1). Hay una ficha por

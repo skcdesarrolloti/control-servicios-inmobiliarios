@@ -201,3 +201,7 @@
 .scm-inv-suggest button.is-current { font-weight: 700; }
 .scm-inv-suggest button.is-current::after { content: " ✓"; color: #15803d; }
 @media (max-width: 760px) { .scm-inv-suggest button { padding: 11px 12px; font-size: 15px; } }
+
+/* Linderos: título del grupo con el interruptor "Registrar linderos" (conjunto y torre). */
+.scm-inv-boundary-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.scm-inv-boundary-head h4 { margin: 0; }

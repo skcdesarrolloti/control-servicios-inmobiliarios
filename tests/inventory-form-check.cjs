@@ -17,11 +17,11 @@ const section = (key, label, group = 'general', index = 0, glossary = ['Puertas'
 const residential = { key: 'apartamento', rooms_label: 'Habitaciones', baths_label: 'Baños', labels: {}, requires: { garaje: 'tiene_parqueadero' }, order: ['balcon', 'elementos_principales', 'sala', 'habitaciones', 'banos', 'garaje', 'elementos_electricos', 'otros'], max_rooms: 10, max_baths: 10 };
 const config = {
   editing: false, additional: false, inventoryId: 0, version: '', hasReport: false,
-  state: { data: { tipo_inventario: 'Nuevo', categoria_inventario: 'No amoblado', tipo_de_inmueble: 'Apartamento', contrato: '900', inmueble: '77', direccion: 'Calle 1', registro_fotografico: 'https://drive.google.com/x', arrendatario: 'A', correo_arrendatario: 'a@example.invalid', celular_arrendatario: '300', tiene_parqueadero: 'No', tiene_deposito: 'No', tiene_delegado: '', fecha_linderos: '2026-10-02', cantidad_pisos: '1', cantidad_habitaciones: '1', cantidad_banos: '1', con_transporte: 'Si', servicios: [], acuerdos: [] }, boundaries: { inmueble_lin: [{ norte: 'Pasillo' }] }, sections: {}, furniture: {} },
+  state: { data: { tipo_inventario: 'Nuevo', categoria_inventario: 'No amoblado', tipo_de_inmueble: 'Apartamento', contrato: '900', inmueble: '77', direccion: 'Calle 1', registro_fotografico: 'https://drive.google.com/x', arrendatario: 'A', correo_arrendatario: 'a@example.invalid', celular_arrendatario: '300', tiene_parqueadero: 'No', tiene_deposito: 'No', tiene_delegado: '', fecha_linderos: '2026-10-02', cantidad_pisos: '1', cantidad_habitaciones: '1', cantidad_banos: '1', con_transporte: 'Si', servicios: [], acuerdos: [] }, boundaries: { inmueble_lin: [{ norte: 'Pasillo' }], conjunto_lin: [{ norte: 'Vía pública' }], torre_lin: [{}] }, sections: {}, furniture: {} },
   catalog: {
     sections: [section('balcon', 'Balcón'), section('elementos_principales', 'Elementos principales'), section('sala', 'Sala, comedor y hall'), section('bano_emergencia', 'Baño de emergencia'), section('habitacion_principal', 'Habitación 1', 'habitacion', 1), section('habitacion_dos', 'Habitación 2', 'habitacion', 2), section('bano_principal', 'Baño 1', 'bano', 1), section('garaje', 'Garaje'), section('bodega', 'Bodega'), section('elementos_electricos', 'Elementos eléctricos', 'general', 0, ['Tomas', 'Contador luz']), section('otros', 'Otros', 'general', 0, [])],
     roomTypes: ['Principal', 'Secundaria', 'Estudio', 'De servicio'], bathTypes: ['Principal', 'Social', 'Privado', 'Auxiliar', 'De servicio'], electrical: ['Tomas', 'Interruptores', 'Contador luz'],
-    boundaries: [{ key: 'inmueble_lin', label: 'Inmueble', suffix: 'inmueble', sides: ['norte', 'sur'], multiple: false, when: '', required: true }, { key: 'parqueadero_lin', label: 'Parqueadero', suffix: 'parqueadero', sides: ['norte'], multiple: true, when: 'tiene_parqueadero', required: false }],
+    boundaries: [{ key: 'conjunto_lin', label: 'Conjunto', suffix: 'conjunto', sides: ['norte', 'sur'], multiple: false, when: '', required: false }, { key: 'torre_lin', label: 'Torre', suffix: 'torre', sides: ['norte'], multiple: false, when: '', required: false }, { key: 'inmueble_lin', label: 'Inmueble', suffix: 'inmueble', sides: ['norte', 'sur'], multiple: false, when: '', required: true }, { key: 'parqueadero_lin', label: 'Parqueadero', suffix: 'parqueadero', sides: ['norte'], multiple: true, when: 'tiene_parqueadero', required: false }],
     profiles: { '': residential, Apartamento: residential, Local: { ...residential, key: 'local', labels: { sala: 'Sala' }, order: ['elementos_principales', 'sala', 'banos', 'garaje', 'elementos_electricos', 'bodega', 'otros'], max_rooms: 0 } },
     types: ['Nuevo', 'Anterior'], categories: ['No amoblado', 'Amoblado'], states: ['Bueno', 'Regular', 'Malo'], parking: ['Asignado', 'Privado'], services: ['Agua', 'Gas', 'Energia'], agreements: { Propietario: 'acuerdos_precontractuales_pro' },
     suggestions: { sala: { items: ['Ventanas'], materials: { Ventanas: ['Aluminio', 'PVC'] }, quantities: { Ventanas: '3' }, observations: { Ventanas: ['Vidrio rayado', 'Sin seguro'], Puerta: ['Con tope'] }, furniture: ['Sofá', 'Mesa de centro'] } },
@@ -245,6 +245,14 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     assert.ok((await page.getAttribute('[data-pane="datos"]', 'class')).includes('has-error'), 'Marks the step with errors');
     await pick('tiene_delegado', 'No');
     assert.equal(await page.locator('.is-missing').count(), 0, 'The mark clears once answered');
+    // Linderos: conjunto (con datos) viene encendido y torre (vacía) apagada; al apagar el conjunto no se envía.
+    await go('Linderos');
+    assert.equal(await page.isChecked('[data-boundary-toggle="conjunto_lin"]'), true, 'Conjunto con datos: encendido');
+    assert.equal(await page.isChecked('[data-boundary-toggle="torre_lin"]'), false, 'Torre vacía: apagada');
+    assert.equal(await page.locator('[data-boundary^="torre_lin:"]').count(), 0, 'Torre apagada no muestra campos');
+    assert.equal(await page.locator('[data-boundary-toggle="inmueble_lin"]').count(), 0, 'El inmueble siempre se registra');
+    await page.locator('[data-boundary-toggle="conjunto_lin"]').click();
+    assert.equal(await page.locator('[data-boundary^="conjunto_lin:"]').count(), 0, 'Conjunto apagado oculta sus campos');
     await go('Cierre');
     await page.locator('[data-save]').click();
     await page.locator('text=Guardado').waitFor();
@@ -258,6 +266,8 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     assert.equal(sent.sections.sala.rows[0].o, 'Vidrio "rayado"');
     assert.equal(sent.furniture.sala[0].d, 'Sofá');
     assert.equal(sent.data.con_transporte, 'No');
+    assert.deepEqual(sent.boundaries.conjunto_lin, [], 'Conjunto apagado se envía vacío');
+    assert.equal(sent.boundaries.inmueble_lin[0].norte, 'Pasillo', 'El inmueble se envía');
     assert.equal(await page.evaluate(() => window.saved), 1, 'Case refreshed after saving');
 
     // Borrador existente: el autoguardado no pisa nada hasta elegir.

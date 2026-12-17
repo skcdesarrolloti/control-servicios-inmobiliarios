@@ -4146,6 +4146,11 @@
         var box = form.querySelector('[data-delivery-service="' + toggle.getAttribute("data-delivery-service-toggle") + '"]');
         if (box) box.hidden = !toggle.checked;
       });
+      // Linderos de conjunto y torre: "Registrar linderos" los muestra u oculta (apagado no se guardan).
+      form.querySelectorAll("[data-delivery-boundary-toggle]").forEach(function (toggle) {
+        var body = form.querySelector('[data-delivery-boundary-body="' + toggle.getAttribute("data-delivery-boundary-toggle") + '"]');
+        if (body) body.hidden = !toggle.checked;
+      });
     }
     function renderSummary() {
       var box = form.querySelector("[data-delivery-summary]");
@@ -4273,7 +4278,7 @@
       if (event.target.matches("[data-delivery-floors-input]")) ensureFloors(parseInt(event.target.value, 10) || 1, false);
       if (event.target.matches("[data-delivery-count]")) syncCount(event.target);
       if (event.target.matches("[data-delivery-type]")) event.target.removeAttribute("data-auto");
-      if (event.target.matches('input[type="radio"], [data-delivery-service-toggle]')) syncConditions();
+      if (event.target.matches('input[type="radio"], [data-delivery-service-toggle], [data-delivery-boundary-toggle]')) syncConditions();
     });
     form._scmStepShown = function (step) {
       if (step.getAttribute("data-prev-step") === "resumen") renderSummary();

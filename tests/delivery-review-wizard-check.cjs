@@ -97,6 +97,16 @@ const shots = process.env.DELIVERY_SHOTS || '';
     assert.equal(await visibleStep(), 'linderos');
     assert.equal(await page.isVisible('[data-delivery-list="lin-parqueadero"]'), true);
     assert.equal(await page.isVisible('[data-delivery-list="lin-deposito"]'), false);
+    // Conjunto y torre: "Registrar linderos" muestra u oculta sus campos (no todos los inmuebles los tienen).
+    const conjuntoToggle = 'input[data-delivery-boundary-toggle="conjunto"]';
+    assert.equal(await page.isVisible('input[data-delivery-boundary-toggle="inmueble_rep"]'), false, 'El inmueble siempre se registra');
+    const conjuntoOn = await page.isChecked(conjuntoToggle);
+    assert.equal(await page.isVisible('[data-delivery-boundary-body="conjunto"]'), conjuntoOn);
+    await page.click(conjuntoToggle);
+    assert.equal(await page.isVisible('[data-delivery-boundary-body="conjunto"]'), !conjuntoOn, 'El interruptor muestra u oculta los linderos del conjunto');
+    if (!conjuntoOn) await page.click(conjuntoToggle);
+    else await page.click(conjuntoToggle);
+    assert.equal(await page.isVisible('[data-delivery-boundary-body="conjunto"]'), conjuntoOn);
     await page.click('[data-delivery-add="lin-parqueadero"]');
     await page.fill('input[name="linderos[parqueadero][0][num]"]', '14');
     if (shots) await page.screenshot({ path: path.join(shots, 'entrega-2-linderos.png'), fullPage: true });

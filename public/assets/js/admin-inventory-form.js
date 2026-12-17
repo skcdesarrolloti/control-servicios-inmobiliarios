@@ -56,9 +56,16 @@
       state.boundaries = state.boundaries || {};
       state.sections = state.sections || {};
       state.furniture = state.furniture || {};
+      state.boundaryShown = state.boundaryShown || {};
       catalog.boundaries.forEach(function (group) {
         if (!Array.isArray(state.boundaries[group.key])) state.boundaries[group.key] = [];
         if (!group.multiple && !state.boundaries[group.key].length) state.boundaries[group.key].push({});
+        // Conjunto y torre: "Registrar linderos" viene encendido si ya tienen datos (por ejemplo, del contrato).
+        if (optionalBoundary(group) && typeof state.boundaryShown[group.key] !== "boolean") {
+          state.boundaryShown[group.key] = state.boundaries[group.key].some(function (row) {
+            return Object.keys(row || {}).some(function (side) { return String(row[side] || "").trim() !== ""; });
+          });
+        }
       });
       catalog.sections.forEach(function (section) {
         var entry = state.sections[section.key] || {};
@@ -300,13 +307,28 @@
       }).join("");
     }
 
+    function optionalBoundary(group) {
+      return !group.required && !group.when;
+    }
+    // Lo que se guarda: los grupos opcionales apagados van vacíos.
+    function boundariesToSave() {
+      var out = {};
+      catalog.boundaries.forEach(function (group) {
+        out[group.key] = optionalBoundary(group) && !state.boundaryShown[group.key] ? [] : state.boundaries[group.key];
+      });
+      return out;
+    }
     function paneBoundaries() {
       var sideLabels = { norte: "Norte", sur: "Sur", oriente: "Oriente", occidente: "Occidente", cenit: "Cenit", nadir: "Nadir" };
       var html = '<div class="scm-inv-card"><div class="scm-inv-grid">' + input("Fecha de toma de linderos", "fecha_linderos", { type: "date", required: true }) + "</div></div>";
       catalog.boundaries.forEach(function (group) {
         if (group.when && !isYes(group.when)) return;
         var rows = state.boundaries[group.key];
-        html += '<div class="scm-inv-card"><h4>' + esc(group.label) + (group.required ? " *" : "") + "</h4>";
+        var optional = optionalBoundary(group);
+        var shown = !optional || state.boundaryShown[group.key];
+        html += '<div class="scm-inv-card"><div class="scm-inv-boundary-head"><h4>' + esc(group.label) + (group.required ? " *" : "") + "</h4>" +
+          (optional ? '<label class="scm-delivery-boundary-toggle"><input type="checkbox" data-boundary-toggle="' + esc(group.key) + '"' + (shown ? " checked" : "") + "><span>Registrar linderos</span></label>" : "") + "</div>";
+        if (!shown) { html += "</div>"; return; }
         rows.forEach(function (row, index) {
           html += '<div class="scm-inv-boundary">' + (group.key === "parqueadero_lin" ? boundaryInput("# Parqueadero", group.key, index, "num", row) : "") +
             group.sides.map(function (side) { return boundaryInput(sideLabels[side], group.key, index, side, row); }).join("") +
@@ -753,7 +775,7 @@
       var data = new FormData();
       data.set("review_id", String(config.inventoryId || ""));
       data.set("version", config.version || "");
-      data.set("payload", JSON.stringify({ data: state.data, boundaries: state.boundaries, sections: state.sections, furniture: state.furniture }));
+      data.set("payload", JSON.stringify({ data: state.data, boundaries: boundariesToSave(), sections: state.sections, furniture: state.furniture }));
       helpers.request(config.editing ? "update" : "create", data);
     }
 
@@ -777,7 +799,7 @@
     }
     // `version` es la del inventario sobre el que se escribió el borrador: si otro lo guardó después, se avisa antes de recuperarlo.
     function snapshot() {
-      return JSON.stringify({ state: { data: state.data, boundaries: state.boundaries, sections: state.sections, furniture: state.furniture }, pane: paneId, extra: extraSections, version: config.version || "" });
+      return JSON.stringify({ state: { data: state.data, boundaries: state.boundaries, boundaryShown: state.boundaryShown, sections: state.sections, furniture: state.furniture }, pane: paneId, extra: extraSections, version: config.version || "" });
     }
     function draftVersion(payload) {
       try {
@@ -1069,6 +1091,12 @@
 
     form.addEventListener("change", function (event) {
       var target = event.target;
+      if (target.dataset.boundaryToggle) {
+        state.boundaryShown[target.dataset.boundaryToggle] = target.checked;
+        render();
+        changed();
+        return;
+      }
       if (target.dataset.list) {
         var list = state.data[target.dataset.list === "servicios" ? "servicios" : "acuerdos"];
         var at = list.indexOf(target.value);

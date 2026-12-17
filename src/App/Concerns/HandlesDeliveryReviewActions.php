@@ -183,8 +183,16 @@ trait HandlesDeliveryReviewActions
 
     // Linderos (repeaters de JetEngine con el sufijo de cada grupo: norte_conjunto, cenit_inmueble…).
     $rawBoundaries = is_array($_POST['linderos'] ?? null) ? $_POST['linderos'] : [];
+    // Conjunto y torre tienen el interruptor "Registrar linderos": apagado, no se guardan. Solo si el formulario lo trae
+    // (linderos_opcionales), para no perder los datos de un borrador anterior.
+    $shownBoundaries = isset($_POST['linderos_opcionales']) ? (is_array($_POST['mostrar_linderos'] ?? null) ? $_POST['mostrar_linderos'] : []) : null;
     foreach (DeliveryReviewForm::boundaries() as $key => $group) {
       $rows = [];
+      $optional = !$group['required'] && $group['when'] === '';
+      if ($optional && $shownBoundaries !== null && ($shownBoundaries[$key] ?? '') !== 'Si') {
+        $data[$key] = DeliveryReviewForm::storeRows([]);
+        continue;
+      }
       if ($group['when'] === '' || $data[$group['when']] === 'Si') {
         foreach (is_array($rawBoundaries[$key] ?? null) ? $rawBoundaries[$key] : [] as $input) {
           if (!is_array($input)) {
@@ -1067,13 +1075,18 @@ trait HandlesDeliveryReviewActions
       <section class="scm-prev-step" data-prev-step="linderos" hidden>
         <header><h3>Linderos</h3><p>Escribe con qué colinda cada lado. Si el contrato ya tenía linderos, aparecen para que solo los confirmes.</p></header>
         <label class="scm-delivery-field scm-delivery-field--date"><span>Fecha de toma de linderos *</span><input type="date" name="fech_linderos" required value="<?= $h($boundaryDate) ?>"></label>
-        <?php foreach (DeliveryReviewForm::boundaries() as $key => $group): $rows = DeliveryReviewForm::rows($values[$key] ?? '') ?: [[]]; ?>
+        <input type="hidden" name="linderos_opcionales" value="1">
+        <?php foreach (DeliveryReviewForm::boundaries() as $key => $group): $rows = DeliveryReviewForm::rows($values[$key] ?? '') ?: [[]];
+          // Conjunto y torre: no todos los inmuebles los tienen. Se muestran si ya tienen datos (por ejemplo, del contrato).
+          $optional = !$group['required'] && $group['when'] === '';
+          $shown = !$optional || array_filter(array_map(static fn($row): string => is_array($row) ? trim(implode('', array_map('strval', $row))) : '', $rows)) !== []; ?>
           <div class="scm-prev-group scm-delivery-repeater"<?= $group['when'] !== '' ? ' data-delivery-when="' . $h($group['when']) . '=Si"' . ($v($group['when']) === 'Si' ? '' : ' hidden') : '' ?>>
             <header>
               <div><h3><?= $h($group['label']) ?><?= $group['required'] ? ' *' : '' ?></h3><p><?= $h($group['hint']) ?></p></div>
+              <?php if ($optional): ?><label class="scm-delivery-boundary-toggle"><input type="checkbox" name="mostrar_linderos[<?= $h($key) ?>]" value="Si" data-delivery-boundary-toggle="<?= $h($key) ?>"<?= $shown ? ' checked' : '' ?>><span>Registrar linderos</span></label><?php endif; ?>
               <?php if ($group['multiple']): ?><button type="button" class="scm-prev-quick" data-delivery-add="lin-<?= $h($key) ?>">Agregar <?= $h(mb_strtolower(rtrim($group['label'], 's'), 'UTF-8')) ?></button><?php endif; ?>
             </header>
-            <div data-delivery-list="lin-<?= $h($key) ?>">
+            <div data-delivery-list="lin-<?= $h($key) ?>"<?= $optional ? ' data-delivery-boundary-body="' . $h($key) . '"' . ($shown ? '' : ' hidden') : '' ?>>
               <?php foreach ($rows as $index => $row): ?><?= $this->renderDeliveryBoundaryRow($key, $group, (string) $index, $row) ?><?php endforeach; ?>
             </div>
             <?php if ($group['multiple']): ?><template data-delivery-template="lin-<?= $h($key) ?>"><?= $this->renderDeliveryBoundaryRow($key, $group, '__INDEX__', []) ?></template><?php endif; ?>
