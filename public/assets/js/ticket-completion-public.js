@@ -126,6 +126,32 @@
   var feedbackClose = null;
   var lastFeedbackFocus = null;
 
+  // data-acta-remember: lo escrito en los campos [data-acta-remember-field] se guarda en este equipo, para no perderlo si
+  // quien firma cierra la página (p. ej. el navegador de WhatsApp para ver el código) y vuelve a abrir el enlace.
+  var rememberKey = form.getAttribute("data-acta-remember") ? "scm-firma:" + form.getAttribute("data-acta-remember") : "";
+  function rememberStore() {
+    try { return window.localStorage; } catch (error) { return null; }
+  }
+  function forgetFields() {
+    var store = rememberStore();
+    if (rememberKey && store) { try { store.removeItem(rememberKey); } catch (error) {} }
+  }
+  if (rememberKey && rememberStore()) {
+    var rememberFields = Array.prototype.slice.call(form.querySelectorAll("[data-acta-remember-field][name]"));
+    try {
+      var saved = JSON.parse(rememberStore().getItem(rememberKey) || "{}");
+      rememberFields.forEach(function (field) {
+        if (typeof saved[field.name] === "string" && saved[field.name] !== "") field.value = saved[field.name];
+      });
+    } catch (error) {}
+    form.addEventListener("input", function (event) {
+      if (!event.target.hasAttribute("data-acta-remember-field")) return;
+      var values = {};
+      rememberFields.forEach(function (field) { values[field.name] = field.value; });
+      try { rememberStore().setItem(rememberKey, JSON.stringify(values)); } catch (error) {}
+    });
+  }
+
   function ensureFeedbackDialog() {
     if (feedbackDialog) return;
     feedbackDialog = document.createElement("div");
@@ -277,6 +303,7 @@
     form.setAttribute("aria-busy", "true");
     try {
       var result = await request(data);
+      forgetFields();
       if (result.redirect_url) {
         window.location.assign(result.redirect_url);
       } else {

@@ -12,7 +12,16 @@ eSignatures (que nunca llegó a usarse: ningún documento se envió por ahí). F
    acta, por correo y WhatsApp, y queda en el historial. Si sus datos no sirven para firmar (p. ej. documento de menos de 4
    dígitos) el acta queda guardada igual y el mensaje dice que se envíe desde **Enviar a firma**.
 2. A quien firma le llega un **enlace personal** (`entrega-firma.php?id=…&token=…`, token HMAC, vence en 30 días). Abre el
-   documento completo (el mismo de la vista pública) y debajo el formulario.
+   documento completo y debajo el formulario. El documento (página de firma y PDF) es una **hoja tipo documento**, como el
+   acta de satisfacción y la revisión de servicios públicos: logo, título, secciones numeradas con tablas, firmas de las
+   partes, certificado de firma electrónica y huella en la misma hoja (`DeliverySignature::document`, estilos en
+   `ticket-completion-document.css` + `delivery-signature.css`; el contenido sale de `InventoryPublicView`/`DeliveryActPublicView`).
+   Los PDF ya firmados antes de este cambio se conservan como se generaron.
+   **Dentro de WhatsApp** (su navegador interno) se muestra un aviso con **Abrir en el navegador** (Chrome en Android con un
+   enlace `intent://`, Safari en iPhone con `x-safari-https://`; si no funciona, el menú ⋮/··· › Abrir en el navegador). Si
+   quien firma cierra la página para ver el código y vuelve a abrir el enlace, no pierde nada: la página dice que el código
+   ya se envió (y hasta qué hora vale) y el nombre y el documento escritos quedan guardados en su teléfono
+   (`data-acta-remember`, se borran al firmar).
 3. Pide un **código de 6 dígitos** al contacto guardado (correo, o WhatsApp con la plantilla de código del acta de
    satisfacción). Vence en 10 minutos; máximo 5 solicitudes y 5 intentos fallidos por hora. Solo se guarda su HMAC.
 4. Escribe su **nombre** exactamente como aparece, su **número de documento** (debe coincidir; se ignoran puntos, espacios

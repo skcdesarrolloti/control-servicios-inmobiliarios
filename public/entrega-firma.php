@@ -27,6 +27,7 @@ $service = DeliverySignature::fromRuntime(App::db());
 $jsonRequest = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json');
 $jsonResult = null;
 $content = '';
+$inAppBanner = '';
 $title = 'Firma de documento de entrega';
 
 try {
@@ -99,24 +100,37 @@ try {
       $options = '';
       foreach ($service->verificationChannels($row) as $channel => $label) $options .= '<option value="' . $escape($channel) . '">' . $escape($label) . '</option>';
       $signer = $payload['signer'];
+      // Al volver a abrir el enlace (p. ej. después de ir a WhatsApp por el código) se ve que el código ya se pidió.
+      $otp = json_decode((string) ($row['otp_json'] ?? ''), true) ?: [];
+      $otpTime = static fn(int $time): string => strtr((new DateTimeImmutable('@' . $time))->setTimezone(new DateTimeZone('America/Bogota'))->format('g:i a'), ['am' => 'a. m.', 'pm' => 'p. m.']);
+      $otpStatus = !empty($otp['queued']) && (int) ($otp['expires_at'] ?? 0) > time()
+        ? 'Ya te enviamos un código por ' . (($otp['channel'] ?? '') === 'whatsapp' ? 'WhatsApp' : 'correo') . ' (a las ' . $otpTime((int) ($otp['last_request'] ?? time())) . '). Escríbelo abajo: vence a las ' . $otpTime((int) $otp['expires_at']) . ' y solo sirve el último que pediste. Si no te llegó, pide otro en un minuto.'
+        : '';
+      $inApp = DeliverySignature::inAppBrowser((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+      if ($inApp !== '') {
+        $inAppBanner = '<aside class="scm-delivery-inapp" role="note"><strong>Estás viendo el documento dentro de ' . $escape($inApp === 'whatsapp' ? 'WhatsApp' : 'otra aplicación') . '</strong>'
+          . '<p>Para firmar más fácil, ábrelo en tu navegador: así puedes volver al chat a ver el código sin cerrar el documento. Si lo cierras, no pasa nada: vuelve a abrir el enlace y sigue donde ibas.</p>'
+          . '<a class="scm-delivery-inapp-open" href="' . $escape(DeliverySignature::externalBrowserUrl($service->publicUrl($row), (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''))) . '">Abrir en el navegador</a>'
+          . '<p class="scm-acta-help">Si el botón no funciona, toca el menú (⋮ o ···) y elige «Abrir en el navegador» o «Abrir en Safari».</p></aside>';
+      }
       $form = '<section class="scm-acta scm-delivery-sign"><h2>Revisar y firmar</h2>'
         . '<p class="scm-acta-notice">Firma únicamente si revisaste el documento y estás de acuerdo con su contenido. Si algo no corresponde, no firmes y comunícate con la inmobiliaria.</p>'
         . ($formError !== '' ? '<p role="alert" class="scm-acta-notice">' . $escape($formError) . '</p>' : '')
         . '<noscript><p class="scm-acta-notice">Activa JavaScript para solicitar el código y firmar.</p></noscript>'
-        . '<div class="scm-acta-record"><h3>1. Solicita tu código de verificación</h3><label>Recibir código por<select data-acta-otp-channel>' . $options . '</select></label><button type="button" class="scm-acta-button scm-acta-secondary" data-acta-request-code' . ($options === '' ? ' disabled' : '') . '>Solicitar código</button><p role="status" aria-live="polite" data-acta-otp-status></p><p class="scm-acta-help">Vence en 10 minutos. Máximo 5 solicitudes y 5 intentos incorrectos por hora.</p></div>'
-        . '<form method="post" data-acta-sign-form data-acta-busy-title="Guardando tu firma" data-acta-busy-text="Estamos generando el documento firmado. No cierres esta página.">'
+        . '<div class="scm-acta-record"><h3>1. Solicita tu código de verificación</h3><label>Recibir código por<select data-acta-otp-channel>' . $options . '</select></label><button type="button" class="scm-acta-button scm-acta-secondary" data-acta-request-code' . ($options === '' ? ' disabled' : '') . '>Solicitar código</button><p role="status" aria-live="polite" data-acta-otp-status>' . $escape($otpStatus) . '</p><p class="scm-acta-help">Vence en 10 minutos. Máximo 5 solicitudes y 5 intentos incorrectos por hora.</p></div>'
+        . '<form method="post" data-acta-sign-form data-acta-remember="entrega-firma-' . (int) $row['id'] . '" data-acta-busy-title="Guardando tu firma" data-acta-busy-text="Estamos generando el documento firmado. No cierres esta página.">'
         . '<h3>2. Confirma tus datos y firma</h3>'
         . '<input type="hidden" name="_csrf_token" value="' . $escape($csrf) . '"><input type="hidden" name="document_hash" value="' . $escape($row['payload_hash']) . '">'
-        . '<label>Nombre completo *<input name="signature_name" required maxlength="190" autocomplete="name" value="' . $escape(is_string($_POST['signature_name'] ?? null) ? $_POST['signature_name'] : $signer['nombre']) . '"></label>'
+        . '<label>Nombre completo *<input name="signature_name" required maxlength="190" autocomplete="name" data-acta-remember-field value="' . $escape(is_string($_POST['signature_name'] ?? null) ? $_POST['signature_name'] : $signer['nombre']) . '"></label>'
         . '<p class="scm-acta-help">Escribe exactamente: <strong>' . $escape($signer['nombre']) . '</strong>. Ese nombre será tu firma electrónica.</p>'
-        . '<label>Número de documento *<input name="document" required maxlength="40" inputmode="numeric" autocomplete="off" value="' . $escape(is_string($_POST['document'] ?? null) ? $_POST['document'] : '') . '"></label>'
+        . '<label>Número de documento *<input name="document" required maxlength="40" inputmode="numeric" autocomplete="off" data-acta-remember-field value="' . $escape(is_string($_POST['document'] ?? null) ? $_POST['document'] : '') . '"></label>'
         . '<label>Código de 6 dígitos *<input name="otp_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required></label>'
         . '<label class="scm-acta-check"><input type="checkbox" name="accepted" value="1" required><span>' . $escape(DeliverySignature::CONSENT) . '</span></label>'
         . '<button type="submit" class="scm-acta-button">Firmar ' . $escape(mb_strtolower((string) $payload['number'], 'UTF-8')) . '</button><p role="alert" aria-live="assertive" data-acta-sign-status></p></form></section>';
     } elseif ($staff && $row['status'] === 'pendiente') {
       $form = '<section class="scm-acta"><p class="scm-acta-notice">Vista interna de consulta: pendiente de firma de ' . $escape($row['signer_name']) . '. La firma la hace quien recibe desde su enlace personal, con su nombre, su documento y el código enviado a su contacto.</p></section>';
     }
-    $content = ($row['status'] === 'firmado' ? '<div class="scm-acta scm-acta-print"><a class="scm-acta-button" href="' . $escape($base . '&format=pdf') . '">Descargar PDF firmado</a> <button type="button" class="scm-acta-button scm-acta-secondary" data-acta-print>Imprimir</button></div>' : '')
+    $content = $inAppBanner . ($row['status'] === 'firmado' ? '<div class="scm-acta scm-acta-print"><a class="scm-acta-button" href="' . $escape($base . '&format=pdf') . '">Descargar PDF firmado</a> <button type="button" class="scm-acta-button scm-acta-secondary" data-acta-print>Imprimir</button></div>' : '')
       . ($row['status'] === 'anulado' ? '<div class="scm-acta"><p class="scm-acta-notice">Envío anulado el ' . $escape(date('d/m/Y', (int) $row['voided_at'])) . ($row['voided_by_name'] !== '' ? ' por ' . $escape($row['voided_by_name']) : '') . ': ' . $escape((string) $row['void_note']) . '</p></div>' : '')
       . $service->document($row, $payload, $form, $inventoryUrl);
   }
@@ -154,5 +168,5 @@ $version = $escape(SCM_VERSION);
   <link rel="stylesheet" href="assets/css/delivery-signature.css?v=<?= $version ?>">
   <script defer src="assets/js/ticket-completion-public.js?v=<?= $version ?>"></script>
 </head>
-<body class="scm-corrective-public-page scm-delivery-public-page scm-inventory-public-page scm-delivery-signature-page"><?= $content ?></body>
+<body class="scm-acta-page scm-delivery-signature-page"><?= $content ?></body>
 </html>

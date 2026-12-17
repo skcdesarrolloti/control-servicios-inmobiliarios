@@ -412,4 +412,13 @@ try {
 }
 $assert(!$call('deliverySignatureStatus', 'acta', ['_ID' => 5001])['legacy'], 'Sin estado no es firmado antes.');
 
+// Enlace abierto dentro de WhatsApp: se avisa y se ofrece abrirlo en el navegador del teléfono.
+$androidWhatsApp = 'Mozilla/5.0 (Linux; Android 14; SM-A546E; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36 WhatsApp/2.24';
+$iphoneApp = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+$assert(DeliverySignature::inAppBrowser($androidWhatsApp) === 'whatsapp' && DeliverySignature::inAppBrowser($iphoneApp) === 'app' && DeliverySignature::inAppBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1') === '' && DeliverySignature::inAppBrowser('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36') === '', 'Detecta el navegador interno de WhatsApp y de otras apps, no Chrome ni Safari.');
+$link = 'https://panel.test/entrega-firma.php?id=2&token=abc';
+$assert(str_starts_with(DeliverySignature::externalBrowserUrl($link, $androidWhatsApp), 'intent://panel.test/entrega-firma.php?id=2&token=abc#Intent;scheme=https;package=com.android.chrome;') && DeliverySignature::externalBrowserUrl($link, $iphoneApp) === 'x-safari-https://panel.test/entrega-firma.php?id=2&token=abc' && DeliverySignature::externalBrowserUrl($link, 'Mozilla/5.0 (Windows NT 10.0)') === $link, 'Abrir en Chrome (Android) o Safari (iPhone).');
+// Hoja tipo documento (como el acta de satisfacción): encabezado, contenido, firma y huella dentro de la misma hoja.
+$assert(str_contains($page, 'class="scm-acta-receipt scm-delivery-doc"') && str_contains($page, 'ACTA DE ENTREGA #' . $actId) && str_contains($page, 'Pendiente de firma de Pedro Pérez') && str_contains($page, 'NIT 900623242-4'), 'Documento de firma con la hoja del acta de satisfacción.');
+
 echo "delivery-signature-check: OK\n";

@@ -138,6 +138,32 @@ final class DeliverySignature
     return $receiver;
   }
 
+  /**
+   * ¿El enlace se abrió dentro de una app (navegador interno de WhatsApp, Facebook, Instagram…)? Ahí, para ver el código
+   * hay que salir del documento. Devuelve 'whatsapp', 'app' o '' (navegador normal).
+   */
+  public static function inAppBrowser(string $userAgent): string
+  {
+    if (stripos($userAgent, 'WhatsApp') !== false) return 'whatsapp';
+    if (preg_match('/FBAN|FBAV|FB_IAB|Instagram|Line\/|; wv\)/i', $userAgent) === 1) return 'app';
+    // iPhone/iPad: las vistas web de las apps no traen "Safari/" en el agente.
+    if (preg_match('/iPhone|iPad|iPod/i', $userAgent) === 1 && stripos($userAgent, 'Safari/') === false) return 'app';
+    return '';
+  }
+
+  /** Enlace que pide abrir la página en el navegador del teléfono: Chrome en Android, Safari en iPhone. */
+  public static function externalBrowserUrl(string $url, string $userAgent): string
+  {
+    $parts = parse_url($url);
+    if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host'])) return $url;
+    $rest = $parts['host'] . ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
+    if (stripos($userAgent, 'Android') !== false) {
+      return 'intent://' . $rest . '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' . rawurlencode($url) . ';end';
+    }
+    if (preg_match('/iPhone|iPad|iPod/i', $userAgent) === 1) return 'x-safari-https://' . $rest;
+    return $url;
+  }
+
   /** La invitación y la copia también salen por WhatsApp (plantillas fijas, WHATSAPP_*_TEMPLATE). */
   public static function whatsappEnabled(): bool
   {
@@ -437,10 +463,27 @@ final class DeliverySignature
   public function document(array $row, array $payload, string $form = '', ?callable $inventoryUrl = null): string
   {
     $record = (array) $payload['record'];
-    $view = $payload['doc'] === 'acta' ? new DeliveryActPublicView($this->db, $inventoryUrl) : new InventoryPublicView($this->db);
+    $acta = $payload['doc'] === 'acta';
+    $view = $acta ? new DeliveryActPublicView($this->db, $inventoryUrl) : new InventoryPublicView($this->db);
     $content = (string) $view->renderRow($record, false)['content'];
-    return '<main class="scm-corrective-public-shell">' . $view->headerHtml() . $content . $this->certificate($row, $payload) . $form
-      . '<p class="scm-acta-fingerprint">Huella del documento (SHA-256): ' . self::e((string) $row['payload_hash']) . '</p></main>';
+    // Hoja tipo documento, como el acta de satisfacción y la revisión de servicios públicos (ticket-completion-document.css
+    // y delivery-signature.css): el contenido de la vista pública con tablas y la firma electrónica dentro de la hoja.
+    $logo = function_exists('system_image') ? (string) \system_image('portal_logo_url', defined('SCM_DEFAULT_PORTAL_LOGO_URL') ? (string) SCM_DEFAULT_PORTAL_LOGO_URL : '') : '';
+    $title = ($acta ? 'Acta de entrega' : 'Inventario del inmueble') . ' #' . (int) ($payload['record_id'] ?? 0);
+    $state = match ((string) $row['status']) {
+      'firmado' => 'Firmado electrónicamente por ' . (string) $row['signer_name'],
+      'anulado' => 'Envío a firma anulado',
+      default => 'Pendiente de firma de ' . (string) $row['signer_name'],
+    };
+    $sent = (new \DateTimeImmutable('@' . (int) ($payload['created_at'] ?? 0)))->setTimezone(new \DateTimeZone('America/Bogota'))->format('d/m/Y H:i');
+    return '<article class="scm-acta-receipt scm-delivery-doc">'
+      . '<header class="scm-acta-receipt-head">' . ($logo !== '' ? '<span class="scm-acta-logo"><img src="' . self::e($logo) . '" alt="SKC SuCasa Inmobiliaria"></span>' : '')
+      . '<p class="scm-acta-company">SKC SuCasa Inmobiliaria</p><h1>' . self::e(mb_strtoupper($title, 'UTF-8')) . '</h1>'
+      . '<p class="scm-acta-receipt-state">' . self::e($state) . '</p></header>'
+      . '<p class="scm-acta-receipt-date">Enviado para firma: <strong>' . self::e($sent) . ' (Colombia)</strong></p>'
+      . $content . $form . $this->certificate($row, $payload)
+      . '<footer class="scm-acta-receipt-footer"><p>SKC SuCasa Inmobiliaria · NIT 900623242-4</p>'
+      . '<p class="scm-acta-fingerprint">Huella del documento (SHA-256): ' . self::e((string) $row['payload_hash']) . '</p></footer></article>';
   }
 
   /** Certificado de la firma electrónica con su pista de auditoría (solo firmado). @param array<string,mixed> $row @param array<string,mixed> $payload */
@@ -474,7 +517,7 @@ final class DeliverySignature
     $inventory = static fn(int $id): string => \SCM\App\SuCasaControlServiciosInmobiliarios::signedInventoryPublicUrl($id);
     $bytes = HtmlPdfRenderer::render($this->document($row, $payload, '', $inventory), (string) $payload['number'] . ' firmado', [
       'stylesheets' => [$root . '/public/assets/css/corrective-review-public.css', $root . '/public/assets/css/preventive-review.css', $root . '/public/assets/css/delivery-review.css', $root . '/public/assets/css/inventory-public.css', $root . '/public/assets/css/ticket-completion-document.css', $root . '/public/assets/css/delivery-signature.css'],
-      'external_fonts' => false, 'body_class' => 'scm-corrective-public-page scm-delivery-public-page scm-inventory-public-page scm-delivery-signature-pdf',
+      'external_fonts' => false, 'body_class' => 'scm-acta-page scm-delivery-signature-page scm-delivery-signature-pdf',
       'wrapper_class' => 'scm-delivery-signature-root', 'container_class' => 'scm-delivery-signature-container', 'allow_fallback' => false,
     ]);
     if ($bytes === null) throw new \DomainException('No se pudo generar el PDF firmado. Intenta nuevamente en unos minutos; la firma solo se guarda si se genera el documento.');
