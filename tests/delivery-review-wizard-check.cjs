@@ -123,6 +123,17 @@ const shots = process.env.DELIVERY_SHOTS || '';
     assert.equal(await page.evaluate(sel => [...document.querySelectorAll(sel + ' .scm-delivery-chips input')].every(i => i.checked), firstRoom), true);
     await page.click('[data-delivery-add="esp-patio_p1"]');
     await page.fill('textarea[name="espacios[patio_p1][0][observacion]"]', 'Grieta en el muro');
+    // «Otros»: se escribe a mano, queda como chip marcado y se envía como nuevo para el glosario.
+    const patioRow = '[data-delivery-list="esp-patio_p1"] > [data-delivery-row]:first-child';
+    await page.click(patioRow + ' [data-delivery-other]');
+    await page.fill(patioRow + ' [data-delivery-other-input]', 'Lavadero  doble');
+    await page.press(patioRow + ' [data-delivery-other-input]', 'Enter');
+    assert.equal(await page.isChecked(patioRow + ' [data-delivery-custom] input[value="Lavadero doble"]'), true, 'Otros crea el chip marcado');
+    assert.equal(await page.isVisible(patioRow + ' [data-delivery-other]'), true, 'El botón Otros vuelve a mostrarse');
+    await page.click(patioRow + ' [data-delivery-other]');
+    await page.fill(patioRow + ' [data-delivery-other-input]', 'lavadero DOBLE');
+    await page.click(patioRow + ' [data-delivery-other-add]');
+    assert.equal(await page.locator(patioRow + ' [data-delivery-custom]').count(), 1, 'Lo que ya existe no se repite');
     await page.click('[data-delivery-add="esp-cocina_p2"]');
     assert.equal(await rows('esp-cocina_p2'), 1, 'Each floor has every interior space');
     await page.click('[data-delivery-list="esp-habitacion_p1"] > [data-delivery-row]:first-child [data-delivery-remove]');
@@ -175,6 +186,7 @@ const shots = process.env.DELIVERY_SHOTS || '';
     assert.equal(await page.inputValue('input[name="linderos[parqueadero][0][num]"]'), '14');
     assert.equal(await page.isChecked('[data-delivery-service-toggle="luz"]'), true);
     assert.equal(await page.isVisible('[data-delivery-service="gas"]'), false, 'Restored service toggles keep their sections hidden');
+    assert.equal(await page.isChecked('[data-delivery-list="esp-patio_p1"] > [data-delivery-row]:first-child [data-delivery-custom] input[value="Lavadero doble"]'), true, 'El borrador conserva el chip escrito con Otros');
 
     // Guardar.
     await page.click('[data-prev-goto="resumen"]');
@@ -190,6 +202,8 @@ const shots = process.env.DELIVERY_SHOTS || '';
     assert.match(sent.body, /name="piso"\r\n\r\n2/);
     assert.match(sent.body, /name="hab_piso\[2\]"\r\n\r\n1/);
     assert.doesNotMatch(sent.body, /servicios_publicos\[\]"\r\n\r\nGas/);
+    assert.match(sent.body, /name="espacios\[patio_p1\]\[0\]\[contiene\]\[\]"\r\n\r\nLavadero doble/);
+    assert.match(sent.body, /name="espacios\[patio_p1\]\[0\]\[nuevos\]\[\]"\r\n\r\nLavadero doble/, 'Otros se envía como nuevo para el glosario');
 
     // Computador, tablet horizontal/vertical y celular: sin desbordamiento horizontal en ningún paso.
     for (const width of [1366, 1024, 768, 600, 380]) {

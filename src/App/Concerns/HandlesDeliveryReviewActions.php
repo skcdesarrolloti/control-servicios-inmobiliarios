@@ -440,6 +440,7 @@ trait HandlesDeliveryReviewActions
       $this->deliveryReviewSyncRecords($schema, $reviewId, $insert, $input['services'], $contract, $property);
       // Si el inventario se hizo antes que la revisión, queda enlazado a ella (y su reporte administrativo).
       $this->deliveryReviewLinkInventories($schema, $ticketId, '', (string) $reviewId);
+      $this->deliveryReviewLearnOptions();
 
       try {
         $queued = $this->deliveryReviewEnqueueNotifications('revision_entrega_creada', $insert, $ticket, $actor, $reviewId);
@@ -485,6 +486,7 @@ trait HandlesDeliveryReviewActions
       $saved = array_merge($review, $update);
       $this->deliveryReviewSyncRecords($schema, $reviewId, $saved, $input['services'], (array) ($context['contract'] ?? []), (array) ($context['property'] ?? []));
       $this->deliveryReviewHistory($schema, $ticketId, $reviewId, $actor, $actorEmployeeId, 'Se actualizó la revisión antes de la ocupación #' . $reviewId . '.', (string) ($review['id_inmueble'] ?? ''), 'Se actualizó la revisión de entrega #' . $reviewId . ' del inmueble.');
+      $this->deliveryReviewLearnOptions();
       try {
         $queued = $this->deliveryReviewEnqueueNotifications('revision_entrega_actualizada', $saved, (array) $context['ticket'], $actor, $reviewId);
       } catch (\Throwable $notifyError) {
@@ -606,6 +608,45 @@ trait HandlesDeliveryReviewActions
    *
    * @param array<string,mixed> $review @param list<string> $services @param array<string,mixed> $contract @param array<string,mixed> $property
    */
+  /**
+   * Lo escrito con «Otros» en "qué contiene" de cada espacio (espacios[…][n][nuevos][], y marcado) se agrega al glosario
+   * de JetEngine de ese espacio para que la próxima vez salga como opción. Un fallo aquí no deshace la revisión.
+   */
+  private function deliveryReviewLearnOptions(): void
+  {
+    $raw = is_array($_POST['espacios'] ?? null) ? $_POST['espacios'] : [];
+    $spaces = DeliveryReviewForm::spaces();
+    $learn = [];
+    foreach ($raw as $key => $inputs) {
+      $base = (string) preg_replace('/_p\d+$/', '', (string) $key);
+      if (!isset($spaces[$base]) || !is_array($inputs)) {
+        continue;
+      }
+      foreach ($inputs as $input) {
+        if (!is_array($input) || empty($input['nuevos'])) {
+          continue;
+        }
+        $serviceKey = DeliveryReviewForm::MERGED[$base] ?? '';
+        $type = $serviceKey !== '' ? DeliveryReviewForm::normalizeType($base, mb_substr($this->correctiveReviewText($input['tipo'] ?? ''), 0, 120)) : '';
+        $glossary = (int) $spaces[$serviceKey !== '' && $type === DeliveryReviewForm::SERVICE_TYPE ? $serviceKey : $base]['glossary'];
+        $checked = array_map(static fn($value): string => DeliveryReviewForm::optionKey((string) $value), (array) ($input['contiene'] ?? []));
+        foreach ((array) $input['nuevos'] as $value) {
+          $value = mb_substr($this->correctiveReviewText($value), 0, 60);
+          if ($value !== '' && in_array(DeliveryReviewForm::optionKey($value), $checked, true)) {
+            $learn[$glossary][] = $value;
+          }
+        }
+      }
+    }
+    foreach ($learn as $glossary => $values) {
+      try {
+        DeliveryReviewForm::addGlossaryOptions($this->db, $glossary, array_slice(array_values(array_unique($values)), 0, 10));
+      } catch (\Throwable $error) {
+        error_log('[revision-entrega] glosario ' . $glossary . ': ' . $error->getMessage());
+      }
+    }
+  }
+
   private function deliveryReviewSyncRecords(SchemaInspector $schema, int $reviewId, array $review, array $services, array $contract, array $property): void
   {
     $value = static fn(string $key): string => trim((string) ($review[$key] ?? ''));
@@ -1217,10 +1258,12 @@ trait HandlesDeliveryReviewActions
   private function renderDeliveryContents(string $prefix, array $options, array $contains, string $observation): string
   {
     $h = static fn($value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
-    $html = '<div class="scm-delivery-chips" role="group" aria-label="Qué contiene el registro">';
+    $html = '<div class="scm-delivery-chips" role="group" aria-label="Qué contiene el registro" data-delivery-prefix="' . $h($prefix) . '">';
     foreach (array_merge($options, array_values(array_diff($contains, $options))) as $option) {
       $html .= '<label><input type="checkbox" name="' . $h($prefix . '[contiene][]') . '" value="' . $h($option) . '"' . (in_array($option, $contains, true) ? ' checked' : '') . '><span>' . $h($option) . '</span></label>';
     }
+    // «Otros»: se escribe a mano, queda marcado y, al guardar, se agrega al glosario para la próxima vez.
+    $html .= '<button type="button" class="scm-delivery-chip-other" data-delivery-other>+ Otros</button>';
     return $html . '</div><div class="scm-delivery-obs"><label class="scm-prev-observation"><span>Observación</span><textarea name="' . $h($prefix . '[observacion]') . '" rows="2" maxlength="2000" placeholder="Describe detalles o daños visibles">' . $h($observation) . '</textarea></label>'
       . '<button type="button" class="scm-prev-quick" data-delivery-none>Sin novedad</button></div>';
   }

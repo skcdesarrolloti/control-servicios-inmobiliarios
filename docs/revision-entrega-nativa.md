@@ -37,7 +37,10 @@ Servicios → Resumen**.
   Secundaria, Estudio, De servicio; baño: Principal, Social, Privado, Auxiliar, De servicio). Habitación y baño de
   servicio ya no son secciones aparte: se eligen en el tipo y se guardan en `hab_ser` / `bano_ser`. Cada fila guarda
   su piso (`piso_habitacion`, `piso_bano`, …). Los tipos escritos a mano en revisiones antiguas ("#1 o Principal",
-  "#2") se muestran como la opción equivalente. Chips "qué contiene" del glosario, "Marcar todo" y "Sin novedad".
+  "#2") se muestran como la opción equivalente. Chips "qué contiene" del glosario, "Marcar todo" y "Sin novedad". **+ Otros** deja escribir un elemento que no está: queda
+  como chip marcado (también en el borrador) y, al guardar la revisión, se agrega al glosario de JetEngine de ese espacio
+  (`DeliveryReviewForm::addGlossaryOptions`, mismo formato `value`/`label`/`is_checked`, sin repetir por mayúsculas o tildes,
+  máximo 120 opciones) para que la próxima vez salga como opción. Solo se aprende lo escrito con Otros que quedó marcado.
   "Quitar" deja en su lugar un aviso con **Deshacer** hasta el siguiente cambio; al quitar o recuperar una ficha de
   habitación o baño, la cantidad de ese piso (paso Inmueble) se ajusta sola.
 - Servicios: agua, gas y energía solo si están activos; observaciones vacías se guardan como "Ninguna".

@@ -260,4 +260,20 @@ $_POST = $post;
 $again = (int) $call('deliveryReviewCreate', 11106)['review_id'];
 $assert($again > $reviewId && $db->getVar('SELECT id_revision_entrega FROM wp_jet_cct_inventario WHERE _ID = 30') === (string) $again, 'Debe poder registrarse una nueva revisión y enlazar el inventario.');
 
+// «Otros»: lo escrito a mano (y marcado) se agrega al glosario de JetEngine del espacio, sin repetir.
+$pdo->exec('CREATE TABLE IF NOT EXISTS wp_jet_post_types (id INTEGER PRIMARY KEY, slug TEXT, status TEXT, labels TEXT, args TEXT, meta_fields TEXT)');
+$pdo->prepare("INSERT OR REPLACE INTO wp_jet_post_types (id, status, meta_fields) VALUES (566, 'glossary', ?)")->execute([serialize([['value' => 'Paredes', 'label' => 'Paredes', 'is_checked' => false], ['value' => 'Lavadero', 'label' => 'Lavadero', 'is_checked' => false]])]);
+$Form = \SCM\Modules\DeliveryReview\DeliveryReviewForm::class;
+$assert($Form::addGlossaryOptions($db, 566, ['  Lavadero   doble ', 'paredes', 'PARÉDES', '<b>Tendedero</b>']) === 2, 'Agrega solo lo nuevo, sin repetir por mayúsculas o tildes y sin etiquetas.');
+$glossaryItems = unserialize((string) $db->getVar('SELECT meta_fields FROM wp_jet_post_types WHERE id = 566'));
+$assert(end($glossaryItems) === ['value' => 'Tendedero', 'label' => 'Tendedero', 'is_checked' => false] && count($glossaryItems) === 4 && in_array('Lavadero doble', $Form::glossary($db, 566), true), 'Mismo formato de JetEngine y sale en las opciones.');
+$_POST = ['espacios' => [
+  'patio_p1' => [['contiene' => ['Paredes', 'Calentador'], 'nuevos' => ['Calentador', 'Sin marcar']]],
+  'pano_conjunto' => [['contiene' => ['Portería'], 'nuevos' => []]],
+]];
+$call('deliveryReviewLearnOptions');
+$learned = $Form::glossary($db, 566);
+$assert(in_array('Calentador', $learned, true) && !in_array('Sin marcar', $learned, true) && !in_array('Portería', $learned, true), 'Aprende solo lo escrito con Otros que quedó marcado, en el glosario del espacio.');
+$assert($Form::addGlossaryOptions($db, 99999, ['X']) === 0, 'Un glosario que no existe no se toca.');
+
 echo "delivery-review-check: OK\n";

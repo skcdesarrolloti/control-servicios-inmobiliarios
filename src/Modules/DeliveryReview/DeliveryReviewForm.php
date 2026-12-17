@@ -228,6 +228,72 @@ final class DeliveryReviewForm
   /** Contrato → columna de lectura inicial que se actualiza con la lectura tomada en la revisión. */
   public const CONTRACT_READINGS = ['lec_ag' => 'lectura_inicial_agua', 'lec_gas' => 'lectura_inicial_gas', 'lec_luz' => 'lectura_inicial_luz'];
 
+  /** Máximo de opciones que puede tener un glosario al agregarle las escritas en «Otros». */
+  public const GLOSSARY_MAX_ITEMS = 120;
+
+  /** Texto para comparar opciones sin mayúsculas, tildes ni espacios de más. */
+  public static function optionKey(string $value): string
+  {
+    $value = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $value)), 'UTF-8');
+    return strtr($value, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']);
+  }
+
+  /**
+   * Agrega al glosario de JetEngine las opciones escritas a mano con «Otros» (con el mismo formato: value, label,
+   * is_checked), para que la próxima vez salgan como chip. No repite una que ya exista aunque cambien mayúsculas o
+   * tildes. Devuelve cuántas agregó.
+   *
+   * @param list<string> $values
+   */
+  public static function addGlossaryOptions(Database $db, int $id, array $values): int
+  {
+    $clean = [];
+    foreach ($values as $value) {
+      $value = trim((string) preg_replace('/\s+/u', ' ', strip_tags((string) $value)));
+      if ($value !== '' && mb_strlen($value, 'UTF-8') <= 60) {
+        $clean[self::optionKey($value)] = $value;
+      }
+    }
+    if ($id <= 0 || $clean === []) {
+      return 0;
+    }
+    $table = $db->table('jet_post_types');
+    $pdo = $db->pdo();
+    $own = !$pdo->inTransaction();
+    if ($own) $pdo->beginTransaction();
+    try {
+      $lock = $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+      $raw = $db->getVar("SELECT `meta_fields` FROM `{$table}` WHERE `id` = ? AND `status` = 'glossary' LIMIT 1{$lock}", [$id]);
+      $items = @unserialize((string) ($raw ?? ''), ['allowed_classes' => false]);
+      if (!is_array($items)) {
+        if ($own) $pdo->rollBack();
+        return 0;
+      }
+      $existing = [];
+      foreach ($items as $item) {
+        $existing[self::optionKey((string) ($item['value'] ?? ''))] = true;
+      }
+      $added = 0;
+      foreach ($clean as $key => $value) {
+        if (isset($existing[$key]) || count($items) >= self::GLOSSARY_MAX_ITEMS) {
+          continue;
+        }
+        $items[] = ['value' => $value, 'label' => $value, 'is_checked' => false];
+        $existing[$key] = true;
+        $added++;
+      }
+      if ($added > 0) {
+        $db->update($table, ['meta_fields' => serialize(array_values($items))], ['id' => $id]);
+        unset(self::$cache[$id]);
+      }
+      if ($own) $pdo->commit();
+      return $added;
+    } catch (\Throwable $error) {
+      if ($own && $pdo->inTransaction()) $pdo->rollBack();
+      throw $error;
+    }
+  }
+
   /** Opciones de un glosario de JetEngine (jet_post_types, status = glossary). @return list<string> */
   public static function glossary(?Database $db, int $id): array
   {

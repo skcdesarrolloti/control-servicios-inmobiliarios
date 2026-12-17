@@ -4283,12 +4283,109 @@
     form._scmStepShown = function (step) {
       if (step.getAttribute("data-prev-step") === "resumen") renderSummary();
     };
+    // «Otros» en "qué contiene": se escribe a mano, queda como chip marcado y, al guardar, el servidor lo agrega al
+    // glosario del espacio (campo [nuevos][]) para que la próxima vez salga como opción.
+    function chipKey(value) {
+      return String(value || "").trim().replace(/\s+/g, " ").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    }
+    function chipName(chips) {
+      var any = chips.querySelector('input[type="checkbox"][name$="[contiene][]"]');
+      return any ? any.name : (chips.getAttribute("data-delivery-prefix") || "") + "[contiene][]";
+    }
+    function addCustomChip(chips, value) {
+      value = String(value || "").trim().replace(/\s+/g, " ").slice(0, 60);
+      if (!value) return false;
+      var existing = Array.from(chips.querySelectorAll('input[type="checkbox"]')).find(function (box) {
+        return chipKey(box.value) === chipKey(value);
+      });
+      if (existing) {
+        existing.checked = true;
+        return true;
+      }
+      var name = chipName(chips);
+      var label = document.createElement("label");
+      label.setAttribute("data-delivery-custom", "");
+      var box = document.createElement("input");
+      box.type = "checkbox";
+      box.name = name;
+      box.value = value;
+      box.checked = true;
+      var text = document.createElement("span");
+      text.textContent = value;
+      var learn = document.createElement("input");
+      learn.type = "hidden";
+      learn.name = name.replace(/\[contiene\]\[\]$/, "[nuevos][]");
+      learn.value = value;
+      label.append(box, text, learn);
+      chips.insertBefore(label, chips.querySelector("[data-delivery-other]") || chips.querySelector(".scm-delivery-other-editor"));
+      return true;
+    }
+    function closeOtherEditor(chips) {
+      var editor = chips.querySelector(".scm-delivery-other-editor");
+      if (editor) editor.remove();
+      var other = chips.querySelector("[data-delivery-other]");
+      if (other) other.hidden = false;
+    }
+    function openOtherEditor(chips) {
+      var editor = chips.querySelector(".scm-delivery-other-editor");
+      if (!editor) {
+        editor = document.createElement("span");
+        editor.className = "scm-delivery-other-editor";
+        editor.innerHTML =
+          '<input type="text" maxlength="60" placeholder="Escribe el elemento" aria-label="Otro elemento" data-delivery-other-input>' +
+          '<button type="button" class="scm-prev-quick" data-delivery-other-add>Agregar</button>' +
+          '<button type="button" class="scm-delivery-other-cancel" data-delivery-other-cancel aria-label="Cancelar">×</button>';
+        chips.appendChild(editor);
+      }
+      var other = chips.querySelector("[data-delivery-other]");
+      if (other) other.hidden = true;
+      editor.querySelector("input").focus();
+    }
+    function commitOtherEditor(chips) {
+      var input = chips.querySelector("[data-delivery-other-input]");
+      if (!input) return;
+      if (!input.value.trim()) {
+        input.focus();
+        return;
+      }
+      addCustomChip(chips, input.value);
+      closeOtherEditor(chips);
+      helpers.scheduleSave();
+    }
+    form.addEventListener("click", function (event) {
+      var other = event.target.closest("[data-delivery-other]");
+      var add = event.target.closest("[data-delivery-other-add]");
+      var cancel = event.target.closest("[data-delivery-other-cancel]");
+      var target = other || add || cancel;
+      if (!target) return;
+      event.preventDefault();
+      var chips = target.closest(".scm-delivery-chips");
+      if (!chips) return;
+      if (other) openOtherEditor(chips);
+      else if (add) commitOtherEditor(chips);
+      else closeOtherEditor(chips);
+    });
+    form.addEventListener("keydown", function (event) {
+      if (!event.target.matches("[data-delivery-other-input]")) return;
+      var chips = event.target.closest(".scm-delivery-chips");
+      if (event.key === "Enter") {
+        event.preventDefault();
+        commitOtherEditor(chips);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        closeOtherEditor(chips);
+      }
+    });
     form._scmDraftExtra = function () {
       var counts = {};
       lists().forEach(function (list) {
         counts[list.getAttribute("data-delivery-list")] = rowsOf(list).length;
       });
-      return { floors: floorBlocks().length, rows: counts };
+      // Los chips escritos con «Otros» se rearman antes de restaurar los campos.
+      var others = Array.from(form.querySelectorAll("[data-delivery-custom] input[type=checkbox]")).map(function (box) {
+        return { name: box.name, value: box.value };
+      });
+      return { floors: floorBlocks().length, rows: counts, others: others };
     };
     form._scmBeforeDraftRestore = function (extra) {
       clearUndo();
@@ -4296,6 +4393,17 @@
       var counts = (extra && extra.rows) || {};
       Object.keys(counts).forEach(function (key) {
         setRowCount(key, Math.max(0, Math.min(30, Number(counts[key]) || 0)));
+      });
+      form.querySelectorAll("[data-delivery-custom]").forEach(function (label) {
+        label.remove();
+      });
+      ((extra && extra.others) || []).forEach(function (chip) {
+        var twin = Array.from(form.querySelectorAll('.scm-delivery-chips input[type="checkbox"]')).find(function (box) {
+          return box.name === chip.name;
+        });
+        var prefix = String(chip.name || "").replace(/\[contiene\]\[\]$/, "");
+        var chips = twin ? twin.closest(".scm-delivery-chips") : form.querySelector('.scm-delivery-chips[data-delivery-prefix="' + prefix.replace(/"/g, '\\"') + '"]');
+        if (chips) addCustomChip(chips, chip.value);
       });
     };
     form._scmAfterDraftRestore = function () {
