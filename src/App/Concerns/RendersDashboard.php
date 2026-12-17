@@ -312,6 +312,8 @@ trait RendersDashboard
       'scm-panel-revisiones-ocupacion' => 'scm-panel-revisiones-ocupacion',
       'inventarios_entrega' => 'scm-panel-inventarios-entrega',
       'scm-panel-inventarios-entrega' => 'scm-panel-inventarios-entrega',
+      'actas_entrega' => 'scm-panel-actas-entrega',
+      'scm-panel-actas-entrega' => 'scm-panel-actas-entrega',
       'hojas-cierre' => 'scm-panel-hojas-cierre',
       'scm-panel-hojas-cierre' => 'scm-panel-hojas-cierre',
     ];
@@ -383,6 +385,10 @@ trait RendersDashboard
       'inventarios_entrega' => [
         'panel' => 'scm-panel-inventarios-entrega',
         'label' => $dashboardPermissionTabs['inventarios_entrega'] ?? 'Inventarios',
+      ],
+      'actas_entrega' => [
+        'panel' => 'scm-panel-actas-entrega',
+        'label' => $dashboardPermissionTabs['actas_entrega'] ?? 'Actas de entrega',
       ],
     ];
     $administrativePanelToTab = [];
@@ -1484,7 +1490,7 @@ trait RendersDashboard
             </div>
           <?php endif; ?>
 
-          <?php foreach (['revisiones_ocupacion' => ['scm-panel-revisiones-ocupacion', 'revisiones'], 'inventarios_entrega' => ['scm-panel-inventarios-entrega', 'inventarios']] as $deliveryTabKey => [$deliveryPanelId, $deliveryKind]): ?>
+          <?php foreach (['revisiones_ocupacion' => ['scm-panel-revisiones-ocupacion', 'revisiones'], 'inventarios_entrega' => ['scm-panel-inventarios-entrega', 'inventarios'], 'actas_entrega' => ['scm-panel-actas-entrega', 'actas']] as $deliveryTabKey => [$deliveryPanelId, $deliveryKind]): ?>
             <?php if (in_array($deliveryTabKey, $allowedAdministrativeActivityTabs, true)): ?>
               <div class="scm-admin-activity-panel<?php echo $initialAdministrativeActivityKey === $deliveryTabKey ? ' active' : ''; ?>" id="<?php echo esc_attr($deliveryPanelId); ?>" data-permission-tab="<?php echo esc_attr($deliveryTabKey); ?>" data-admin-activity-panel="<?php echo esc_attr($deliveryTabKey); ?>">
                 <?php echo \SCM\Modules\Inventory\DeliveryProcessView::shell($deliveryKind, self::AJAX_DELIVERY_PROCESS_LIST); ?>
@@ -2093,6 +2099,7 @@ trait RendersDashboard
       ['label' => 'Actividades administrativas', 'hint' => 'Proceso de entrega', 'tabs' => [
         'revisiones_ocupacion' => '',
         'inventarios_entrega' => '',
+        'actas_entrega' => '',
       ]],
       ['label' => 'Actividades administrativas', 'hint' => 'Créditos', 'tabs' => [
         'credito_propietario' => '',

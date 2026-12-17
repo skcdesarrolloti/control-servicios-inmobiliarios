@@ -988,22 +988,30 @@ trait HandlesInventoryActions
   public function ajax_handler_delivery_process_list(): void
   {
     $this->verifyCsrf();
-    $inventories = (string) ($_POST['kind'] ?? '') === 'inventarios';
-    if (!$this->canAccessDashboardTab($inventories ? 'inventarios_entrega' : 'revisiones_ocupacion')) {
+    $kind = (string) ($_POST['kind'] ?? '');
+    $inventories = $kind === 'inventarios';
+    $acts = $kind === 'actas';
+    if (!$this->canAccessDashboardTab($acts ? 'actas_entrega' : ($inventories ? 'inventarios_entrega' : 'revisiones_ocupacion'))) {
       $this->jsonFail('No tienes permiso para ver este listado.');
     }
-    $table = $this->db->table($inventories ? 'jet_cct_inventario' : 'jet_cct_revision_entrega');
+    $table = $this->db->table($acts ? 'jet_cct_actas_de_entrega' : ($inventories ? 'jet_cct_inventario' : 'jet_cct_revision_entrega'));
     $contracts = $this->db->table('jet_cct_contratos_arrendamiento');
-    $columns = $inventories
-      ? ['_ID', 'fecha', 'cct_created', 'tipo_inventario', 'categoria_inventario', 'contrato', 'inmueble', 'direccion', 'arrendatario', 'propietario', 'tipo_de_inmueble', 'cantidad_habitaciones', 'cantidad_banos', 'id_ticket', 'creador']
-      : ['_ID', 'fecha', 'cct_created', 'contrato', 'inmueble', 'direccion', 'tip_inm', 'habitaciones', 'banos', 'destinatario', 'id_ticket', 'creador'];
-    // El estado de la firma (si ya existe la columna) oculta Editar en los inventarios firmados.
-    if ($inventories && $this->inventorySchema()->columnExists($table, 'estado_firma')) {
+    $columns = $acts
+      ? ['_ID', 'fecha', 'fecha_entrega', 'cct_created', 'contrato', 'inmueble', 'direccion', 'arrendatario', 'propietario', 'id_ticket', 'creador']
+      : ($inventories
+        ? ['_ID', 'fecha', 'cct_created', 'tipo_inventario', 'categoria_inventario', 'contrato', 'inmueble', 'direccion', 'arrendatario', 'propietario', 'tipo_de_inmueble', 'cantidad_habitaciones', 'cantidad_banos', 'id_ticket', 'creador']
+        : ['_ID', 'fecha', 'cct_created', 'contrato', 'inmueble', 'direccion', 'tip_inm', 'habitaciones', 'banos', 'destinatario', 'id_ticket', 'creador']);
+    // El estado de la firma (si ya existe la columna) se muestra y oculta Editar en los inventarios firmados.
+    $signature = ($inventories || $acts) && $this->inventorySchema()->columnExists($table, 'estado_firma');
+    if ($signature) {
       $columns[] = 'estado_firma';
+      if ($this->inventorySchema()->columnExists($table, 'firmante_nombre')) {
+        $columns[] = 'firmante_nombre';
+      }
     }
     // Propietario y arrendatario: los del registro y, si faltan (las revisiones no guardan arrendatario), los del contrato.
-    $owner = $inventories ? 't.`propietario`' : 't.`destinatario`';
-    $tenant = $inventories ? "COALESCE(NULLIF(t.`arrendatario`, ''), c.`arrendatario`)" : 'c.`arrendatario`';
+    $owner = $inventories || $acts ? 't.`propietario`' : 't.`destinatario`';
+    $tenant = $inventories || $acts ? "COALESCE(NULLIF(t.`arrendatario`, ''), c.`arrendatario`)" : 'c.`arrendatario`';
     $text = static fn(string $key): string => mb_substr(trim(strip_tags(wp_unslash((string) ($_POST[$key] ?? '')))), 0, 120, 'UTF-8');
     $where = ["COALESCE(t.`cct_status`, 'publish') = 'publish'"];
     $args = [];
@@ -1044,6 +1052,15 @@ trait HandlesInventoryActions
         }
       }
     }
+    $firma = $text('firma');
+    if ($signature && in_array($firma, ['No enviado', 'Enviado', 'Firmado', 'Anulado'], true)) {
+      if ($firma === 'No enviado') {
+        $where[] = "COALESCE(t.`estado_firma`, '') IN ('', 'No enviado')";
+      } else {
+        $where[] = 't.`estado_firma` = ?';
+        $args[] = $firma;
+      }
+    }
     foreach (['desde' => '>=', 'hasta' => '<='] as $field => $operator) {
       $date = $text($field);
       if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1) {
@@ -1066,9 +1083,11 @@ trait HandlesInventoryActions
       error_log('[proceso-entrega] ' . $error->getMessage());
       $this->jsonFail('No se pudo cargar el listado.');
     }
-    $html = $inventories
+    $html = $acts
+      ? DeliveryProcessView::acts($rows, ['manage' => $this->canUseDashboardAction('inventory_manage')], $page, $pages, $total, static fn(int $id): string => self::deliveryActPublicUrl($id), static fn(int $id): string => self::signedDeliveryActPublicUrl($id))
+      : ($inventories
       ? DeliveryProcessView::inventories($rows, ['manage' => $this->canUseDashboardAction('inventory_manage')], $page, $pages, $total, static fn(int $id): string => self::inventoryPublicUrl($id), static fn(int $id): string => self::signedInventoryPublicUrl($id))
-      : DeliveryProcessView::reviews($rows, ['manage' => $this->canUseDashboardAction('delivery_review_manage')], $page, $pages, $total, static fn(int $id): string => self::deliveryReviewPublicUrl($id), static fn(int $id): string => self::signedDeliveryReviewPublicUrl($id));
+      : DeliveryProcessView::reviews($rows, ['manage' => $this->canUseDashboardAction('delivery_review_manage')], $page, $pages, $total, static fn(int $id): string => self::deliveryReviewPublicUrl($id), static fn(int $id): string => self::signedDeliveryReviewPublicUrl($id)));
     $this->jsonOk(['html' => $html, 'total' => $total]);
   }
 

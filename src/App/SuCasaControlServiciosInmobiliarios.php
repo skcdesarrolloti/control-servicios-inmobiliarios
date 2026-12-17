@@ -444,6 +444,7 @@ final class SuCasaControlServiciosInmobiliarios
       'hojas_cierre' => 'Hojas de Cierre',
       'revisiones_ocupacion' => 'Revisiones antes de la ocupación',
       'inventarios_entrega' => 'Inventarios',
+      'actas_entrega' => 'Actas de entrega',
       'metricas_casos' => 'Casos',
       'metricas_cotizaciones' => 'Cotizaciones',
       'metricas_preventivas' => 'Revisión preventiva',
@@ -998,7 +999,7 @@ final class SuCasaControlServiciosInmobiliarios
         }
       }
       // Proceso de entrega es nuevo: mientras no se guarden permisos que lo conozcan, lo ve quien ve los casos de entrega.
-      foreach (['revisiones_ocupacion', 'inventarios_entrega'] as $deliveryTab) {
+      foreach (['revisiones_ocupacion', 'inventarios_entrega', 'actas_entrega'] as $deliveryTab) {
         if (!in_array($deliveryTab, $knownTabs, true) && in_array('entrega', (array) $raw[$cargo], true)) {
           $raw[$cargo] = array_merge((array) $raw[$cargo], [$deliveryTab]);
         }

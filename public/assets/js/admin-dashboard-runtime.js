@@ -15006,6 +15006,9 @@
       if (panelId === "scm-panel-inventarios-entrega") {
         return "inventarios_entrega";
       }
+      if (panelId === "scm-panel-actas-entrega") {
+        return "actas_entrega";
+      }
       return "";
     }
 
@@ -27695,7 +27698,7 @@
         }
         if (
           activeAdministrativePanel &&
-          (administrativeKey === "revisiones_ocupacion" || administrativeKey === "inventarios_entrega")
+          (administrativeKey === "revisiones_ocupacion" || administrativeKey === "inventarios_entrega" || administrativeKey === "actas_entrega")
         ) {
           var deliveryProcessModule = activeAdministrativePanel.querySelector("[data-delivery-process]");
           if (deliveryProcessModule) {

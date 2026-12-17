@@ -8,7 +8,9 @@ el mismo CCT `inventario` con las mismas claves de fila, así que los inventario
 - **Caso de entrega**: *Acciones del caso → Complementarias → Crear o gestionar inventario*. Si el caso aún no tiene
   revisión antes de la ocupación, el formulario lo avisa (no bloquea); cuando la revisión se registre, el inventario y su
   reporte quedan enlazados a ella.
-- **Actividades administrativas → Proceso de entrega**: listados de *Revisiones antes de la ocupación* e *Inventarios*
+- **Actividades administrativas → Proceso de entrega**: listados de *Revisiones antes de la ocupación*, *Inventarios* y
+  *Actas de entrega* (estas con la fecha de entrega, el estado de la firma y **Gestionar**, que abre el acta del caso para
+  editarla o enviarla a firma; permiso de pestaña `actas_entrega`)
   (ver y editar en popup, los dos). Filtros por contrato, inmueble SIMI y caso (número exacto), propietario, arrendatario,
   funcionario y fechas; contrato, propietario y arrendatario que falten en el registro se toman del contrato (`id_contrato`).
   En la búsqueda y los filtros de texto, `%` y `_` se buscan como texto (`Database::escapeLike`), no como comodines.

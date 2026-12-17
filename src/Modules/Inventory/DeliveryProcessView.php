@@ -6,7 +6,7 @@ namespace SCM\Modules\Inventory;
 
 use SCM\Modules\Pending\PublicServicesUi as UI;
 
-/** Actividades administrativas › Proceso de entrega: listados de revisiones antes de la ocupación e inventarios. */
+/** Actividades administrativas › Proceso de entrega: listados de revisiones antes de la ocupación, inventarios y actas de entrega. */
 final class DeliveryProcessView
 {
   private const TH = '!sp-text-left !sp-text-[9px] !sp-uppercase !sp-tracking-wide !sp-font-bold !sp-text-service-muted !sp-px-3 !sp-py-4 !sp-border-x-0 !sp-border-y !sp-border-solid !sp-border-slate-200';
@@ -18,10 +18,13 @@ final class DeliveryProcessView
   {
     $ui = UI::class;
     $inventories = $kind === 'inventarios';
-    $title = $inventories ? 'Inventarios' : 'Revisiones antes de la ocupación';
-    $description = $inventories
-      ? 'Inventarios del inmueble elaborados en los casos de entrega y recibo. Consulta el documento o edítalo sin abrir el caso.'
-      : 'Revisiones del inmueble hechas antes de la ocupación en los casos de entrega. Consulta el informe o edítala sin abrir el caso.';
+    $acts = $kind === 'actas';
+    $title = $acts ? 'Actas de entrega' : ($inventories ? 'Inventarios' : 'Revisiones antes de la ocupación');
+    $description = $acts
+      ? 'Actas de entrega de los inmuebles (cierran el caso como Entregado). Consulta el acta y su firma, edítala o envíala a firma sin abrir el caso.'
+      : ($inventories
+        ? 'Inventarios del inmueble elaborados en los casos de entrega y recibo. Consulta el documento o edítalo sin abrir el caso.'
+        : 'Revisiones del inmueble hechas antes de la ocupación en los casos de entrega. Consulta el informe o edítala sin abrir el caso.');
     $field = static fn(string $label, string $control, string $wrap = ''): string => '<label class="!sp-block ' . $wrap . '"><span class="' . $ui::LABEL . '">' . self::e($label) . '</span>' . $control . '</label>';
     $input = static fn(string $name, string $type, string $placeholder = ''): string => '<input class="' . $ui::INPUT . '" name="' . $name . '" type="' . $type . '"' . ($placeholder !== '' ? ' placeholder="' . self::e($placeholder) . '"' : '') . ($type === 'search' ? '' : ' autocomplete="off"') . '>';
     $select = static function (string $name, array $options, string $empty) use ($ui): string {
@@ -39,16 +42,19 @@ final class DeliveryProcessView
       . $field('Caso', $input('caso', 'text', 'Ej: 11200'))
       . $field('Propietario', $input('propietario', 'text', 'Nombre del propietario…'))
       . $field('Arrendatario', $input('arrendatario', 'text', 'Nombre del arrendatario…'))
-      . $field($inventories ? 'Elaborado por' : 'Realizada por', $input('funcionario', 'text', 'Nombre del funcionario…'));
+      . $field($inventories ? 'Elaborado por' : ($acts ? 'Elaborada por' : 'Realizada por'), $input('funcionario', 'text', 'Nombre del funcionario…'));
     if ($inventories) {
       $filters .= $field('Tipo de inventario', $select('tipo', ['Nuevo', 'Anterior'], 'Todos'))
         . $field('Categoría', $select('categoria', ['No amoblado', 'Amoblado'], 'Todas'));
+    }
+    if ($inventories || $acts) {
+      $filters .= $field('Firma', $select('firma', ['No enviado', 'Enviado', 'Firmado', 'Anulado'], 'Todas'));
     }
     $filters .= $field('Desde', $input('desde', 'date')) . $field('Hasta', $input('hasta', 'date')) . $field('Registros por página', $perPage);
 
     return '<div class="!sp-font-sans !sp-text-service-navy !sp-bg-service-background !sp-p-3 sm:!sp-p-5 !sp-space-y-5" data-delivery-process="' . self::e($kind) . '" data-action="' . self::e($action) . '">'
       . '<header class="' . $ui::CARD . ' !sp-p-5 !sp-flex !sp-flex-wrap !sp-items-center !sp-justify-between !sp-gap-4">'
-      . '<div class="!sp-flex !sp-items-center !sp-gap-3"><span class="!sp-p-2.5 !sp-bg-amber-50 !sp-rounded-xl !sp-border !sp-border-solid !sp-border-amber-200">' . $ui::icon($inventories ? 'document' : 'building', '!sp-w-6 !sp-h-6') . '</span>'
+      . '<div class="!sp-flex !sp-items-center !sp-gap-3"><span class="!sp-p-2.5 !sp-bg-amber-50 !sp-rounded-xl !sp-border !sp-border-solid !sp-border-amber-200">' . $ui::icon($acts ? 'check' : ($inventories ? 'document' : 'building'), '!sp-w-6 !sp-h-6') . '</span>'
       . '<div><p class="!sp-m-0 !sp-text-[9px] !sp-font-bold !sp-uppercase !sp-tracking-wide !sp-text-service-muted">Proceso de entrega</p><h2 class="!sp-m-0 !sp-text-xl !sp-font-bold !sp-text-service-navy">' . self::e($title) . '</h2>'
       . '<p class="!sp-m-0 !sp-mt-1 !sp-text-xs !sp-text-service-muted">' . self::e($description) . '</p></div></div>'
       . '<div class="!sp-text-right !sp-border-y-0 !sp-border-r-0 !sp-border-l !sp-border-solid !sp-border-slate-200 !sp-pl-4"><strong class="!sp-text-xl" data-delivery-process-total>·</strong><p class="!sp-m-0 !sp-text-[9px] !sp-uppercase !sp-text-service-muted">Registros encontrados</p></div>'
@@ -76,7 +82,7 @@ final class DeliveryProcessView
       $category = self::clean($row['categoria_inventario'] ?? '');
       $categoryBadge = $category === '' ? '' : '<span class="!sp-inline-flex !sp-px-2 !sp-py-0.5 !sp-rounded-full !sp-border !sp-border-solid !sp-text-[9px] !sp-font-semibold ' . ($category === 'Amoblado' ? '!sp-bg-violet-50 !sp-border-violet-200 !sp-text-violet-800' : '!sp-bg-white !sp-border-slate-200 !sp-text-service-muted') . '">' . self::e($category) . '</span>';
       $detail = '<div class="!sp-flex !sp-flex-wrap !sp-gap-1">' . $typeBadge . $categoryBadge . '</div>'
-        . self::propertyFacts(self::clean($row['tipo_de_inmueble'] ?? ''), $row['cantidad_habitaciones'] ?? '', $row['cantidad_banos'] ?? '');
+        . self::propertyFacts(self::clean($row['tipo_de_inmueble'] ?? ''), $row['cantidad_habitaciones'] ?? '', $row['cantidad_banos'] ?? '') . self::signatureBadge($row);
       $actions = self::viewButton((string) $viewUrl($id), 'Inventario #' . $id) . self::copyButton($shareUrl, $id)
         . ($can['manage'] && $ticket > 0 && self::clean($row['estado_firma'] ?? '') !== 'Firmado' ? self::editButton($id, $ticket, 'inventario') : '');
       $body .= self::row($id, $row, $ticket, self::first([$row['propietario'] ?? '', $row['c_propietario'] ?? '']), self::first([$row['arrendatario'] ?? '', $row['c_arrendatario'] ?? '']), $detail, $actions);
@@ -97,6 +103,37 @@ final class DeliveryProcessView
       $body .= self::row($id, $row, $ticket, self::first([$row['destinatario'] ?? '', $row['c_propietario'] ?? '']), self::clean($row['c_arrendatario'] ?? ''), $detail, $actions);
     }
     return self::table(['Revisión', 'Caso', 'Inmueble y contrato', 'Partes', 'Inmueble revisado', 'Acciones'], $body, $page, $pages, $total, 'revisiones');
+  }
+
+  /** @param list<array<string,mixed>> $rows @param array{manage:bool} $can */
+  public static function acts(array $rows, array $can, int $page, int $pages, int $total, callable $viewUrl, ?callable $shareUrl = null): string
+  {
+    $body = '';
+    foreach ($rows as $row) {
+      $id = (int) $row['_ID'];
+      $ticket = (int) ($row['id_ticket'] ?? 0);
+      $delivery = \SCM\Modules\DeliveryAct\DeliveryDate::long($row['fecha_entrega'] ?? '');
+      $detail = '<span class="!sp-block !sp-font-semibold">' . self::e($delivery !== '' ? $delivery : 'Sin fecha de entrega') . '</span>'
+        . '<small class="' . self::MUTED . '">Fecha de entrega</small>' . self::signatureBadge($row);
+      // Gestionar abre el acta del caso: ver, editar (si no está firmada) y enviar a firma.
+      $actions = self::viewButton((string) $viewUrl($id), 'Acta de entrega #' . $id) . self::copyButton($shareUrl, $id)
+        . ($can['manage'] && $ticket > 0 ? '<button type="button" class="' . UI::SECONDARY . ' !sp-text-[10px] !sp-whitespace-nowrap" data-delivery-process-edit="' . $id . '" data-edit-kind="acta" data-ticket-pk="' . $ticket . '">' . UI::icon('edit', '!sp-w-3 !sp-h-3') . 'Gestionar</button>' : '');
+      $body .= self::row($id, $row, $ticket, self::first([$row['propietario'] ?? '', $row['c_propietario'] ?? '']), self::first([$row['arrendatario'] ?? '', $row['c_arrendatario'] ?? '']), $detail, $actions);
+    }
+    return self::table(['Acta', 'Caso', 'Inmueble y contrato', 'Partes', 'Entrega y firma', 'Acciones'], $body, $page, $pages, $total, 'actas');
+  }
+
+  /** Estado de la firma (inventario o acta). @param array<string,mixed> $row */
+  private static function signatureBadge(array $row): string
+  {
+    if (!array_key_exists('estado_firma', $row)) {
+      return '';
+    }
+    $state = self::clean($row['estado_firma'] ?? '') ?: 'No enviado';
+    $tone = ['Firmado' => '!sp-bg-emerald-50 !sp-border-emerald-200 !sp-text-emerald-800', 'Enviado' => '!sp-bg-sky-50 !sp-border-sky-200 !sp-text-sky-800', 'Anulado' => '!sp-bg-rose-50 !sp-border-rose-200 !sp-text-rose-800'][$state] ?? '!sp-bg-slate-100 !sp-border-slate-200 !sp-text-slate-700';
+    $who = self::clean($row['firmante_nombre'] ?? '');
+    return '<span class="!sp-inline-flex !sp-mt-1.5 !sp-px-2 !sp-py-0.5 !sp-rounded-full !sp-border !sp-border-solid !sp-text-[9px] !sp-font-bold ' . $tone . '">Firma: ' . self::e($state === 'Enviado' ? 'Pendiente' : $state) . '</span>'
+      . ($who !== '' && $state !== 'No enviado' ? '<small class="' . self::MUTED . '">' . self::e($who) . '</small>' : '');
   }
 
   /** @param array<string,mixed> $row */

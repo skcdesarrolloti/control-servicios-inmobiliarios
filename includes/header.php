@@ -300,6 +300,8 @@ if (empty($current_page) || $current_page === 'tickets') {
     $current_page = 'revisiones_ocupacion';
   } elseif (in_array($tabParam, ['inventarios_entrega', 'scm-panel-inventarios-entrega'], true)) {
     $current_page = 'inventarios_entrega';
+  } elseif (in_array($tabParam, ['actas_entrega', 'scm-panel-actas-entrega'], true)) {
+    $current_page = 'actas_entrega';
   } elseif (in_array($tabParam, ['liquidacion', 'liquidador', 'liquidador_servicios_publicos', 'scm-panel-liquidador-servicios-publicos'], true)) {
     $current_page = 'liquidador_servicios_publicos';
   } elseif (in_array($tabParam, ['contratos', 'contratos-arrendamiento', 'contratos_arrendamiento', 'scm-panel-contratos-arrendamiento'], true)) {
@@ -529,7 +531,7 @@ $rawNavItems = [
         'description' => 'Revisiones de los casos de entrega',
         'group' => 'Proceso de Entrega',
         'group_icon' => 'key',
-        'group_description' => 'Revisiones e inventarios de entrega',
+        'group_description' => 'Revisiones, inventarios y actas de entrega',
         'panel_id' => 'scm-panel-actividades-administrativas',
         'admin_sub_target' => 'scm-panel-revisiones-ocupacion',
         'admin_activity_key' => 'revisiones_ocupacion',
@@ -549,6 +551,19 @@ $rawNavItems = [
         'url' => $baseUrl . '/index.php?tab=inventarios_entrega',
         'icon' => 'inventory_2',
         'perms' => ['inventarios_entrega'],
+      ],
+      'actas_entrega' => [
+        'key' => 'actas_entrega',
+        'label' => 'Actas de entrega',
+        'description' => 'Actas de entrega y su firma',
+        'group' => 'Proceso de Entrega',
+        'group_icon' => 'key',
+        'panel_id' => 'scm-panel-actividades-administrativas',
+        'admin_sub_target' => 'scm-panel-actas-entrega',
+        'admin_activity_key' => 'actas_entrega',
+        'url' => $baseUrl . '/index.php?tab=actas_entrega',
+        'icon' => 'assignment_turned_in',
+        'perms' => ['actas_entrega'],
       ],
       'servicios_publicos_pendientes' => [
         'key' => 'servicios_publicos_pendientes',
