@@ -159,3 +159,11 @@ sin hora.
 `php tests/delivery-signature-check.php`: firmante, huella, envío, edición y reenvío, código, firma, PDF, certificado,
 anulación, bloqueo del firmado, acta nativa completa y su vista, sobre SQLite con mensajes y PDF falsos.
 `php tests/inventory-flow-check.php`: el inventario firmado no se edita ni se elimina; eliminar uno enviado anula el envío.
+
+## Casos de prueba para practicar
+
+`php bin/entregas-prueba.php crear` arma 2 juegos completos (inmueble de prueba con ficha de WordPress en borrador, caso
+del cliente de Royner Guardo, estudio aprobado, contrato "Por entregar" y caso de entrega de Libia Correa Rivera), con
+"PRUEBA" en asuntos y nombres y los contactos de Royner para recibir enlaces y códigos. `ver` muestra lo creado y lo que el
+proceso generó; `borrar --confirmar` borra todo eso (revisiones, inventarios, actas, cobros, historiales, firmas y
+borradores). Sin `storage/data/entregas-prueba.json` los encuentra por su marca de prueba.

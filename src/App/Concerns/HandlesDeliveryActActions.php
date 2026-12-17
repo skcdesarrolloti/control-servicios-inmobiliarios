@@ -505,7 +505,8 @@ trait HandlesDeliveryActActions
       'fecha_actualizacion' => $now, 'cct_modified' => $nowSql,
     ]), ['_ID' => $ticketId]);
 
-    $clientTicket = (int) $this->correctiveReviewDigits($ticket['id_ticket_cliente'] ?? '');
+    // El caso del cliente está en el contrato (id_ticket_cliente); los casos de entrega no tienen esa columna.
+    $clientTicket = (int) $this->correctiveReviewDigits($this->correctiveReviewFirstText([$ticket['id_ticket_cliente'] ?? '', $context['contract']['id_ticket_cliente'] ?? '']));
     if ($clientTicket > 0) {
       if ($schema->tableExists($history)) {
         $this->db->insert($history, $schema->filterTableData($history, $common + [
