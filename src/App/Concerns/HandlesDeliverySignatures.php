@@ -6,6 +6,7 @@ namespace SCM\App\Concerns;
 
 use SCM\Core\Auth;
 use SCM\Modules\DeliverySignature\DeliverySignature;
+use SCM\Support\PhotoRecordLink;
 use SCM\Support\SchemaInspector;
 
 /**
@@ -53,6 +54,39 @@ trait HandlesDeliverySignatures
     return $voided !== null ? ' Se anuló su envío a firma: el enlace de quien firma dejó de servir.' : '';
   }
 
+  /**
+   * Contrato, inmueble SIMI y registro fotográfico que el documento tiene en "No asignado" y su contrato ya tiene
+   * asignados (el documento se hizo antes de asignar el contrato). Devuelve las columnas a actualizar.
+   * @param array<string,mixed> $row @return array<string,string>
+   */
+  private function deliverySignatureAssignmentFromContract(array $row): array
+  {
+    if (DeliverySignature::missingAssignment($row) === []) return [];
+    $contractId = (int) $this->correctiveReviewDigits($row['id_contrato'] ?? '');
+    if ($contractId <= 0) return [];
+    try {
+      $contract = $this->db->getRow("SELECT `contrato`, `inmueble`, `registro_fotografico` FROM `{$this->db->table('jet_cct_contratos_arrendamiento')}` WHERE `_ID` = ? LIMIT 1", [$contractId]);
+    } catch (\Throwable $error) {
+      error_log('[firma-entrega] contrato #' . $contractId . ': ' . $error->getMessage());
+      return [];
+    }
+    if (!is_array($contract)) return [];
+    $update = [];
+    foreach (['contrato', 'inmueble'] as $field) {
+      $value = trim((string) ($contract[$field] ?? ''));
+      if (!DeliverySignature::assigned((string) ($row[$field] ?? '')) && DeliverySignature::assigned($value)) $update[$field] = $value;
+    }
+    $photos = trim((string) ($contract['registro_fotografico'] ?? ''));
+    if (!PhotoRecordLink::isUrl((string) ($row['registro_fotografico'] ?? '')) && PhotoRecordLink::isUrl($photos)) $update['registro_fotografico'] = $photos;
+    return $update;
+  }
+
+  /** Lo que le falta asignar al documento, contando lo que ya tiene su contrato. @param array<string,mixed> $row @return list<string> */
+  private function deliverySignatureMissingAssignment(array $row): array
+  {
+    return DeliverySignature::missingAssignment($this->deliverySignatureAssignmentFromContract($row) + $row);
+  }
+
   /** @param array<string,mixed> $row @return array{state:string,row:array<string,mixed>|null,sent:bool,signed:bool,changed:bool,expired:bool} */
   private function deliverySignatureStatus(string $doc, array $row): array
   {
@@ -71,6 +105,7 @@ trait HandlesDeliverySignatures
       return '';
     }
     $sent = $status['row'];
+    $missing = $status['signed'] ? [] : $this->deliverySignatureMissingAssignment($row);
     $stateText = $status['sent'] ? 'Pendiente de firma' . ($status['expired'] ? ' (enlace vencido)' : '') : ($status['legacy'] ? 'Firmado (proceso anterior)' : $status['state']);
     $tone = $status['signed'] ? 'is-signed' : ($status['sent'] ? 'is-sent' : ($status['state'] === DeliverySignature::WITHDRAWN ? 'is-withdrawn' : 'is-pending'));
     $html = '<div class="scm-esign" data-esign-doc="' . $h($doc) . '">'
@@ -84,13 +119,15 @@ trait HandlesDeliverySignatures
     } elseif ($status['signed']) {
       $html .= '<button type="button" class="scm-acta-button scm-acta-secondary" data-scm-open-iframe data-iframe-url="' . $h($this->deliverySignatureService()->staffUrl((int) $sent['id']) . '&format=pdf&inline=1') . '" data-iframe-title="' . $h(DeliverySignature::label($doc, (int) $id) . ' firmado') . '">Ver PDF firmado</button>';
     } elseif ($status['sent']) {
-      $html .= '<button type="button" class="scm-acta-button scm-acta-secondary" data-esign-open="resend" data-esign-id="' . $h($id) . '">Reenviar o cambiar firmante</button>'
+      $html .= '<button type="button" class="scm-acta-button scm-acta-secondary" data-esign-open="resend" data-esign-id="' . $h($id) . '"' . ($missing !== [] ? ' disabled' : '') . '>Reenviar o cambiar firmante</button>'
         . '<button type="button" class="scm-acta-button scm-acta-danger" data-esign-void="' . $h($id) . '">Anular envío</button>';
     } else {
-      $html .= '<button type="button" class="scm-acta-button" data-esign-open="send" data-esign-id="' . $h($id) . '">Enviar a firma</button>';
+      $html .= '<button type="button" class="scm-acta-button" data-esign-open="send" data-esign-id="' . $h($id) . '"' . ($missing !== [] ? ' disabled' : '') . '>Enviar a firma</button>';
     }
     $html .= '</span>';
-    if ($status['changed']) {
+    if ($missing !== []) {
+      $html .= '<small class="scm-esign-warning">Para enviarlo a firma falta asignar ' . $h(count($missing) > 1 ? implode(', ', array_slice($missing, 0, -1)) . ' y ' . end($missing) : $missing[0]) . ' (está en «No asignado»). Se toman del contrato cuando lo asignen' . ($doc === 'inventario' ? ', o edita el inventario' : '') . '.</small>';
+    } elseif ($status['changed']) {
       $html .= '<small class="scm-esign-warning">Se editó después de enviarlo a firma: reenvíalo para que quien firma vea los cambios.</small>';
     } elseif ($status['expired']) {
       $html .= '<small class="scm-esign-warning">El enlace venció sin firmar: reenvíalo.</small>';
@@ -148,14 +185,23 @@ trait HandlesDeliverySignatures
    */
   private function deliverySignatureSend(string $doc, array $row, array $ticket, ?array $receiver = null, ?array $channels = null): array
   {
+    // Lo que quedó en «No asignado» y el contrato ya tiene asignado se toma del contrato; si aún falta, no se envía.
+    $id = (int) $row['_ID'];
+    $filled = $this->deliverySignatureAssignmentFromContract($row);
+    if (($missing = DeliverySignature::missingAssignment($filled + $row)) !== []) throw new \DomainException(DeliverySignature::missingAssignmentMessage($doc, $id, $missing));
+    if ($filled !== []) {
+      $table = $this->db->table(DeliverySignature::DOCS[$doc]['table']);
+      $this->db->update($table, $filled + ['cct_modified' => date('Y-m-d H:i:s')], ['_ID' => $id]);
+      $row = $filled + $row;
+    }
     $receiver ??= DeliverySignature::receiverFromInput($_POST);
     $channels ??= array_values(array_filter((array) ($_POST['canales'] ?? ['email']), 'is_string'));
     $actor = $this->ticketCompletionActor();
     $result = $this->deliverySignatureService()->send($doc, $row, $ticket, $receiver, $channels, $actor);
-    $id = (int) $row['_ID'];
     $label = $doc === 'acta' ? 'el acta de entrega #' . $id : 'el inventario #' . $id;
     $sentBy = array_keys(array_filter($result['queued']));
-    $this->deliverySignatureHistory($doc, $id, $ticket, $actor, ($result['resent'] ? 'Se reenvió ' : 'Se envió ') . $label . ' a firma a ' . $receiver['nombre'] . ' (documento ' . $receiver['documento'] . ')' . ($sentBy !== [] ? ' por ' . implode(' y ', array_map(static fn(string $c): string => $c === 'email' ? 'correo' : 'WhatsApp', $sentBy)) : '') . '.');
+    $this->deliverySignatureHistory($doc, $id, $ticket, $actor, ($result['resent'] ? 'Se reenvió ' : 'Se envió ') . $label . ' a firma a ' . $receiver['nombre'] . ' (documento ' . $receiver['documento'] . ')' . ($sentBy !== [] ? ' por ' . implode(' y ', array_map(static fn(string $c): string => $c === 'email' ? 'correo' : 'WhatsApp', $sentBy)) : '') . '.'
+      . ($filled !== [] ? ' Estaban en «No asignado» y se tomaron del contrato: ' . implode(', ', array_map(static fn(string $k): string => ['contrato' => 'contrato', 'inmueble' => 'inmueble SIMI', 'registro_fotografico' => 'registro fotográfico'][$k] ?? $k, array_keys($filled))) . '.' : ''));
     if ($sentBy === []) {
       return ['message' => 'Quedó listo para firma, pero no se pudo encolar el mensaje a ' . $receiver['nombre'] . '. Revisa su correo o celular y reenvíalo.'];
     }
@@ -207,6 +253,7 @@ trait HandlesDeliverySignatures
   {
     if ($operation === 'sign_form') {
       $this->deliverySignatureGuardChange($doc, $row, 'reenviar');
+      if (($missing = $this->deliverySignatureMissingAssignment($row)) !== []) throw new \DomainException(DeliverySignature::missingAssignmentMessage($doc, (int) ($row['_ID'] ?? 0), $missing));
       $mode = (string) ($_POST['mode'] ?? 'send');
       return ['result' => [], 'form' => $this->renderDeliverySignatureForm($doc, $row, $mode === 'resend' ? 'resend' : 'send')];
     }

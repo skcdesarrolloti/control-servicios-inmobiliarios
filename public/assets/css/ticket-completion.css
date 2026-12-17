@@ -199,3 +199,10 @@
 .scm-acta-status[data-acta-status="pending"] { background: #fff7ed; color: #9a3412; }
 .scm-acta-status[data-acta-status="signed"] { background: #ecfdf5; color: #065f46; }
 .scm-acta-status:is([data-acta-status="archived"], [data-acta-status="cancelled"]) { background: #f1f5f9; color: #475569; }
+
+/* Aviso cuando el enlace de firma se abre dentro de WhatsApp (u otra app): SCM\Support\InAppBrowser. */
+.scm-inapp { box-sizing: border-box; font-family: 'SCM Acta Sans', Arial, sans-serif; max-width: 960px; margin: 0 auto 14px; padding: 14px 16px; border: 1px solid #f5c26b; border-radius: 6px; background: #fff8eb; color: #5c3b00; font-size: 14px; line-height: 1.5; }
+.scm-inapp strong { display: block; margin-bottom: 4px; color: #3d2700; }
+.scm-inapp p { margin: 0 0 10px; }
+.scm-inapp .scm-inapp-open { display: inline-block; margin: 2px 0 10px; padding: 10px 18px; border-radius: 6px; background: #10264a; color: #fff; font-weight: 700; text-decoration: none; }
+@media print { .scm-inapp { display: none !important; } }

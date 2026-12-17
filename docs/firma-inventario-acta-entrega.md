@@ -21,7 +21,8 @@ eSignatures (que nunca llegó a usarse: ningún documento se envió por ahí). F
    enlace `intent://`, Safari en iPhone con `x-safari-https://`; si no funciona, el menú ⋮/··· › Abrir en el navegador). Si
    quien firma cierra la página para ver el código y vuelve a abrir el enlace, no pierde nada: la página dice que el código
    ya se envió (y hasta qué hora vale) y el nombre y el documento escritos quedan guardados en su teléfono
-   (`data-acta-remember`, se borran al firmar).
+   (`data-acta-remember`, se borran al firmar). El aviso y el texto del código salen de `SCM\Support\InAppBrowser` (estilos
+   `.scm-inapp` en `ticket-completion.css`), que también usa el acta de satisfacción (`ticket-acta.php`).
 3. Pide un **código de 6 dígitos** al contacto guardado (correo, o WhatsApp con la plantilla de código del acta de
    satisfacción). Vence en 10 minutos; máximo 5 solicitudes y 5 intentos fallidos por hora. Solo se guarda su HMAC.
 4. Escribe su **nombre** exactamente como aparece, su **número de documento** (debe coincidir; se ignoran puntos, espacios
@@ -37,6 +38,16 @@ funcionarios de **Notificaciones internas › Entregas › Inventario o acta de 
 
 Es firma electrónica con nombre, documento, verificación de contacto y aceptación expresa, igual que el acta de
 satisfacción y el pagaré; no es firma digital certificada.
+
+## Sin «No asignado»
+
+No se envía a firma (ni el inventario ni el acta, tampoco el envío automático al crear el acta ni el reenvío) si el
+**contrato**, el **inmueble SIMI** o el **registro fotográfico** (enlace de Drive) están en «No asignado» o vacíos: así no
+queda firmado sin esos datos. Si el documento los tiene en «No asignado» pero su contrato (`id_contrato`) ya los tiene
+asignados, al enviarlo se copian del contrato al documento (y el historial lo dice). Si aún faltan, el botón **Enviar a
+firma** sale desactivado con el aviso de lo que falta y el servidor lo rechaza (`DeliverySignature::missingAssignment`,
+validado en `deliverySignatureSend`, en `sign_form` y en `DeliverySignature::send`). En el acta, el envío automático deja
+el acta guardada y el mensaje dice qué falta.
 
 ## Primero el inventario, después el acta
 

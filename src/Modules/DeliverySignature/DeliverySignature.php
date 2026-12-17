@@ -15,6 +15,7 @@ use SCM\Support\EmailQueue;
 use SCM\Support\EmailTemplate;
 use SCM\Support\HtmlPdfRenderer;
 use SCM\Support\InternalNotificationRecipients;
+use SCM\Support\PhotoRecordLink;
 use SCM\Support\SchemaInspector;
 use SCM\Support\SharedNotificationsBridge;
 use SCM\Support\SmsQueue;
@@ -138,30 +139,32 @@ final class DeliverySignature
     return $receiver;
   }
 
-  /**
-   * ¿El enlace se abrió dentro de una app (navegador interno de WhatsApp, Facebook, Instagram…)? Ahí, para ver el código
-   * hay que salir del documento. Devuelve 'whatsapp', 'app' o '' (navegador normal).
-   */
-  public static function inAppBrowser(string $userAgent): string
+  /** ¿Dato asignado? Ni vacío ni "No asignado" (contrato, inmueble). */
+  public static function assigned(string $value): bool
   {
-    if (stripos($userAgent, 'WhatsApp') !== false) return 'whatsapp';
-    if (preg_match('/FBAN|FBAV|FB_IAB|Instagram|Line\/|; wv\)/i', $userAgent) === 1) return 'app';
-    // iPhone/iPad: las vistas web de las apps no traen "Safari/" en el agente.
-    if (preg_match('/iPhone|iPad|iPod/i', $userAgent) === 1 && stripos($userAgent, 'Safari/') === false) return 'app';
-    return '';
+    $value = trim($value);
+    return $value !== '' && $value !== '0' && preg_match('/^no\s*asignad[oa]$/iu', $value) !== 1;
   }
 
-  /** Enlace que pide abrir la página en el navegador del teléfono: Chrome en Android, Safari en iPhone. */
-  public static function externalBrowserUrl(string $url, string $userAgent): string
+  /**
+   * Lo que falta para enviarlo a firma: el contrato, el inmueble SIMI y el enlace del registro fotográfico. Las revisiones
+   * e inventarios hechos antes de asignar el contrato quedan en "No asignado", y así no se firman.
+   * @param array<string,mixed> $record @return list<string>
+   */
+  public static function missingAssignment(array $record): array
   {
-    $parts = parse_url($url);
-    if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host'])) return $url;
-    $rest = $parts['host'] . ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
-    if (stripos($userAgent, 'Android') !== false) {
-      return 'intent://' . $rest . '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' . rawurlencode($url) . ';end';
-    }
-    if (preg_match('/iPhone|iPad|iPod/i', $userAgent) === 1) return 'x-safari-https://' . $rest;
-    return $url;
+    $missing = [];
+    if (!self::assigned((string) ($record['contrato'] ?? ''))) $missing[] = 'el contrato';
+    if (!self::assigned((string) ($record['inmueble'] ?? ''))) $missing[] = 'el inmueble SIMI';
+    if (!PhotoRecordLink::isUrl((string) ($record['registro_fotografico'] ?? ''))) $missing[] = 'el registro fotográfico';
+    return $missing;
+  }
+
+  /** «No se puede enviar a firma: falta asignar…». @param list<string> $missing */
+  public static function missingAssignmentMessage(string $doc, int $recordId, array $missing): string
+  {
+    $list = count($missing) > 1 ? implode(', ', array_slice($missing, 0, -1)) . ' y ' . end($missing) : (string) ($missing[0] ?? '');
+    return self::label($doc, $recordId) . ' no se puede enviar a firma: falta asignar ' . $list . ' (están en «No asignado» o vacíos). Cuando el contrato esté asignado, envíalo: así no queda firmado sin esos datos.';
   }
 
   /** La invitación y la copia también salen por WhatsApp (plantillas fijas, WHATSAPP_*_TEMPLATE). */
@@ -245,8 +248,8 @@ final class DeliverySignature
   public function send(string $doc, array $record, array $ticket, array $receiver, array $channels, array $actor): array
   {
     if (!isset(self::DOCS[$doc])) throw new \DomainException('Documento no válido.');
-    $this->ensureSchema();
     $recordId = (int) ($record['_ID'] ?? 0);
+    $this->ensureSchema();
     $channels = array_values(array_intersect(['email', 'whatsapp'], $channels));
     if (in_array('email', $channels, true) && !filter_var($receiver['correo'], FILTER_VALIDATE_EMAIL)) $channels = array_values(array_diff($channels, ['email']));
     if (in_array('whatsapp', $channels, true) && (!self::whatsappEnabled() || CompletionPolicy::phone($receiver['celular']) === '')) $channels = array_values(array_diff($channels, ['whatsapp']));
@@ -256,6 +259,8 @@ final class DeliverySignature
       $current = $this->current($doc, $recordId);
       if (self::signedBefore($record, $current)) throw new \DomainException(self::label($doc, $recordId) . ' ya quedó firmado en el proceso anterior; no se puede enviar a firma.');
       if ($current !== null && $current['status'] === 'firmado') throw new \DomainException(self::label($doc, $recordId) . ' ya fue firmado; no se puede reenviar.');
+      // Contrato, inmueble SIMI y registro fotográfico en «No asignado»: no se firma sin ellos.
+      if (($missing = self::missingAssignment($record)) !== []) throw new \DomainException(self::missingAssignmentMessage($doc, $recordId, $missing));
       if ($current !== null) {
         $this->db->update($this->table(), ['status' => 'anulado', 'voided_at' => $now, 'void_note' => 'Reenviado: se envió una versión nueva.', 'voided_by_name' => mb_substr((string) ($actor['name'] ?? ''), 0, 190), 'otp_json' => null, 'updated_at' => $now], ['id' => (int) $current['id']]);
       }

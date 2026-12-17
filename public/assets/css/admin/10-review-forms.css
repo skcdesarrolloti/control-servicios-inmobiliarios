@@ -245,6 +245,7 @@
 .scm-esign-state.is-withdrawn { background: #fee2e2; color: #991b1b; }
 .scm-esign-who { font-size: 12px; color: var(--rv-muted, #64748b); }
 .scm-esign-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.scm-esign-actions button:disabled { opacity: .5; cursor: not-allowed; }
 .scm-esign-warning { flex-basis: 100%; color: #92400e; font-size: 12px; font-weight: 600; }
 .scm-esign-form { display: grid; gap: 14px; max-width: 760px; }
 .scm-esign-form h3 { margin: 0; }

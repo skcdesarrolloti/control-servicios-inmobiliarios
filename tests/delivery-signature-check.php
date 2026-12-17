@@ -20,6 +20,7 @@ use SCM\Modules\DeliveryAct\ContractMonths;
 use SCM\Modules\DeliveryAct\DeliveryActInput;
 use SCM\Modules\DeliveryAct\DeliveryDate;
 use SCM\Modules\DeliverySignature\DeliverySignature;
+use SCM\Support\InAppBrowser;
 
 $assert = static function (bool $ok, string $message): void {
   if (!$ok) { throw new RuntimeException($message); }
@@ -122,7 +123,7 @@ $tables = [
   'jet_cct_tickets' => '_ID cct_modified id_ticket tema_ayuda estado estado_administrativo estado_acta_entrega estado_comercial id_acta_entrega id_inventario id_revision_entrega reportes tuvo_reporte fecha_actualizacion id_contrato contrato id_inmueble inmueble id_inmueble_data id_sucursal propietario arrendatario direccion fecha id_ticket_cliente id_estudio_aseguradora numero_solicitud',
   'jet_cct_contratos_arrendamiento' => '_ID contrato estado id_inmueble id_inmueble_data inmueble direccion propietario arrendatario correo_propietario celular_propietario documento_arrendatario correo_arrendatario celular_arrendatario tiene_delegado delegado documento_delegado correo_delegado celular_delegado sucursal registro_fotografico id_inventario id_acta_entrega fecha_entrega luz medidor_luz lectura_inicial_luz agua medidor_agua lectura_inicial_agua gas medidor_gas lectura_inicial_gas servicios_publicos tiene_parqueadero tipo_parqueadero parqueaderos numero_parqueadero tiene_deposito depositos acuerdos_precontractuales acuerdos_precontractuales_pro acuerdos_precontractuales_inm acuerdos_precontractuales_arre acuerdos_precontractuales_ext acuerdos_precontractuales_co tipo_inmueble gestion_inmueble destinacion_inmueble id_pph bandera tarjeta_pph nombre_pph valor_canon meses_contrato derechos_inmobiliarios tasa_administracion mes_revision_servicios mes_preventiva id_estudio_aseguradora id_ticket_cliente',
   'jet_cct_actas_de_entrega' => '_ID cct_status cct_author_id cct_created cct_modified fecha fecha_entrega arrendador creador email_creador celular_creador id_empleado coordinador email_coordinador celular_coordinador sucursal id_ticket id_inmueble id_contrato contrato inmueble direccion tipo_de_inmueble tipo_negocio destinacion id_inventario id_revision_entrega id_revision registro_fotografico id_propietario id_arrendatario propietario correo_propietario celular_propietario arrendatario cedula_arrendatario correo_arrendatario celular_arrendatario tiene_delegado delegado cedula_delegado correo_delegado celular_delegado observaciones luz medidor_luz lectura_inicial_luz fecha_corte_luz agua medidor_agua lectura_inicial_agua fecha_corte_agua gas medidor_gas lectura_inicial_gas fecha_corte_gas tiene_parqueadero tipo_parqueadero parqueaderos numero_parqueadero tiene_deposito depositos acuerdos_precontractuales acuerdos_precontractuales_pro acuerdos_precontractuales_inm acuerdos_precontractuales_arre acuerdos_precontractuales_ext acuerdos_precontractuales_co transporte id_reporte_administrativo ' . $sign,
-  'jet_cct_inventario' => '_ID cct_status cct_modified fecha_entrega id_ticket id_contrato inmueble direccion observaciones tipo_de_inmueble registro_fotografico ' . $sign,
+  'jet_cct_inventario' => '_ID cct_status cct_modified fecha_entrega id_ticket id_contrato contrato inmueble direccion observaciones tipo_de_inmueble registro_fotografico ' . $sign,
   'jet_cct_inmuebles' => '_ID estado cct_modified',
   'jet_cct_sucursales' => '_ID nombre_contractual celular_contractual correo_contractual',
   'jet_cct_confi_sistema' => '_ID funcion valor',
@@ -145,8 +146,8 @@ foreach ($tables as $name => $columns) {
 }
 $pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, estado_administrativo, id_contrato, contrato, id_inmueble, inmueble, id_inmueble_data, id_sucursal, reportes, id_inventario, id_revision_entrega, id_ticket_cliente, id_estudio_aseguradora, numero_solicitud) VALUES (900, '900', 'Entrega de inmuebles', 'En proceso', 'En ejecucion', '796', '859', '150851', '10670', '55', '1', '1', '31', '12', '', '77', 'A-1')");
 $pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, estado) VALUES (901, '901', 'Nuevo')");
-$pdo->exec("INSERT INTO wp_jet_cct_contratos_arrendamiento (_ID, contrato, estado, id_inmueble, id_inmueble_data, inmueble, direccion, propietario, correo_propietario, arrendatario, documento_arrendatario, correo_arrendatario, celular_arrendatario, sucursal, id_inventario, tipo_inmueble, id_pph, bandera, valor_canon, meses_contrato, derechos_inmobiliarios, tasa_administracion, tiene_parqueadero, tipo_parqueadero, lectura_inicial_luz, id_ticket_cliente) VALUES (796, '859', 'Firmado', '150851', '55', '10670', 'K 22A 29A 108', 'Eliana', 'eliana@example.test', 'Pedro Pérez', '123', 'pedro@example.test', '3001234567', '1', '31', 'Apartamento', '40', 'No', '1000000', '12', '100', '10', 'Si', 'Privado', '32516', '901')");
-$pdo->exec("INSERT INTO wp_jet_cct_inventario (_ID, cct_status, id_ticket, id_contrato, inmueble, direccion, observaciones, tipo_de_inmueble) VALUES (31, 'publish', '900', '796', '10670', 'K 22A 29A 108', 'Inventario sin novedades', 'Apartamento')");
+$pdo->exec("INSERT INTO wp_jet_cct_contratos_arrendamiento (_ID, contrato, estado, id_inmueble, id_inmueble_data, inmueble, direccion, propietario, correo_propietario, arrendatario, documento_arrendatario, correo_arrendatario, celular_arrendatario, sucursal, registro_fotografico, id_inventario, tipo_inmueble, id_pph, bandera, valor_canon, meses_contrato, derechos_inmobiliarios, tasa_administracion, tiene_parqueadero, tipo_parqueadero, lectura_inicial_luz, id_ticket_cliente) VALUES (796, '859', 'Firmado', '150851', '55', '10670', 'K 22A 29A 108', 'Eliana', 'eliana@example.test', 'Pedro Pérez', '123', 'pedro@example.test', '3001234567', '1', 'https://drive.google.com/drive/folders/contrato-796', '31', 'Apartamento', '40', 'No', '1000000', '12', '100', '10', 'Si', 'Privado', '32516', '901')");
+$pdo->exec("INSERT INTO wp_jet_cct_inventario (_ID, cct_status, id_ticket, id_contrato, contrato, inmueble, direccion, observaciones, tipo_de_inmueble, registro_fotografico) VALUES (31, 'publish', '900', '796', '859', '10670', 'K 22A 29A 108', 'Inventario sin novedades', 'Apartamento', 'No asignado')");
 $pdo->exec("INSERT INTO wp_jet_cct_inmuebles (_ID, estado) VALUES (55, 'Publicado')");
 $pdo->exec("INSERT INTO wp_jet_cct_estudios_aseguradoras (_ID, estado_contrato) VALUES (77, 'Aprobado')");
 $pdo->exec("INSERT INTO wp_jet_cct_sucursales (_ID, nombre_contractual, celular_contractual, correo_contractual) VALUES (1, 'Coordinador Contractual', '3145965047', 'contractual@example.test')");
@@ -366,8 +367,11 @@ try {
 // Inventario: enviar y anular el envío; el enlace deja de servir.
 $inventoryRow = $db->getRow('SELECT * FROM wp_jet_cct_inventario WHERE _ID = 31');
 $_POST = ['firmante_nombre' => 'Pedro Pérez', 'firmante_documento' => '123456', 'firmante_correo' => 'pedro@example.test', 'canales' => ['email']];
+$assert($inventoryRow['registro_fotografico'] === 'No asignado' && !str_contains($call('renderDeliverySignatureBlock', 'inventario', $inventoryRow), 'falta asignar'), 'Lo que el contrato ya tiene asignado no bloquea el envío.');
 $call('deliverySignatureSend', 'inventario', $inventoryRow, $ticketRow);
 $inventoryLink = $lastUrl();
+$assert($db->getVar('SELECT registro_fotografico FROM wp_jet_cct_inventario WHERE _ID = 31') === 'https://drive.google.com/drive/folders/contrato-796' && str_contains((string) $db->getVar("SELECT respuesta FROM wp_jet_cct_historial_del_ticket WHERE id_inventario = '31' ORDER BY _ID DESC LIMIT 1"), 'se tomaron del contrato: registro fotográfico'), 'Al enviarlo, el registro fotográfico en «No asignado» se toma del contrato.');
+$inventoryRow = $db->getRow('SELECT * FROM wp_jet_cct_inventario WHERE _ID = 31');
 $assert($db->getVar('SELECT se_envio FROM wp_jet_cct_inventario WHERE _ID = 31') === 'Si', 'El inventario queda marcado como enviado.');
 try {
   $_POST = ['motivo' => 'x'];
@@ -415,9 +419,35 @@ $assert(!$call('deliverySignatureStatus', 'acta', ['_ID' => 5001])['legacy'], 'S
 // Enlace abierto dentro de WhatsApp: se avisa y se ofrece abrirlo en el navegador del teléfono.
 $androidWhatsApp = 'Mozilla/5.0 (Linux; Android 14; SM-A546E; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36 WhatsApp/2.24';
 $iphoneApp = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
-$assert(DeliverySignature::inAppBrowser($androidWhatsApp) === 'whatsapp' && DeliverySignature::inAppBrowser($iphoneApp) === 'app' && DeliverySignature::inAppBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1') === '' && DeliverySignature::inAppBrowser('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36') === '', 'Detecta el navegador interno de WhatsApp y de otras apps, no Chrome ni Safari.');
+$assert(InAppBrowser::detect($androidWhatsApp) === 'whatsapp' && InAppBrowser::detect($iphoneApp) === 'app' && InAppBrowser::detect('Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1') === '' && InAppBrowser::detect('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36') === '', 'Detecta el navegador interno de WhatsApp y de otras apps, no Chrome ni Safari.');
 $link = 'https://panel.test/entrega-firma.php?id=2&token=abc';
-$assert(str_starts_with(DeliverySignature::externalBrowserUrl($link, $androidWhatsApp), 'intent://panel.test/entrega-firma.php?id=2&token=abc#Intent;scheme=https;package=com.android.chrome;') && DeliverySignature::externalBrowserUrl($link, $iphoneApp) === 'x-safari-https://panel.test/entrega-firma.php?id=2&token=abc' && DeliverySignature::externalBrowserUrl($link, 'Mozilla/5.0 (Windows NT 10.0)') === $link, 'Abrir en Chrome (Android) o Safari (iPhone).');
+$assert(str_starts_with(InAppBrowser::externalUrl($link, $androidWhatsApp), 'intent://panel.test/entrega-firma.php?id=2&token=abc#Intent;scheme=https;package=com.android.chrome;') && InAppBrowser::externalUrl($link, $iphoneApp) === 'x-safari-https://panel.test/entrega-firma.php?id=2&token=abc' && InAppBrowser::externalUrl($link, 'Mozilla/5.0 (Windows NT 10.0)') === $link, 'Abrir en Chrome (Android) o Safari (iPhone).');
+$banner = InAppBrowser::banner($link, $androidWhatsApp);
+$assert(str_contains($banner, 'class="scm-inapp"') && str_contains($banner, 'dentro de WhatsApp') && str_contains($banner, 'href="intent://panel.test/') && InAppBrowser::banner($link, 'Mozilla/5.0 (Windows NT 10.0)') === '', 'Aviso con «Abrir en el navegador» solo dentro de la app.');
+$otpAt = 1797000000; // 3:20 p. m. en Colombia
+$otpText = InAppBrowser::otpStatus(json_encode(['queued' => true, 'channel' => 'whatsapp', 'last_request' => $otpAt, 'expires_at' => $otpAt + 600]), $otpAt + 60);
+$assert(str_contains($otpText, 'Ya te enviamos un código por WhatsApp') && str_contains($otpText, 'vence a las') && InAppBrowser::otpStatus(json_encode(['queued' => true, 'expires_at' => $otpAt]), $otpAt + 1) === '' && InAppBrowser::otpStatus(null) === '', 'Al volver a abrir el enlace se dice que el código ya se envió (solo si sigue vigente): ' . $otpText);
+
+// Contrato, inmueble SIMI y registro fotográfico en «No asignado»: no se envía a firma (ni se completa sin contrato).
+$unassigned = ['_ID' => 5002, 'contrato' => 'No asignado', 'inmueble' => '10670', 'registro_fotografico' => 'No asignado', 'arrendatario' => 'Pedro Pérez'];
+$assert(DeliverySignature::missingAssignment($unassigned) === ['el contrato', 'el registro fotográfico'] && DeliverySignature::missingAssignment(['contrato' => '859', 'inmueble' => ' no asignada ', 'registro_fotografico' => 'asignar']) === ['el inmueble SIMI', 'el registro fotográfico'] && DeliverySignature::missingAssignment(['contrato' => '859', 'inmueble' => '10670', 'registro_fotografico' => 'https://drive.google.com/x']) === [], 'Detecta lo que está en «No asignado» o vacío.');
+$unassignedBlock = $call('renderDeliverySignatureBlock', 'inventario', $unassigned);
+$assert(str_contains($unassignedBlock, 'data-esign-open="send" data-esign-id="5002" disabled') && str_contains($unassignedBlock, 'falta asignar el contrato y el registro fotográfico'), 'El botón Enviar a firma queda desactivado con el aviso de lo que falta.');
+foreach (['deliverySignatureSend' => [$unassigned, $ticketRow], 'deliverySignatureOperation' => ['sign_form', $unassigned, $ticketRow]] as $method => $args) {
+  try {
+    $_POST = ['firmante_nombre' => 'Pedro Pérez', 'firmante_documento' => '123456', 'firmante_correo' => 'pedro@example.test', 'canales' => ['email']];
+    $call($method, 'inventario', ...$args);
+    $assert(false, $method . ': con «No asignado» no se envía a firma.');
+  } catch (DomainException $error) {
+    $assert(str_contains($error->getMessage(), 'Inventario #5002 no se puede enviar a firma: falta asignar el contrato y el registro fotográfico'), $error->getMessage());
+  }
+}
+try {
+  $signService->send('acta', $unassigned, $ticketRow, DeliverySignature::receiver(['arrendatario' => 'Pedro Pérez', 'cedula_arrendatario' => '123456', 'correo_arrendatario' => 'pedro@example.test']), ['email'], ['name' => 'QA']);
+  $assert(false, 'El servicio tampoco envía con «No asignado».');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'Acta de entrega #5002 no se puede enviar a firma'), $error->getMessage());
+}
 // Hoja tipo documento (como el acta de satisfacción): encabezado, contenido, firma y huella dentro de la misma hoja.
 $assert(str_contains($page, 'class="scm-acta-receipt scm-delivery-doc"') && str_contains($page, 'ACTA DE ENTREGA #' . $actId) && str_contains($page, 'Pendiente de firma de Pedro Pérez') && str_contains($page, 'NIT 900623242-4'), 'Documento de firma con la hoja del acta de satisfacción.');
 

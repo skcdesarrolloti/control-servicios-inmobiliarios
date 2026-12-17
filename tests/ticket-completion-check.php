@@ -38,6 +38,8 @@ $rejects(static fn() => Policy::number('-100'), 'negative fee rejected');
 $rejects(static fn() => Policy::items([['damage' => 'Humedad', 'solution' => '']]), 'solution required for every damage');
 $signingForm = (new View())->signingForm(['payload_hash' => str_repeat('a', 64)], ['signer' => ['name' => 'ROYNÉR PROPIETARIO']], 'csrf-token');
 $assert(str_contains($signingForm, 'name="signature_name"') && str_contains($signingForm, 'value="ROYNÉR PROPIETARIO"'), 'signature form pre-fills the selected signer name as the actual input value');
+$reopenedForm = (new View())->signingForm(['id' => 7, 'payload_hash' => str_repeat('a', 64)], ['signer' => ['name' => 'ROYNÉR PROPIETARIO']], 'csrf-token', '', [], [], 'Ya te enviamos un código por WhatsApp');
+$assert(str_contains($reopenedForm, 'data-acta-otp-status>Ya te enviamos un código por WhatsApp</p>') && str_contains($reopenedForm, 'data-acta-remember="ticket-acta-7"') && str_contains($reopenedForm, 'data-acta-remember-field'), 'reopening the link shows the code already sent and keeps what was typed');
 $photoDescriptor = ['name' => str_repeat('a', 24) . '_123.jpg', 'mime' => 'image/jpeg', 'width' => 1200, 'height' => 900, 'bytes' => 350000, 'sha256' => str_repeat('b', 64)];
 $assert(Policy::items([['damage' => 'Humedad', 'solution' => 'Sellado', 'photos' => [$photoDescriptor]]])[0]['photos'][0]['width'] === 1200, 'compressed photo metadata accepted');
 $assert(Policy::items([['damage' => 'Humedad', 'solution' => 'Sellado', 'damage_photos' => [$photoDescriptor]]])[0]['damage_photos'][0]['width'] === 1200, 'damage photo metadata is kept separate from solution evidence');

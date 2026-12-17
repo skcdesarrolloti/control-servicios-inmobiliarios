@@ -7,6 +7,7 @@ require dirname(__DIR__) . '/bootstrap/app.php';
 use SCM\App\SuCasaControlServiciosInmobiliarios;
 use SCM\Core\App;
 use SCM\Modules\DeliverySignature\DeliverySignature;
+use SCM\Support\InAppBrowser;
 
 // Firma del inventario y del acta de entrega: quien recibe el inmueble firma desde su enlace personal (id + token HMAC
 // con vencimiento); un funcionario con sesión lo consulta sin token. Mismas protecciones que la firma del acta de
@@ -100,19 +101,9 @@ try {
       $options = '';
       foreach ($service->verificationChannels($row) as $channel => $label) $options .= '<option value="' . $escape($channel) . '">' . $escape($label) . '</option>';
       $signer = $payload['signer'];
-      // Al volver a abrir el enlace (p. ej. después de ir a WhatsApp por el código) se ve que el código ya se pidió.
-      $otp = json_decode((string) ($row['otp_json'] ?? ''), true) ?: [];
-      $otpTime = static fn(int $time): string => strtr((new DateTimeImmutable('@' . $time))->setTimezone(new DateTimeZone('America/Bogota'))->format('g:i a'), ['am' => 'a. m.', 'pm' => 'p. m.']);
-      $otpStatus = !empty($otp['queued']) && (int) ($otp['expires_at'] ?? 0) > time()
-        ? 'Ya te enviamos un código por ' . (($otp['channel'] ?? '') === 'whatsapp' ? 'WhatsApp' : 'correo') . ' (a las ' . $otpTime((int) ($otp['last_request'] ?? time())) . '). Escríbelo abajo: vence a las ' . $otpTime((int) $otp['expires_at']) . ' y solo sirve el último que pediste. Si no te llegó, pide otro en un minuto.'
-        : '';
-      $inApp = DeliverySignature::inAppBrowser((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
-      if ($inApp !== '') {
-        $inAppBanner = '<aside class="scm-delivery-inapp" role="note"><strong>Estás viendo el documento dentro de ' . $escape($inApp === 'whatsapp' ? 'WhatsApp' : 'otra aplicación') . '</strong>'
-          . '<p>Para firmar más fácil, ábrelo en tu navegador: así puedes volver al chat a ver el código sin cerrar el documento. Si lo cierras, no pasa nada: vuelve a abrir el enlace y sigue donde ibas.</p>'
-          . '<a class="scm-delivery-inapp-open" href="' . $escape(DeliverySignature::externalBrowserUrl($service->publicUrl($row), (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''))) . '">Abrir en el navegador</a>'
-          . '<p class="scm-acta-help">Si el botón no funciona, toca el menú (⋮ o ···) y elige «Abrir en el navegador» o «Abrir en Safari».</p></aside>';
-      }
+      // Dentro de WhatsApp: aviso para abrirlo en el navegador. Al volver a abrir el enlace se ve que el código ya se pidió.
+      $otpStatus = InAppBrowser::otpStatus(isset($row['otp_json']) ? (string) $row['otp_json'] : null);
+      $inAppBanner = InAppBrowser::banner($service->publicUrl($row), (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
       $form = '<section class="scm-acta scm-delivery-sign"><h2>Revisar y firmar</h2>'
         . '<p class="scm-acta-notice">Firma únicamente si revisaste el documento y estás de acuerdo con su contenido. Si algo no corresponde, no firmes y comunícate con la inmobiliaria.</p>'
         . ($formError !== '' ? '<p role="alert" class="scm-acta-notice">' . $escape($formError) . '</p>' : '')

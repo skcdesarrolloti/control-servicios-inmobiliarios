@@ -8,12 +8,6 @@
 .scm-delivery-doc .scm-acta-logo { display: flex; align-items: center; justify-content: center; background: #10264a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .scm-delivery-doc .scm-acta-logo img { width: 100%; max-width: 170px; object-fit: contain; }
 
-/* Aviso cuando el enlace se abre dentro de WhatsApp (u otra app). */
-.scm-delivery-inapp { box-sizing: border-box; max-width: 960px; margin: 0 auto 14px; padding: 14px 16px; border: 1px solid #f5c26b; border-radius: 6px; background: #fff8eb; color: #5c3b00; font-size: 14px; line-height: 1.5; }
-.scm-delivery-inapp strong { display: block; margin-bottom: 4px; color: #3d2700; }
-.scm-delivery-inapp p { margin: 0 0 10px; }
-.scm-delivery-inapp .scm-delivery-inapp-open { display: inline-block; margin: 2px 0 10px; padding: 10px 18px; border-radius: 6px; background: #10264a; color: #fff; font-weight: 700; text-decoration: none; }
-
 /* Secciones: sin tarjetas, numeradas como el acta de satisfacción. */
 .scm-delivery-doc .scm-corrective-public-hero { display: none; }
 .scm-delivery-doc .scm-corrective-public-card { margin: 30px 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
@@ -86,7 +80,6 @@
 
 @media print {
   .scm-acta-print,
-  .scm-delivery-inapp,
   .scm-delivery-sign { display: none !important; }
   .scm-delivery-doc .scm-corrective-public-card { margin: 16px 0; padding: 0; }
   .scm-delivery-doc .scm-corrective-public-card > h2 { margin-bottom: 8px; font-size: 13px; }

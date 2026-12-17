@@ -120,6 +120,12 @@ su HMAC, no el código en claro, en el registro del acta. La cola necesita el c�
 en el contenido del mensaje para entregarlo: sus tablas deben tener acceso
 restringido y política de retención. No se copia el código a metadatos ni historial.
 
+Si el enlace se abre **dentro de WhatsApp** (su navegador interno), arriba sale un aviso con **Abrir en el
+navegador** (Chrome en Android, Safari en iPhone; si no funciona, menú ⋮/··· › Abrir en el navegador), para poder ir al
+chat por el código sin cerrar el acta. Si la cierra y vuelve a abrir el enlace, la página dice que el código ya se envió y
+hasta qué hora vale, y el nombre escrito queda guardado en su teléfono (se borra al firmar). Lo mismo que en la firma del
+inventario y del acta de entrega: `SCM\Support\InAppBrowser`.
+
 Al firmar, el código **ya validado y consumido** queda en la evidencia de la firma (`signed_json.verification.code`,
 protegida por su HMAC) y en la pista de auditoría del documento, con el correo o celular al que se envió: "Código 482913
 enviado por correo a …" y "Código 482913 validado". Ese código ya no sirve para firmar de nuevo. Las horas de la

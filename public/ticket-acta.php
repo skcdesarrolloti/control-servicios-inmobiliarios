@@ -8,6 +8,7 @@ use SCM\Core\App;
 use SCM\Modules\TicketCompletion\CompletionRepository;
 use SCM\Modules\TicketCompletion\CompletionService;
 use SCM\Modules\TicketCompletion\CompletionView;
+use SCM\Support\InAppBrowser;
 
 header('Content-Type: text/html; charset=UTF-8');
 header('Cache-Control: no-store, private');
@@ -29,6 +30,7 @@ $maintenanceApp = new \SCM\App\SuCasaControlServiciosInmobiliarios(App::db());
 $jsonRequest = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json');
 $jsonResult = null;
 $showPrint = false;
+$inAppBanner = '';
 
 try {
   if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'POST'], true)) {
@@ -143,12 +145,14 @@ try {
     if ($csrf === '') {
       $csrf = App::csrf()->token($csrfAction);
     }
-    $form = $view->signingForm($act, $payload, $csrf, $formError, $_POST, $service->verificationChannels($payload['signer']));
+    // Dentro de WhatsApp: aviso para abrirla en el navegador. Al volver a abrir el enlace se ve que el código ya se pidió.
+    $inAppBanner = InAppBrowser::banner($service->viewUrl($id) . '&token=' . rawurlencode($token), (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    $form = $view->signingForm($act, $payload, $csrf, $formError, $_POST, $service->verificationChannels($payload['signer']), InAppBrowser::otpStatus(isset($act['otp_json']) ? (string) $act['otp_json'] : null));
   } elseif ($staff && $act['status'] === 'pending') {
     $form = '<p class="scm-acta-notice">Vista interna de consulta. La firma debe realizarla el destinatario desde su enlace personal, confirmando su nombre y el código enviado a su contacto registrado.</p>';
   }
   if ($content === '') {
-    $content = $view->document($act, $payload, $staff, $form);
+    $content = $inAppBanner . $view->document($act, $payload, $staff, $form);
     if ($act['status'] === 'signed') {
       $showPrint = true;
       $pdfUrl = 'ticket-acta.php?id=' . $id . ($staff ? '' : '&token=' . rawurlencode($token)) . '&format=pdf';
