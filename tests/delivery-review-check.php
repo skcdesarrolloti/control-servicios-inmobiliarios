@@ -275,5 +275,6 @@ $call('deliveryReviewLearnOptions');
 $learned = $Form::glossary($db, 566);
 $assert(in_array('Calentador', $learned, true) && !in_array('Sin marcar', $learned, true) && !in_array('Portería', $learned, true), 'Aprende solo lo escrito con Otros que quedó marcado, en el glosario del espacio.');
 $assert($Form::addGlossaryOptions($db, 99999, ['X']) === 0, 'Un glosario que no existe no se toca.');
+$assert($Form::addGlossaryOptions($db, 566, ['lamPARA de TECHO', 'tv LED']) === 2 && array_slice($Form::glossary($db, 566), -2) === ['Lampara de techo', 'TV LED'], 'Lo escrito en Otros queda bien escrito: primera letra en mayúscula y siglas conocidas.');
 
 echo "delivery-review-check: OK\n";

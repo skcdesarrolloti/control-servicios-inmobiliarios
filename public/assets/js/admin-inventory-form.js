@@ -579,10 +579,10 @@
         (entry.rows.length ? '<button type="button" class="scm-inv-tool" data-all-good>Todo en Bueno</button>' : "") +
         (others.length ? '<label class="scm-inv-copy"><span>Copiar elementos de</span><select data-copy-from><option value="">Elige un espacio</option>' + others.map(function (s) { return '<option value="' + esc(s.key) + '">' + esc(sectionLabel(s)) + "</option>"; }).join("") + "</select></label>" : "") +
         "</div>";
-      if (pending.length) {
-        html += '<div class="scm-inv-chips"><span>Agregar rápido:</span>' + pending.slice(0, 40).map(function (n) { return '<button type="button" data-add-item="' + esc(n) + '">' + esc(n) + "</button>"; }).join("") +
-          '<button type="button" class="is-all" data-add-all>Agregar todos</button></div>';
-      }
+      // «+ Otros»: un elemento que no está en la lista; al guardar el inventario se agrega al glosario del espacio.
+      html += '<div class="scm-inv-chips"><span>Agregar rápido:</span>' + pending.slice(0, 40).map(function (n) { return '<button type="button" data-add-item="' + esc(n) + '">' + esc(n) + "</button>"; }).join("") +
+        (pending.length ? '<button type="button" class="is-all" data-add-all>Agregar todos</button>' : "") +
+        '<button type="button" class="is-other" data-add-other>+ Otros</button></div>';
       html += voicePanel("sections:" + section.key);
       html += '<datalist id="scm-inv-desc-' + esc(section.key) + '">' + suggestion.names.map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + "</datalist>";
       if (section.key === "elementos_electricos") {
@@ -775,7 +775,7 @@
       var data = new FormData();
       data.set("review_id", String(config.inventoryId || ""));
       data.set("version", config.version || "");
-      data.set("payload", JSON.stringify({ data: state.data, boundaries: boundariesToSave(), sections: state.sections, furniture: state.furniture }));
+      data.set("payload", JSON.stringify({ data: state.data, boundaries: boundariesToSave(), sections: state.sections, furniture: state.furniture, nuevos: state.newItems || {} }));
       helpers.request(config.editing ? "update" : "create", data);
     }
 
@@ -799,7 +799,7 @@
     }
     // `version` es la del inventario sobre el que se escribió el borrador: si otro lo guardó después, se avisa antes de recuperarlo.
     function snapshot() {
-      return JSON.stringify({ state: { data: state.data, boundaries: state.boundaries, boundaryShown: state.boundaryShown, sections: state.sections, furniture: state.furniture }, pane: paneId, extra: extraSections, version: config.version || "" });
+      return JSON.stringify({ state: { data: state.data, boundaries: state.boundaries, boundaryShown: state.boundaryShown, sections: state.sections, furniture: state.furniture, newItems: state.newItems || {} }, pane: paneId, extra: extraSections, version: config.version || "" });
     }
     function draftVersion(payload) {
       try {
@@ -924,6 +924,45 @@
       var pane = panes().find(function (p) { return p.id === paneId; });
       return pane && pane.section ? pane.section : null;
     }
+    // Bien escrito: primera letra en mayúscula y el resto en minúscula; siglas conocidas en mayúscula (como el servidor).
+    function itemLabel(value) {
+      var acronyms = ["TV", "LED", "PVC", "USB", "HDMI", "AC", "DVD", "RCA", "UPS"];
+      var text = String(value || "").trim().replace(/\s+/g, " ").split(" ").map(function (word) {
+        return acronyms.indexOf(word.toUpperCase()) !== -1 ? word.toUpperCase() : word.toLowerCase();
+      }).join(" ");
+      return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
+    }
+    function itemKey(value) {
+      return String(value || "").trim().replace(/\s+/g, " ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+    function addOtherItem(section, value) {
+      var label = itemLabel(value).slice(0, 60);
+      if (!label) return false;
+      // Si ya existe (con otras mayúsculas o tildes) se usa el nombre de la lista.
+      var known = suggestionsFor(section).names.find(function (name) { return itemKey(name) === itemKey(label); });
+      state.sections[section.key].rows.push(newRow(known || label, section));
+      var inGlossary = (section.glossary || []).some(function (name) { return itemKey(name) === itemKey(label); });
+      if (!inGlossary) {
+        state.newItems = state.newItems || {};
+        var list = state.newItems[section.key] = state.newItems[section.key] || [];
+        if (!list.some(function (name) { return itemKey(name) === itemKey(label); })) list.push(known || label);
+      }
+      return true;
+    }
+    function openOtherItem(button) {
+      var box = document.createElement("span");
+      box.className = "scm-inv-other-editor";
+      box.innerHTML = '<input type="text" maxlength="60" placeholder="Escribe el elemento" aria-label="Otro elemento" data-add-other-input>' +
+        '<button type="button" data-add-other-ok>Agregar</button><button type="button" class="is-cancel" data-add-other-cancel aria-label="Cancelar">×</button>';
+      button.replaceWith(box);
+      box.querySelector("input").focus();
+    }
+    function commitOtherItem(box) {
+      var input = box.querySelector("[data-add-other-input]");
+      if (!input.value.trim()) { input.focus(); return; }
+      if (addOtherItem(currentSection(), input.value)) { render(); changed(); }
+    }
+
     function newRow(name, section) {
       var suggestion = section ? suggestionsFor(section) : null;
       return { p: "1", d: name || "", c: suggestion && suggestion.quantities[name] ? suggestion.quantities[name] : "", m: suggestion && suggestion.materials[name] && suggestion.materials[name][0] ? suggestion.materials[name][0] : "", e: "Bueno", o: "" };
@@ -1292,6 +1331,9 @@
       var section = currentSection();
       if (button.hasAttribute("data-row-add")) { state.sections[section.key].rows.push(newRow("", section)); render(); changed(); return; }
       if (button.dataset.addItem) { state.sections[section.key].rows.push(newRow(button.dataset.addItem, section)); render(); changed(); return; }
+      if (button.hasAttribute("data-add-other")) { openOtherItem(button); return; }
+      if (button.hasAttribute("data-add-other-ok")) { commitOtherItem(button.closest(".scm-inv-other-editor")); return; }
+      if (button.hasAttribute("data-add-other-cancel")) { render(); return; }
       if (button.hasAttribute("data-add-all")) {
         var used = state.sections[section.key].rows.map(function (r) { return r.d; });
         suggestionsFor(section).names.filter(function (n) { return used.indexOf(n) === -1; }).slice(0, 40).forEach(function (n) { state.sections[section.key].rows.push(newRow(n, section)); });
@@ -1340,6 +1382,10 @@
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); suggestMove(event.key === "ArrowDown" ? 1 : -1); return; }
         if (event.key === "Escape") { event.preventDefault(); suggestClose(); return; }
         if (event.key === "Enter" && suggest.index >= 0) { event.preventDefault(); suggestPick(suggest.box.querySelectorAll("[data-suggest-pick]")[suggest.index]); return; }
+      }
+      if (event.target.matches("[data-add-other-input]")) {
+        if (event.key === "Enter") { event.preventDefault(); commitOtherItem(event.target.closest(".scm-inv-other-editor")); return; }
+        if (event.key === "Escape") { event.preventDefault(); render(); return; }
       }
       if (event.key === "Enter" && event.target.tagName === "INPUT") event.preventDefault();
     });

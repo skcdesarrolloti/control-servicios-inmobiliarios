@@ -4292,8 +4292,16 @@
       var any = chips.querySelector('input[type="checkbox"][name$="[contiene][]"]');
       return any ? any.name : (chips.getAttribute("data-delivery-prefix") || "") + "[contiene][]";
     }
+    // Bien escrito: primera letra en mayúscula y el resto en minúscula; siglas conocidas en mayúscula (como el servidor).
+    function chipLabel(value) {
+      var acronyms = ["TV", "LED", "PVC", "USB", "HDMI", "AC", "DVD", "RCA", "UPS"];
+      var text = String(value || "").trim().replace(/\s+/g, " ").split(" ").map(function (word) {
+        return acronyms.indexOf(word.toUpperCase()) !== -1 ? word.toUpperCase() : word.toLowerCase();
+      }).join(" ");
+      return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
+    }
     function addCustomChip(chips, value) {
-      value = String(value || "").trim().replace(/\s+/g, " ").slice(0, 60);
+      value = chipLabel(value).slice(0, 60);
       if (!value) return false;
       var existing = Array.from(chips.querySelectorAll('input[type="checkbox"]')).find(function (box) {
         return chipKey(box.value) === chipKey(value);

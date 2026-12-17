@@ -205,3 +205,9 @@
 /* Linderos: título del grupo con el interruptor "Registrar linderos" (conjunto y torre). */
 .scm-inv-boundary-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .scm-inv-boundary-head h4 { margin: 0; }
+
+/* «+ Otros» en «Agregar rápido»: un elemento que no está en la lista (se agrega al glosario al guardar). */
+.scm-inv-chips button.is-other { border-style: solid; border-color: #1d4ed8; background: #eff6ff; color: #1d4ed8; font-weight: 600; }
+.scm-inv-other-editor { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.scm-inv-other-editor input { min-height: 32px; min-width: 180px; padding: 4px 12px; border: 1px solid #1d4ed8; border-radius: 999px; font: inherit; font-size: 13px; }
+.scm-inv-other-editor button.is-cancel { min-width: 32px; border: 0; background: transparent; color: #64748b; font-size: 18px; }

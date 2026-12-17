@@ -231,6 +231,27 @@ final class DeliveryReviewForm
   /** Máximo de opciones que puede tener un glosario al agregarle las escritas en «Otros». */
   public const GLOSSARY_MAX_ITEMS = 120;
 
+  /** Siglas que se dejan en mayúscula al escribir una opción nueva con «Otros». */
+  public const OPTION_ACRONYMS = ['TV', 'LED', 'PVC', 'USB', 'HDMI', 'AC', 'DVD', 'RCA', 'UPS'];
+
+  /**
+   * Opción escrita a mano con «Otros», bien escrita: espacios de más fuera, primera letra en mayúscula y el resto en
+   * minúscula ("lamPARA de TECHO" → "Lampara de techo"); las siglas conocidas (TV, LED…) quedan en mayúscula.
+   */
+  public static function optionLabel(string $value): string
+  {
+    $value = trim((string) preg_replace('/\s+/u', ' ', strip_tags($value)));
+    if ($value === '') {
+      return '';
+    }
+    $words = array_map(static function (string $word): string {
+      $upper = mb_strtoupper($word, 'UTF-8');
+      return in_array($upper, self::OPTION_ACRONYMS, true) ? $upper : mb_strtolower($word, 'UTF-8');
+    }, explode(' ', $value));
+    $value = implode(' ', $words);
+    return mb_strtoupper(mb_substr($value, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($value, 1, null, 'UTF-8');
+  }
+
   /** Texto para comparar opciones sin mayúsculas, tildes ni espacios de más. */
   public static function optionKey(string $value): string
   {
@@ -249,7 +270,7 @@ final class DeliveryReviewForm
   {
     $clean = [];
     foreach ($values as $value) {
-      $value = trim((string) preg_replace('/\s+/u', ' ', strip_tags((string) $value)));
+      $value = self::optionLabel((string) $value);
       if ($value !== '' && mb_strlen($value, 'UTF-8') <= 60) {
         $clean[self::optionKey($value)] = $value;
       }

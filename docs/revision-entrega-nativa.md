@@ -41,6 +41,8 @@ Servicios → Resumen**.
   como chip marcado (también en el borrador) y, al guardar la revisión, se agrega al glosario de JetEngine de ese espacio
   (`DeliveryReviewForm::addGlossaryOptions`, mismo formato `value`/`label`/`is_checked`, sin repetir por mayúsculas o tildes,
   máximo 120 opciones) para que la próxima vez salga como opción. Solo se aprende lo escrito con Otros que quedó marcado.
+  Lo escrito queda bien escrito (`DeliveryReviewForm::optionLabel`): primera letra en mayúscula y el resto en minúscula
+  ("lamPARA de TECHO" → "Lampara de techo"); las siglas conocidas (TV, LED, PVC, USB, HDMI…) quedan en mayúscula.
   "Quitar" deja en su lugar un aviso con **Deshacer** hasta el siguiente cambio; al quitar o recuperar una ficha de
   habitación o baño, la cantidad de ese piso (paso Inmueble) se ajusta sola.
 - Servicios: agua, gas y energía solo si están activos; observaciones vacías se guardan como "Ninguna".

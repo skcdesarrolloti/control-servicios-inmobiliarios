@@ -72,6 +72,9 @@ El estado viaja como un solo JSON: un inventario amoblado supera `max_input_vars
 
 - Registro fotográfico: el enlace de la carpeta de Drive o **«No asignado»** (inventarios hechos antes de asignar el
   contrato). Solo un enlace real reemplaza el del contrato (`SCM\Support\PhotoRecordLink`).
+- **+ Otros** en «Agregar rápido» de cada espacio: se escribe un elemento que no está y se agrega como fila, bien escrito
+  (primera letra en mayúscula, como en la revisión). Al guardar el inventario, si sigue en el inventario, se agrega al
+  glosario de JetEngine de ese espacio (`payload.nuevos`, `inventoryLearnOptions`) para que la próxima vez salga en la lista.
 - Secciones según el tipo de inmueble (`InventorySchema::profile`), en este orden:
   - Apartamento (y apartaestudio): balcón, elementos principales, sala, cocina, patio / área de labores, habitaciones y baños
     por piso y tipo, garaje, depósito, eléctricos.

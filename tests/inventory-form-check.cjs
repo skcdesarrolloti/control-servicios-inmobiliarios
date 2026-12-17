@@ -245,6 +245,18 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     assert.ok((await page.getAttribute('[data-pane="datos"]', 'class')).includes('has-error'), 'Marks the step with errors');
     await pick('tiene_delegado', 'No');
     assert.equal(await page.locator('.is-missing').count(), 0, 'The mark clears once answered');
+    // «+ Otros»: el elemento escrito se agrega bien escrito como fila y va en «nuevos» para el glosario.
+    await go('Sala, comedor');
+    const salaRows = await page.locator('[data-row]:has(input[data-f="d"])').count();
+    await page.locator('[data-add-other]').click();
+    await page.fill('[data-add-other-input]', '  lamPARA   de TECHO ');
+    await page.press('[data-add-other-input]', 'Enter');
+    assert.equal(await page.locator('[data-row]:has(input[data-f="d"])').count(), salaRows + 1, 'Otros agrega una fila');
+    assert.equal(await page.locator('[data-row] input[data-f="d"]').last().inputValue(), 'Lampara de techo', 'Queda bien escrito: primera letra en mayúscula');
+    await page.locator('[data-add-other]').click();
+    await page.fill('[data-add-other-input]', 'PUERTAS');
+    await page.click('[data-add-other-ok]');
+    assert.equal(await page.locator('[data-row] input[data-f="d"]').last().inputValue(), 'Puertas', 'Lo que ya está en la lista usa su nombre');
     // Linderos: conjunto (con datos) viene encendido y torre (vacía) apagada; al apagar el conjunto no se envía.
     await go('Linderos');
     assert.equal(await page.isChecked('[data-boundary-toggle="conjunto_lin"]'), true, 'Conjunto con datos: encendido');
@@ -267,6 +279,7 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     assert.equal(sent.furniture.sala[0].d, 'Sofá');
     assert.equal(sent.data.con_transporte, 'No');
     assert.deepEqual(sent.boundaries.conjunto_lin, [], 'Conjunto apagado se envía vacío');
+    assert.deepEqual(sent.nuevos.sala, ['Lampara de techo'], 'Solo lo que no está en el glosario va como nuevo');
     assert.equal(sent.boundaries.inmueble_lin[0].norte, 'Pasillo', 'El inmueble se envía');
     assert.equal(await page.evaluate(() => window.saved), 1, 'Case refreshed after saving');
 

@@ -418,4 +418,13 @@ $assert($position !== false && $labels[$position - 1] === 'Inventario del inmueb
 $assert(str_contains($annexes[$position]['url'], 'inventario.php?numero=7&expires=') && str_contains($annexes[$position]['url'], '&sig='), 'El adicional va firmado.');
 
 $assert(array_values(array_unique($app->notified)) === ["inventario_creado", "inventario_actualizado", "inventario_eliminado"], "Avisa al crear, editar y eliminar: " . json_encode($app->notified));
+// «+ Otros» del inventario: al guardar, lo nuevo que sigue en el inventario se agrega al glosario del espacio, bien escrito.
+$salaGlossary = (int) InventorySchema::sections()['sala']['glossary'];
+$db->pdo()->exec('CREATE TABLE IF NOT EXISTS wp_jet_post_types (id INTEGER PRIMARY KEY, slug TEXT, status TEXT, labels TEXT, args TEXT, meta_fields TEXT)');
+$db->pdo()->prepare("INSERT OR REPLACE INTO wp_jet_post_types (id, status, meta_fields) VALUES (?, 'glossary', ?)")->execute([$salaGlossary, serialize([['value' => 'Puertas', 'label' => 'Puertas', 'is_checked' => false]])]);
+$_POST = ['payload' => json_encode(['sections' => ['sala' => ['rows' => [['d' => 'Lampara de techo'], ['d' => 'Puertas']]]], 'nuevos' => ['sala' => ['lamPARA de TECHO', 'Quitada antes de guardar'], 'no_existe' => ['X']]])];
+(new ReflectionMethod($app, 'inventoryLearnOptions'))->invoke($app);
+$salaItems = array_column(unserialize((string) $db->getVar('SELECT meta_fields FROM wp_jet_post_types WHERE id = ?', [$salaGlossary])), 'value');
+$assert($salaItems === ['Puertas', 'Lampara de techo'], 'Glosario del espacio con lo escrito en Otros que sigue en el inventario, bien escrito: ' . json_encode($salaItems));
+
 echo "Inventory flow checks passed: fee, principal, second property, report cap, Anterior, edit, exported report, delete, validation, legacy, suggestions, drafts, notifications.\n";

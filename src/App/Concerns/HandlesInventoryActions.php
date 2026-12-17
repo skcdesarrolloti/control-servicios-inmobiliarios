@@ -320,6 +320,7 @@ trait HandlesInventoryActions
       throw new \DomainException('No fue posible guardar el inventario.');
     }
     $this->inventoryClearDraft($ticketId, 0);
+    $this->inventoryLearnOptions();
     $this->inventoryNotify('inventario_creado', $inventoryId, $insert + $data, $ticket, $actor, $reportNote);
     return ['message' => 'Inventario #' . $inventoryId . ' guardado.' . $reportNote, 'review_id' => (string) $inventoryId];
   }
@@ -507,6 +508,7 @@ trait HandlesInventoryActions
       throw new \DomainException('No fue posible actualizar el inventario.');
     }
     $this->inventoryClearDraft($ticketId, $inventoryId);
+    $this->inventoryLearnOptions();
     $this->inventoryNotify('inventario_actualizado', $inventoryId, ['cct_modified' => $nowSql] + $columns + $row, (array) $context['ticket'], $actor, $reportNote);
     return ['message' => 'Inventario #' . $inventoryId . ' actualizado.' . $reportNote, 'review_id' => (string) $inventoryId];
   }
@@ -539,6 +541,34 @@ trait HandlesInventoryActions
       'valor_mantenimiento' => (string) $amounts['servicio'], 'valor_revision' => (string) $amounts['servicio'], 'cct_modified' => $nowSql,
     ]), ['_ID' => $reportId]);
     return ' Reporte administrativo #' . $reportId . ' recalculado a ' . $this->format_cop_currency($amounts['total']) . '.';
+  }
+
+  /**
+   * Lo escrito con «+ Otros» en «Agregar rápido» (payload.nuevos) se agrega al glosario de JetEngine del espacio para que
+   * la próxima vez salga, bien escrito (primera letra en mayúscula). Solo lo que sigue en el inventario. Un fallo aquí no
+   * deshace lo guardado.
+   */
+  private function inventoryLearnOptions(): void
+  {
+    $payload = json_decode((string) ($_POST['payload'] ?? ''), true);
+    if (!is_array($payload) || !is_array($payload['nuevos'] ?? null)) {
+      return;
+    }
+    $sections = InventorySchema::sections();
+    foreach ($payload['nuevos'] as $key => $values) {
+      $glossary = (int) ($sections[$key]['glossary'] ?? 0);
+      if ($glossary <= 0 || !is_array($values)) {
+        continue;
+      }
+      $rows = is_array($payload['sections'][$key]['rows'] ?? null) ? $payload['sections'][$key]['rows'] : [];
+      $present = array_map(static fn($row): string => DeliveryReviewForm::optionKey(is_array($row) ? (string) ($row['d'] ?? '') : ''), $rows);
+      $keep = array_values(array_filter($values, static fn($value): bool => is_string($value) && in_array(DeliveryReviewForm::optionKey($value), $present, true)));
+      try {
+        DeliveryReviewForm::addGlossaryOptions($this->db, $glossary, array_slice($keep, 0, 10));
+      } catch (\Throwable $error) {
+        error_log('[inventario] glosario ' . $glossary . ': ' . $error->getMessage());
+      }
+    }
   }
 
   /** @return array<string,mixed> */
