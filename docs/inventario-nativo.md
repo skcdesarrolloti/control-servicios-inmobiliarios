@@ -95,6 +95,13 @@ El estado viaja como un solo JSON: un inventario amoblado supera `max_input_vars
   **General** (garaje, depósito, bodega, eléctricos, otros, baño de emergencia). Los muebles también guardan su piso.
   Con varios pisos se indica cuántas habitaciones y baños hay en cada piso. Cada uno guarda su piso (`piso_habitacion_*`,
   `piso_bano_*`) y su tipo (`tipos_espacios`, JSON). En las áreas comunes cada fila guarda su piso (`piso_<sufijo>` dentro de la fila).
+  Un inventario nuevo toma de la revisión antes de la ocupación del ticket (`inventoryReviewRooms`) el piso y el tipo de cada
+  habitación y baño, y con eso las cantidades por piso; así no queda todo en el Piso 1. Un borrador que ya existía conserva lo
+  que tenía (se corrige en Datos o con «Empezar de nuevo»).
+- Botones de cada sección: **+ Fila** y **Dictar** (y en Muebles **+ Mueble o enser** y **Dictar**) van debajo de las filas,
+  donde el funcionario termina de llenar. El campo **Observaciones** de cada fila tiene su propio micrófono: graba, transcribe
+  (`ajax_handler_inventory_voice` con `solo_texto=1`, que devuelve solo el texto sin interpretar filas; si el servidor no
+  responde usa el reconocimiento de voz del navegador) y lo pone en esa observación con la primera letra en mayúscula.
 - Eléctricos: lo que se registra como eléctrico en cualquier sección (tomas, interruptores, lámparas, apliques…, comparado
   con el glosario 668 en singular o plural) se copia solo a Elementos eléctricos al guardar, con el lugar donde está. Esas
   copias llevan `origen_electricos` en la fila y se recalculan en cada edición; a mano solo se agrega lo que no está en ninguna

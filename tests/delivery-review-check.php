@@ -277,4 +277,16 @@ $assert(in_array('Calentador', $learned, true) && !in_array('Sin marcar', $learn
 $assert($Form::addGlossaryOptions($db, 99999, ['X']) === 0, 'Un glosario que no existe no se toca.');
 $assert($Form::addGlossaryOptions($db, 566, ['lamPARA de TECHO', 'tv LED']) === 2 && array_slice($Form::glossary($db, 566), -2) === ['Lampara de techo', 'TV LED'], 'Lo escrito en Otros queda bien escrito: primera letra en mayúscula y siglas conocidas.');
 
+// Inventario nuevo: toma de la revisión cuántas habitaciones y baños hay en cada piso y de qué tipo (antes todo en el piso 1).
+$lastReview = $db->getRow('SELECT * FROM wp_jet_cct_revision_entrega ORDER BY _ID DESC LIMIT 1');
+$roomsTicket = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 11106');
+$roomsTicket['id_revision_entrega'] = (string) $lastReview['_ID'];
+$reviewRooms = $call('inventoryReviewRooms', $roomsTicket);
+$roomFloors = array_column($reviewRooms['habitacion'], 'floor');
+$expectedRooms = count(\SCM\Modules\DeliveryReview\DeliveryReviewForm::rows($lastReview['habitacion'])) + count(\SCM\Modules\DeliveryReview\DeliveryReviewForm::rows($lastReview['hab_ser']));
+$sortedFloors = $roomFloors;
+sort($sortedFloors);
+$assert(count($roomFloors) === $expectedRooms && $roomFloors === $sortedFloors && in_array(2, $roomFloors, true) && in_array(1, $roomFloors, true), 'Habitaciones de la revisión con su piso, primero las del piso 1: ' . json_encode($reviewRooms));
+$assert(in_array('De servicio', array_column($reviewRooms['habitacion'], 'type'), true) || \SCM\Modules\DeliveryReview\DeliveryReviewForm::rows($lastReview['hab_ser']) === [], 'Las de servicio llegan con su tipo.');
+
 echo "delivery-review-check: OK\n";

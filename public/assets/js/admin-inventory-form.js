@@ -472,6 +472,108 @@
         })
         .catch(function (error) { voiceSet("error", error.message); });
     }
+    // Dictado de una observación (micrófono dentro del campo): toca para empezar y otra vez para terminar; el texto se
+    // agrega a la observación (reemplaza "Ninguna"). Usa la transcripción del servidor (solo texto) o, si el equipo no
+    // puede grabar, el reconocimiento de voz del navegador.
+    var obsVoice = null;
+    function obsVoiceAvailable() {
+      return (config.voice && navigator.mediaDevices && window.MediaRecorder) || !!speechRecognitionClass();
+    }
+    function obsMicButton(kind, key, index) {
+      if (!obsVoiceAvailable()) return "";
+      var target = kind + ":" + key + ":" + index;
+      var active = obsVoice && obsVoice.target === target;
+      var label = active ? (obsVoice.mode === "processing" ? "Escribiendo lo dictado…" : "Terminar el dictado") : "Dictar la observación";
+      return '<button type="button" class="scm-inv-o-mic' + (active ? " is-" + obsVoice.mode : "") + '" data-obs-mic="' + esc(target) + '" aria-label="' + label + '" title="' + label + '"' + (active && obsVoice.mode === "processing" ? " disabled" : "") + ">🎤</button>";
+    }
+    function obsRows(target) {
+      var parts = target.split(":");
+      return { rows: parts[0] === "sections" ? state.sections[parts[1]].rows : state.furniture[parts[1]], index: Number(parts[2]), kind: parts[0], key: parts[1] };
+    }
+    function obsApply(target, text) {
+      var value = String(text || "").trim().replace(/\s+/g, " ");
+      if (!value) return false;
+      value = value.charAt(0).toUpperCase() + value.slice(1);
+      var place = obsRows(target);
+      var row = place.rows[place.index];
+      if (!row) return false;
+      var current = String(row.o || "").trim();
+      row.o = !current || plain(current) === "ninguna" ? value : current.replace(/[\s.]+$/, "") + ". " + value;
+      return true;
+    }
+    function obsStop() {
+      if (!obsVoice) return;
+      if (obsVoice.recognition) obsVoice.recognition.stop();
+      else if (obsVoice.recorder && obsVoice.recorder.state === "recording") obsVoice.recorder.stop();
+    }
+    function obsFinish(message, error) {
+      if (obsVoice && obsVoice.stream) obsVoice.stream.getTracks().forEach(function (track) { track.stop(); });
+      if (obsVoice && obsVoice.timer) window.clearTimeout(obsVoice.timer);
+      obsVoice = null;
+      render();
+      if (message) helpers.message(message, !!error);
+    }
+    function obsStart(target) {
+      if (obsVoice) return;
+      if (config.voice && navigator.mediaDevices && window.MediaRecorder) {
+        obsVoice = { target: target, mode: "recording" };
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+          if (!obsVoice) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+          var chunks = [];
+          var recorder = new MediaRecorder(stream);
+          obsVoice.stream = stream;
+          obsVoice.recorder = recorder;
+          recorder.ondataavailable = function (event) { if (event.data && event.data.size) chunks.push(event.data); };
+          recorder.onstop = function () {
+            if (!obsVoice) return;
+            obsVoice.mode = "processing";
+            obsVoice.stream.getTracks().forEach(function (track) { track.stop(); });
+            render();
+            toWav(new Blob(chunks, { type: recorder.mimeType })).then(function (wav) {
+              var data = new FormData();
+              data.set("action", (runtime.actions && runtime.actions.inventory_voice) || "scm_inventario_voz");
+              data.set("nonce", runtime.nonce || "");
+              data.set("case_ticket", ticket);
+              data.set("target", obsRows(target).kind + ":" + obsRows(target).key);
+              data.set("solo_texto", "1");
+              data.set("audio", new File([wav], "observacion.wav", { type: "audio/wav" }));
+              return fetch(runtime.ajaxUrl || "api.php", { method: "POST", body: data, credentials: "same-origin", headers: { Accept: "application/json" } }).then(function (response) { return response.json(); });
+            }).then(function (json) {
+              if (!json || !json.success || !json.data || json.data.transcription_failed) throw new Error((json && json.data && json.data.message) || "");
+              if (obsApply(target, json.data.text)) { changed(); obsFinish(""); }
+              else obsFinish("No se escuchó nada. Intenta otra vez.", true);
+            }).catch(function (error) { obsFinish((error && error.message) || "No se pudo escribir lo dictado. Intenta otra vez o escríbelo.", true); });
+          };
+          recorder.start();
+          obsVoice.timer = window.setTimeout(function () { if (recorder.state === "recording") recorder.stop(); }, 60000);
+          render();
+        }).catch(function (error) { obsFinish(microphoneError(error), true); });
+        render();
+        return;
+      }
+      var Recognition = speechRecognitionClass();
+      if (!Recognition) { helpers.message("Este navegador no permite dictar. Escribe la observación.", true); return; }
+      var recognition = new Recognition();
+      recognition.lang = "es-CO";
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      var heard = "";
+      recognition.onresult = function (event) {
+        for (var i = event.resultIndex; i < event.results.length; i++) if (event.results[i].isFinal) heard += " " + event.results[i][0].transcript;
+      };
+      recognition.onerror = function (event) {
+        var code = event && event.error;
+        obsFinish(microphoneError({ name: code === "not-allowed" || code === "service-not-allowed" ? "NotAllowedError" : code === "audio-capture" ? "NotFoundError" : "" }), true);
+      };
+      recognition.onend = function () {
+        if (!obsVoice) return;
+        if (obsApply(target, heard)) { changed(); obsFinish(""); }
+        else obsFinish("No se escuchó nada. Intenta otra vez.", true);
+      };
+      obsVoice = { target: target, mode: "recording", recognition: recognition };
+      recognition.start();
+      render();
+    }
     function speechRecognitionClass() {
       return window.SpeechRecognition || window.webkitSpeechRecognition || null;
     }
@@ -586,7 +688,7 @@
         '<input class="scm-inv-c" data-f="c" value="' + esc(row.c) + '" placeholder="Cant." data-suggest="scm-inv-qty" autocomplete="off" aria-label="Cantidad">' +
         (material ? '<input class="scm-inv-m" data-f="m" value="' + esc(row.m) + '" placeholder="Material" data-suggest="' + listId + '" autocomplete="off" aria-label="Tipo de material"><datalist id="' + listId + '">' + materials.map(function (m) { return '<option value="' + esc(m) + '">'; }).join("") + "</datalist>" : "") +
         '<div class="scm-inv-state' + (showErrors && String(row.d || "").trim() && STATES.indexOf(row.e) === -1 ? " is-missing" : "") + '" role="group" aria-label="Estado">' + STATES.map(function (s) { return '<button type="button" data-state="' + s + '" class="' + (row.e === s ? "is-on is-" + s.toLowerCase() : "") + '">' + s + "</button>"; }).join("") + "</div>" +
-        '<input class="scm-inv-o" data-f="o" value="' + esc(row.o) + '" placeholder="Ninguna" data-suggest="' + listId + '-o" autocomplete="off" aria-label="Observaciones"><datalist id="' + listId + '-o">' + optionsHtml(observationsFor(suggestion, row.d)) + "</datalist>" +
+        '<span class="scm-inv-o-wrap"><input class="scm-inv-o" data-f="o" value="' + esc(row.o) + '" placeholder="Ninguna" data-suggest="' + listId + '-o" autocomplete="off" aria-label="Observaciones"><datalist id="' + listId + '-o">' + optionsHtml(observationsFor(suggestion, row.d)) + "</datalist>" + obsMicButton(kind, key, index) + "</span>" +
         '<div class="scm-inv-row-actions"><button type="button" class="scm-inv-icon" data-row-copy aria-label="Duplicar fila" title="Duplicar">⧉</button><button type="button" class="scm-inv-icon" data-row-remove aria-label="Quitar fila" title="Quitar">×</button></div>' +
         "</div>";
     }
@@ -630,8 +732,6 @@
           '<label class="scm-inv-field is-wide"><span>Detalles de ubicación</span><input data-entry="details" value="' + esc(entry.details) + '"></label></div>';
       }
       html += '<div class="scm-inv-tools">' +
-        '<button type="button" class="scm-inv-tool" data-row-add>+ Fila</button>' +
-        voiceButton("sections:" + section.key) +
         (floorRows.length ? '<button type="button" class="scm-inv-tool" data-all-good>Todo en Bueno</button>' : "") +
         (others.length ? '<label class="scm-inv-copy"><span>Copiar elementos de</span><select data-copy-from><option value="">Elige un espacio</option>' + others.map(function (s) { return '<option value="' + esc(s.key) + '">' + esc(sectionLabel(s)) + "</option>"; }).join("") + "</select></label>" : "") +
         "</div>";
@@ -639,7 +739,6 @@
       html += '<div class="scm-inv-chips"><span>Agregar rápido:</span>' + pending.slice(0, 40).map(function (n) { return '<button type="button" data-add-item="' + esc(n) + '">' + esc(n) + "</button>"; }).join("") +
         (pending.length ? '<button type="button" class="is-all" data-add-all>Agregar todos</button>' : "") +
         '<button type="button" class="is-other" data-add-other>+ Otros</button></div>';
-      html += voicePanel("sections:" + section.key);
       html += '<datalist id="scm-inv-desc-' + esc(section.key) + '">' + suggestion.names.map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + "</datalist>";
       if (section.key === "elementos_electricos") {
         var auto = electricalFromSections();
@@ -654,7 +753,10 @@
       } else {
         html += '<p class="scm-inv-hint">Aún no hay elementos. Toca los sugeridos de arriba, usa «+ Fila» o copia los de otro espacio.</p>';
       }
-      html += rowsBlock("sections", section.key, entry.rows, true, section) + "</div>";
+      // + Fila y Dictar debajo de las filas: con muchas filas no hay que volver arriba.
+      html += rowsBlock("sections", section.key, entry.rows, true, section) +
+        '<div class="scm-inv-tools scm-inv-tools--bottom"><button type="button" class="scm-inv-tool" data-row-add>+ Fila</button>' + voiceButton("sections:" + section.key) + "</div>" +
+        voicePanel("sections:" + section.key) + "</div>";
       if (isFurnished()) html += furnitureBlock(section);
       return html;
     }
@@ -672,12 +774,13 @@
       return '<div class="scm-inv-card scm-inv-furniture">' +
         '<div class="scm-inv-card-head"><h4>Muebles y enseres <small>' + floorFurniture.length + "</small></h4></div>" +
         '<p class="scm-inv-hint">Un mueble o enser por fila. En la descripción incluye lo que lo identifica: marca, color, material o tamaño (ej.: «Nevera Mabe 2 puertas gris», «Cucharas metálicas»).</p>' +
-        '<div class="scm-inv-tools"><button type="button" class="scm-inv-tool" data-furniture-add="' + esc(section.key) + '">+ Mueble o enser</button>' + voiceButton("furniture:" + section.key) +
+        '<div class="scm-inv-tools">' +
         (floorFurniture.length ? '<button type="button" class="scm-inv-tool" data-furniture-all-good="' + esc(section.key) + '">Todo en Bueno</button>' : "") + "</div>" +
         (pending.length ? '<div class="scm-inv-chips"><span>Agregar rápido:</span>' + pending.map(function (n) { return '<button type="button" data-furniture-item="' + esc(n) + '" data-furniture-key="' + esc(section.key) + '">' + esc(n) + "</button>"; }).join("") + "</div>" : "") +
-        voicePanel("furniture:" + section.key) +
         (floorFurniture.length ? '<div class="scm-inv-head"><span>Mueble o enser</span><span>Cant.</span><span>Estado</span><span>Observaciones</span><span></span></div>' : "") +
-        rowsBlock("furniture", section.key, rows, false, null) + "</div>";
+        rowsBlock("furniture", section.key, rows, false, null) +
+        '<div class="scm-inv-tools scm-inv-tools--bottom"><button type="button" class="scm-inv-tool" data-furniture-add="' + esc(section.key) + '">+ Mueble o enser</button>' + voiceButton("furniture:" + section.key) + "</div>" +
+        voicePanel("furniture:" + section.key) + "</div>";
     }
 
     function paneClosing() {
@@ -1458,6 +1561,11 @@
         voiceClose();
         render();
         changed();
+        return;
+      }
+      if (button.dataset.obsMic) {
+        if (obsVoice && obsVoice.target === button.dataset.obsMic) obsStop();
+        else if (!obsVoice) obsStart(button.dataset.obsMic);
         return;
       }
       var section = currentSection();

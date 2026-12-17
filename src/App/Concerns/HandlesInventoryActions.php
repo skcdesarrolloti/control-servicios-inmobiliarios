@@ -874,8 +874,73 @@ trait HandlesInventoryActions
         'fecha_linderos' => $contract['fecha_linderos'] ?? '', 'conjunto_lin' => $contract['conjunto_lin'] ?? '', 'torre_lin' => $contract['torre_lin'] ?? '',
         'inmueble_lin' => $contract['inmueble_lin'] ?? '', 'parqueadero_lin' => $contract['parqueadero_lin'] ?? '', 'deposito_lin' => $contract['deposito_lin'] ?? '',
       ];
+      // Habitaciones y baños como quedaron en la revisión antes de la ocupación: cuántos, en qué piso y de qué tipo.
+      $rooms = $this->inventoryReviewRooms($ticket);
+      if ($rooms !== null) {
+        $types = [];
+        foreach (['habitacion' => 'cantidad_habitaciones', 'bano' => 'cantidad_banos'] as $group => $countField) {
+          $position = 0;
+          foreach (InventorySchema::sections() as $key => $section) {
+            if ($section['group'] !== $group || !isset($rooms[$group][$position])) {
+              continue;
+            }
+            $row[$section['floor']] = (string) $rooms[$group][$position]['floor'];
+            if ($rooms[$group][$position]['type'] !== '') {
+              $types[$key] = $rooms[$group][$position]['type'];
+            }
+            $position++;
+          }
+          if ($rooms[$group] !== []) {
+            $row[$countField] = (string) count($rooms[$group]);
+          }
+        }
+        if ($types !== []) {
+          $row['tipos_espacios'] = (string) json_encode($types, JSON_UNESCAPED_UNICODE);
+        }
+      }
     }
     return $row;
+  }
+
+  /**
+   * Habitaciones y baños de la revisión antes de la ocupación del caso (también los de servicio), en orden de piso, con su
+   * piso y su tipo. Null si el caso no tiene revisión.
+   *
+   * @param array<string,mixed> $ticket @return array{habitacion:list<array{floor:int,type:string}>,bano:list<array{floor:int,type:string}>}|null
+   */
+  private function inventoryReviewRooms(array $ticket): ?array
+  {
+    $ids = $this->correctiveReviewSplitIds((string) ($ticket['id_revision_entrega'] ?? ''));
+    $id = (int) (end($ids) ?: 0);
+    $table = $this->db->table('jet_cct_revision_entrega');
+    if ($id <= 0 || !$this->table_exists($table)) {
+      return null;
+    }
+    $review = $this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? AND COALESCE(`cct_status`, 'publish') <> 'trash' LIMIT 1", [$id]);
+    if (!$review) {
+      return null;
+    }
+    $spaces = DeliveryReviewForm::spaces();
+    $floors = InventorySchema::floors($review['piso'] ?? 1);
+    $out = [];
+    foreach (['habitacion' => ['habitacion', 'hab_ser'], 'bano' => ['bano', 'bano_ser']] as $group => $keys) {
+      $items = [];
+      foreach ($keys as $order => $key) {
+        $allowed = $group === 'habitacion' ? InventorySchema::ROOM_TYPES : InventorySchema::BATH_TYPES;
+        foreach (DeliveryReviewForm::rows($review[$key] ?? '') as $position => $item) {
+          $type = $order === 1 ? DeliveryReviewForm::SERVICE_TYPE : DeliveryReviewForm::normalizeType($group, trim((string) ($item[$spaces[$key]['type']] ?? '')));
+          $items[] = [
+            'floor' => min($floors, InventorySchema::floorNumber($item[DeliveryReviewForm::floorKey($key)] ?? 1)),
+            'type' => in_array($type, $allowed, true) ? $type : '',
+            'sort' => $order * 1000 + $position,
+          ];
+        }
+      }
+      // Primero los del piso 1, luego los del 2…; dentro de cada piso, en el orden de la revisión.
+      usort($items, static fn(array $a, array $b): int => [$a['floor'], $a['sort']] <=> [$b['floor'], $b['sort']]);
+      $out[$group] = array_map(static fn(array $item): array => ['floor' => $item['floor'], 'type' => $item['type']], array_slice($items, 0, InventorySchema::MAX_ROOMS));
+    }
+    return $out;
   }
 
   /** @param array<string,mixed> $ticket */
@@ -1233,6 +1298,10 @@ trait HandlesInventoryActions
           throw new \DomainException('El formato del audio no es válido.');
         }
         $text = $assistant->transcribe($tmp);
+      }
+      // Dictado de una observación: solo el texto, sin convertirlo en filas.
+      if ((string) ($_POST['solo_texto'] ?? '') === '1') {
+        $this->jsonOk(['text' => $text]);
       }
       $this->jsonOk(['text' => $text, 'rows' => $assistant->structure($text, $label, $catalog, $furniture)]);
     } catch (\DomainException $error) {

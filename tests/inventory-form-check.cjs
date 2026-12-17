@@ -46,7 +46,7 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
       const field = name => (body.match(new RegExp('name="' + name + '"\\r\\n\\r\\n([\\s\\S]*?)\\r\\n--')) || [])[1];
       const action = field('action');
       const operation = field('operation');
-      posts.push({ action, operation, payload: field('payload'), revision: field('revision') });
+      posts.push({ action, operation, payload: field('payload'), revision: field('revision'), soloTexto: field('solo_texto'), target: field('target') });
       let data;
       if (action === 'scm_inventario_voz') {
         const buffer = route.request().postDataBuffer();
@@ -383,6 +383,21 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     await page.locator('.scm-inv-voice.is-error').waitFor({ timeout: 15000 });
     assert.ok((await page.textContent('.scm-inv-voice')).includes('dictado del teléfono'), 'Offers browser dictation');
     await page.locator('[data-voice-cancel]').click();
+    // Observación dictada: micrófono dentro del campo; toca para empezar y otra vez para terminar. Se agrega a lo que tenía.
+    voiceReply = { text: 'el vidrio tiene una fisura', rows: [] };
+    const obsMic = '[data-rows="sections:sala"] [data-row="0"] [data-obs-mic]';
+    assert.equal(await page.inputValue('[data-rows="sections:sala"] [data-row="0"] [data-f="o"]'), 'Rota');
+    await page.locator(obsMic).click();
+    await page.locator(obsMic + '.is-recording').waitFor();
+    await page.waitForTimeout(400);
+    await page.locator(obsMic).click();
+    await page.waitForFunction(() => /fisura/.test(document.querySelector('[data-rows="sections:sala"] [data-row="0"] [data-f="o"]').value), null, { timeout: 15000 });
+    assert.equal(await page.inputValue('[data-rows="sections:sala"] [data-row="0"] [data-f="o"]'), 'Rota. El vidrio tiene una fisura', 'Dictated observation is appended, first letter capitalized');
+    const obsPost = posts.filter(p => p.action === 'scm_inventario_voz').pop();
+    assert.equal(obsPost.soloTexto, '1', 'Observation dictation asks only for the text');
+    assert.equal(obsPost.target, 'sections:sala');
+    // + Fila y Dictar quedan debajo de las filas.
+    assert.ok(await page.evaluate(() => { const rows = document.querySelector('[data-rows="sections:sala"]'); const add = document.querySelector('[data-row-add]'); return !!(rows.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING); }), '+ Fila is below the rows');
     config.voice = false;
 
     // Computador, tablet horizontal/vertical y celular: sin desborde y con campos de ancho usable.

@@ -162,10 +162,10 @@
   .scm-inv-row.has-floor > .scm-inv-c { grid-column: span 3; }
   .scm-inv-row.has-floor > .scm-inv-m { grid-column: span 4; }
   .scm-inv-row.has-floor > .scm-inv-state { grid-column: span 4; }
-  .scm-inv-row.has-floor > .scm-inv-o { grid-column: span 6; }
+  .scm-inv-row.has-floor > .scm-inv-o, .scm-inv-row.has-floor > .scm-inv-o-wrap { grid-column: span 6; }
   .scm-inv-furniture .scm-inv-row > .scm-inv-d { grid-column: span 6; }
   .scm-inv-row > .scm-inv-state { grid-column: span 3; }
-  .scm-inv-row > .scm-inv-o { grid-column: span 4; }
+  .scm-inv-row > .scm-inv-o, .scm-inv-row > .scm-inv-o-wrap { grid-column: span 4; }
   .scm-inv-row > .scm-inv-row-actions { grid-column: span 1; justify-content: flex-end; }
   .scm-inv-row.has-floor > .scm-inv-row-actions { grid-column: span 2; }
 }
@@ -174,8 +174,8 @@
   .scm-inv-row, .scm-inv-row.has-floor, .scm-inv-furniture .scm-inv-row { grid-template-columns: minmax(0, 1fr) minmax(130px, 40%); }
   .scm-inv-row > .scm-inv-d, .scm-inv-row.has-floor > .scm-inv-d, .scm-inv-furniture .scm-inv-row > .scm-inv-d { grid-column: 1; }
   .scm-inv-row > .scm-inv-c, .scm-inv-row.has-floor > .scm-inv-c { grid-column: 2; }
-  .scm-inv-row > .scm-inv-m, .scm-inv-row > .scm-inv-o, .scm-inv-row > .scm-inv-state, .scm-inv-row > .scm-inv-p,
-  .scm-inv-row.has-floor > .scm-inv-m, .scm-inv-row.has-floor > .scm-inv-o, .scm-inv-row.has-floor > .scm-inv-state, .scm-inv-row.has-floor > .scm-inv-p,
+  .scm-inv-row > .scm-inv-m, .scm-inv-row > .scm-inv-o, .scm-inv-row > .scm-inv-o-wrap, .scm-inv-row > .scm-inv-state, .scm-inv-row > .scm-inv-p,
+  .scm-inv-row.has-floor > .scm-inv-m, .scm-inv-row.has-floor > .scm-inv-o, .scm-inv-row.has-floor > .scm-inv-o-wrap, .scm-inv-row.has-floor > .scm-inv-state, .scm-inv-row.has-floor > .scm-inv-p,
   .scm-inv-row > .scm-inv-row-actions, .scm-inv-row.has-floor > .scm-inv-row-actions { grid-column: 1 / -1; }
   .scm-inv-state button { padding: 9px 2px; font-size: 12px; }
   .scm-inv-choice { width: 100%; }
@@ -218,3 +218,14 @@
 
 /* Estado obligatorio: sin elegir se marca en rojo al intentar seguir o guardar. */
 .scm-inv-state.is-missing { outline: 2px solid #dc2626; outline-offset: 2px; border-radius: 10px; }
+
+/* Observación con micrófono para dictarla (toca para empezar y otra vez para terminar). */
+.scm-inv-o-wrap { position: relative; display: block; min-width: 0; }
+.scm-inv-o-wrap .scm-inv-o { width: 100%; box-sizing: border-box; padding-right: 42px; }
+.scm-inv-o-mic { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 34px; height: 34px; border: 0; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 15px; line-height: 1; cursor: pointer; touch-action: manipulation; }
+.scm-inv-o-mic:hover, .scm-inv-o-mic:focus-visible { background: #dbeafe; }
+.scm-inv-o-mic.is-recording { background: #dc2626; color: #fff; animation: scm-inv-mic-pulse 1.2s ease-in-out infinite; }
+.scm-inv-o-mic.is-processing { background: #f1f5f9; color: #64748b; cursor: progress; }
+@keyframes scm-inv-mic-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, .45); } 50% { box-shadow: 0 0 0 6px rgba(220, 38, 38, 0); } }
+/* + Fila y Dictar debajo de las filas. */
+.scm-inv-tools--bottom { margin-top: 10px; }
