@@ -10,7 +10,7 @@ const source = js('scm-admin.js');
 const start = source.indexOf('  var DAMAGE_REVIEW_KINDS = {');
 const editor = source.slice(start, source.indexOf('  function openTicketResponseEditor(', start));
 assert(start > 0 && editor.includes('customForm'), 'Inventory editor config was not found');
-const css = ['preventive-review.css', 'inventory-form.css'].map(file => fs.readFileSync(path.join(__dirname, '../public/assets/css', file), 'utf8')).join('\n');
+const css = ['preventive-review.css', 'delivery-review.css', 'inventory-form.css'].map(file => fs.readFileSync(path.join(__dirname, '../public/assets/css', file), 'utf8')).join('\n');
 const shots = process.env.INVENTORY_SHOTS || '';
 
 const section = (key, label, group = 'general', index = 0, glossary = ['Puertas', 'Pisos']) => ({ key, label, group, index, glossary, floor: group !== 'general' });
@@ -28,7 +28,7 @@ const config = {
   },
   previous: [], billing: { base: 76456, transporte: 8000 }, voice: false,
 };
-const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-inventory-form><script type="application/json" data-inventory-config>' + JSON.stringify(cfg).replace(/</g, '\\u003c') + '</script><div data-inventory-root></div><span data-corrective-review-message></span></form></div>';
+const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form class="scm-svc-look" data-inventory-form><script type="application/json" data-inventory-config>' + JSON.stringify(cfg).replace(/</g, '\\u003c') + '</script><div data-inventory-root></div><span data-corrective-review-message></span></form></div>';
 
 (async () => {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });

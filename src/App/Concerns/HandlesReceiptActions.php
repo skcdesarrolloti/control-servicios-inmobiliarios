@@ -325,7 +325,10 @@ trait HandlesReceiptActions
       }
       return $out . '</select>';
     };
-    $spaceTable = function (array $space, bool $furniture) use ($h, $select, $states): string {
+    // Cada elemento del inventario como fila (igual que el inventario): lo que dice el inventario a la izquierda y el
+    // estado final con botones Bueno / Regular / Malo a la derecha.
+    $tone = static fn(string $state): string => 'is-' . (preg_replace('/[^a-z]/', '', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT', $state) ?: $state)) ?: 'otro');
+    $spaceTable = function (array $space, bool $furniture) use ($h, $states, $tone): string {
       $rows = $furniture ? $space['furniture'] : $space['rows'];
       if ($rows === []) {
         return '';
@@ -334,15 +337,29 @@ trait HandlesReceiptActions
       $field = $furniture ? 'mf' : 'f';
       $body = '';
       foreach ($rows as $i => $item) {
-        $body .= '<tr><td>' . $h($item['d'] ?? '') . '</td><td>' . $h($item['c'] ?? '') . '</td>' . ($furniture ? '' : '<td>' . $h($item['m'] ?? '') . '</td>')
-          . '<td data-receipt-initial="' . $h($item['e'] ?? '') . '">' . $h(($item['e'] ?? '') ?: '-') . '</td><td>' . $h($item['o'] ?? '') . '</td>'
-          . '<td>' . $select('espacios[' . $key . '][' . $field . '][' . $i . ']', $states, (string) ($item['f'] ?? ''), 'Estado final', ' required aria-label="Estado final de ' . $h($item['d'] ?? '') . '"') . '</td></tr>';
+        $name = 'espacios[' . $key . '][' . $field . '][' . $i . ']';
+        $initial = trim((string) ($item['e'] ?? ''));
+        $final = (string) ($item['f'] ?? '');
+        $meta = implode(' · ', array_filter([trim((string) ($item['c'] ?? '')) !== '' ? 'Cant. ' . trim((string) $item['c']) : '', $furniture ? '' : trim((string) ($item['m'] ?? ''))], static fn(string $part): bool => $part !== ''));
+        $note = trim((string) ($item['o'] ?? ''));
+        $buttons = '';
+        foreach ($states as $state) {
+          $buttons .= '<label class="' . $h($tone($state)) . '"><input type="radio" name="' . $h($name) . '" value="' . $h($state) . '" required' . ($state === $final ? ' checked' : '') . '><span>' . $h($state) . '</span></label>';
+        }
+        $body .= '<div class="scm-receipt-item" data-receipt-row>'
+          . '<div class="scm-receipt-item-info"><strong>' . $h(trim((string) ($item['d'] ?? '')) ?: 'Elemento') . '</strong>'
+          . ($meta !== '' ? '<span class="scm-receipt-item-meta">' . $h($meta) . '</span>' : '')
+          . ($note !== '' && !ReceiptReviewData::isNone($note) ? '<span class="scm-receipt-item-note">' . nl2br($h($note)) . '</span>' : '') . '</div>'
+          . '<div class="scm-receipt-item-initial" data-receipt-initial="' . $h($initial) . '"><small>Inicial</small><span class="scm-receipt-chip ' . $h($tone($initial)) . '">' . $h($initial ?: '-') . '</span></div>'
+          . '<div class="scm-receipt-item-final"><small>Estado final *</small><div class="scm-receipt-states" role="radiogroup" aria-label="Estado final de ' . $h($item['d'] ?? '') . '">' . $buttons . '</div></div>'
+          . '</div>';
       }
       $obsName = 'espacios[' . $key . '][' . ($furniture ? 'mobs' : 'obs') . ']';
       $obs = (string) ($furniture ? ($space['obs_furniture'] ?? '') : ($space['obs'] ?? ''));
       return '<fieldset class="scm-prev-block scm-receipt-space"><legend>' . $h($space['title']) . ($furniture ? ' · muebles' : '') . '</legend>'
-        . '<button type="button" class="scm-acta-button scm-acta-secondary scm-receipt-same" data-receipt-same>Todo igual al inventario</button>'
-        . '<div class="scm-inv-table-wrap"><table class="scm-inv-table scm-receipt-table"><thead><tr><th>Descripción</th><th>Cantidad</th>' . ($furniture ? '' : '<th>Material</th>') . '<th>Estado inicial</th><th>Observaciones del inventario</th><th>Estado final *</th></tr></thead><tbody>' . $body . '</tbody></table></div>'
+        . '<div class="scm-receipt-space-head"><span>' . count($rows) . ' ' . (count($rows) === 1 ? 'elemento' : 'elementos') . ' del inventario</span>'
+        . '<button type="button" class="scm-acta-button scm-acta-secondary scm-receipt-same" data-receipt-same>Todo igual al inventario</button></div>'
+        . '<div class="scm-receipt-items">' . $body . '</div>'
         . '<div class="scm-delivery-obs"><label class="scm-prev-observation"><span>Observaciones encontradas (daños, faltantes o sugerencias)</span><textarea name="' . $h($obsName) . '" rows="2" maxlength="2000" placeholder="Ninguna">' . $h(ReceiptReviewData::isNone($obs) ? '' : $obs) . '</textarea></label></div></fieldset>';
     };
     $spacesHtml = '';
@@ -382,7 +399,7 @@ trait HandlesReceiptActions
     foreach ($summary as $label => $value) {
       $summaryHtml .= '<div><span>' . $h($label) . '</span><strong>' . $h($value) . '</strong></div>';
     }
-    return '<form class="scm-prev-wizard scm-delivery-wizard scm-receipt-wizard" data-receipt-review-form' . ($editing ? ' data-receipt-review-edit' : '') . ($this->canUseInventoryVoice() ? ' data-delivery-voice' : '')
+    return '<form class="scm-prev-wizard scm-delivery-wizard scm-receipt-wizard scm-svc-look" data-receipt-review-form' . ($editing ? ' data-receipt-review-edit' : '') . ($this->canUseInventoryVoice() ? ' data-delivery-voice' : '')
       . ' data-receipt-review-version="' . $h($editing ? hash('sha256', (string) ($row['cct_modified'] ?? '') . $reviewId) : 'new-' . ($inventory['_ID'] ?? '')) . '" autocomplete="off" novalidate>'
       . '<input type="hidden" name="ticket_pk" value="' . $h((string) ($context['ticket']['_ID'] ?? '')) . '">' . ($editing ? '<input type="hidden" name="review_id" value="' . $reviewId . '">' : '')
       . '<ol class="scm-prev-steps" data-prev-steps>' . $nav . '</ol><div class="scm-prev-progress" aria-hidden="true"><span data-prev-progress></span></div>'
@@ -693,7 +710,7 @@ trait HandlesReceiptActions
       : '<p class="scm-inv-hint">Al guardar, el caso queda cerrado como <strong>Recibido</strong>, el contrato como Recibido y, si no es cesión, el inmueble queda sin el arrendatario. Además se envía de una vez a firma al arrendatario (o su delegado), por correo y WhatsApp.</p>';
     $actId = (int) ($row['_ID'] ?? 0);
     $cession = $v('es_cesion');
-    return '<form class="scm-receipt-act scm-delivery-wizard" data-receipt-act-form' . ($editing ? ' data-receipt-act-edit' : '') . ' data-receipt-act-version="' . $h($editing ? hash('sha256', (string) ($row['cct_modified'] ?? '') . $actId) : 'new') . '" autocomplete="off" novalidate>'
+    return '<form class="scm-receipt-act scm-delivery-wizard scm-svc-look" data-receipt-act-form' . ($editing ? ' data-receipt-act-edit' : '') . ' data-receipt-act-version="' . $h($editing ? hash('sha256', (string) ($row['cct_modified'] ?? '') . $actId) : 'new') . '" autocomplete="off" novalidate>'
       . '<input type="hidden" name="ticket_pk" value="' . $h((string) ($context['ticket']['_ID'] ?? '')) . '">' . ($editing ? '<input type="hidden" name="review_id" value="' . $actId . '">' : '')
       . '<h3>' . ($editing ? 'Editar acta de recibo #' . $actId : 'Nueva acta de recibo') . '</h3>' . $intro
       . '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>¿Es cesión (el inmueble sigue con un nuevo arrendatario del mismo contrato)? *</legend><div class="scm-prev-choice" role="radiogroup" aria-label="¿Es cesión?">'

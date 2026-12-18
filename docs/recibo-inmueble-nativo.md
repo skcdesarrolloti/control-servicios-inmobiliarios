@@ -26,10 +26,15 @@ Asistente de 4 pasos (3 si no es amoblado):
   elementos: descripción, cantidad, material, estado inicial y observación del inventario, y el **estado final**
   (obligatorio). **Todo igual al inventario** copia el estado inicial; luego se cambia solo lo distinto. Cada espacio
   tiene **Observaciones encontradas** (con dictado); vacío queda «Ninguna». Los eléctricos copiados desde otro espacio
-  no se repiten.
+  no se repiten. Cada elemento es una fila como en el inventario: a la izquierda lo que dice el inventario (estado inicial
+  en color) y a la derecha el estado final con botones Bueno / Regular / Malo.
 - **Muebles** (si el inventario es amoblado): lo mismo con los muebles y enseres.
 - **Cierre**: observaciones generales, servicios públicos (NIC, póliza, contrato), **resultado de la revisión**
   (glosario 648) y, si el caso tiene menos de 2 reportes, si se cobra transporte.
+
+Los cuatro formularios (inventario, acta de entrega, revisión antes de la desocupación y acta de recibo) usan el estilo
+de la revisión de servicios públicos: clase `scm-svc-look` (secciones grises, campos lila, etiquetas en mayúscula),
+en `public/assets/css/inventory-form.css`.
 
 Al guardar:
 

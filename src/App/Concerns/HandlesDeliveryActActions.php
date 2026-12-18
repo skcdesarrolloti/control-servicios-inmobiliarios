@@ -277,7 +277,7 @@ trait HandlesDeliveryActActions
     if (!$editing && !$context['inventory']) {
       $intro .= '<p class="scm-inv-hint" data-act-missing-inventory>El contrato aún no tiene inventario. El acta lleva el enlace al inventario: conviene crearlo antes.</p>';
     }
-    return '<form data-delivery-act-form' . ($editing ? ' data-delivery-act-edit' : '') . ' data-delivery-act-version="' . $h((string) ($row['cct_modified'] ?? '')) . '" autocomplete="off" novalidate>'
+    return '<form class="scm-svc-look" data-delivery-act-form' . ($editing ? ' data-delivery-act-edit' : '') . ' data-delivery-act-version="' . $h((string) ($row['cct_modified'] ?? '')) . '" autocomplete="off" novalidate>'
       . '<input type="hidden" name="review_id" value="' . $h((string) ($row['_ID'] ?? '')) . '">'
       . '<h3>' . ($editing ? 'Editar acta de entrega #' . $h((string) $row['_ID']) : 'Nueva acta de entrega') . '</h3>' . $intro
       . '<section class="scm-act-section"><h3>Entrega</h3>' . ($editing

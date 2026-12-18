@@ -121,6 +121,7 @@ $assert(count($electricalRows) === 1 && $electricalRows[0]['d'] === 'Tomas', 'Si
 $form = $call('renderReceiptReviewPanel', $context, 'new', 0);
 $assert(str_contains($form, 'data-receipt-review-form') && str_contains($form, 'name="espacios[sala][f][1]"') && str_contains($form, 'data-prev-step="muebles"') && str_contains($form, 'name="espacios[sala][mf][0]"') && str_contains($form, 'data-receipt-same'), 'Formulario de la revisión con estado final, muebles y «Todo igual».');
 $assert(str_contains($form, 'value="Ana Inquilina"') && str_contains($form, 'name="con_transporte"'), 'Trae al arrendatario y pide el transporte.');
+$assert(str_contains($form, 'type="radio" name="espacios[sala][f][1]" value="Malo" required') && str_contains($form, 'data-receipt-initial="Regular"') && !str_contains($form, 'scm-receipt-table') && str_contains($form, 'scm-svc-look'), 'Cada elemento es una fila con su estado final en botones (no tabla con lista).');
 $assert(!str_contains($form, 'name="fecha"') && str_contains($form, 'se registran solas al guardar'), 'Al crear la revisión, la fecha y hora no se piden: se toman al guardar.');
 
 $reviewPost = [
@@ -176,6 +177,7 @@ try {
 // 4. Vistas: informe con estado inicial y final; acta con lo encontrado; firma con la aceptación del recibo.
 $view = new ReceiptPublicView();
 $reviewHtml = $view->review($review);
+$assert(!str_contains($reviewHtml, 'scm-corrective-public-grid"><div class="scm-corrective-public-grid') && str_contains($reviewHtml, '<h3>Agua</h3><div class="scm-corrective-public-grid"><div><span>Póliza</span>'), 'Cada servicio es una sola tabla (sin grilla dentro de otra, que la dejaba angosta).');
 $assert(str_contains($reviewHtml, 'Estado final') && str_contains($reviewHtml, 'Ventana rota') && str_contains($reviewHtml, 'Baranda') && str_contains($reviewHtml, 'Ver inventario inicial') && str_contains($reviewHtml, 'Requiere intervencion'), 'Informe de la revisión.');
 $actHtml = $view->reviewAct($reviewActRow);
 $assert(str_contains($actHtml, 'Sofá manchado') && str_contains($actHtml, 'Ver revisión antes de la desocupación') && str_contains($actHtml, 'Quien entrega (arrendatario)'), 'Acta de la revisión con lo encontrado, la revisión y quien entrega.');

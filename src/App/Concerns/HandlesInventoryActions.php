@@ -1105,7 +1105,7 @@ trait HandlesInventoryActions
     // El proceso de entrega hace primero la revisión antes de la ocupación; no se bloquea, pero se avisa.
     // Cuando se registre después, el inventario queda enlazado a ella.
     $missingReview = !$context['receipt'] && $this->correctiveReviewSplitIds((string) ($context['ticket']['id_revision_entrega'] ?? '')) === [];
-    return '<form data-inventory-form' . ($editing ? ' data-inventory-editing' : '') . ' autocomplete="off" novalidate>'
+    return '<form class="scm-svc-look" data-inventory-form' . ($editing ? ' data-inventory-editing' : '') . ' autocomplete="off" novalidate>'
       . ($missingReview ? '<p class="scm-inv-hint" data-inventory-missing-review>Este caso aún no tiene revisión antes de la ocupación. En el proceso de entrega se hace primero; puedes continuar con el inventario y quedará enlazado a la revisión cuando se registre.</p>' : '')
       . '<script type="application/json" data-inventory-config>' . $json . '</script>'
       . '<div data-inventory-root></div><span data-corrective-review-message aria-live="polite"></span></form>';

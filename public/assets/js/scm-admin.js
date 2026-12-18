@@ -3952,12 +3952,16 @@
       var same = event.target.closest("[data-receipt-same]");
       if (!same) return;
       event.preventDefault();
-      same.closest("fieldset").querySelectorAll("tbody tr").forEach(function (row) {
+      // Marca en cada elemento el mismo estado del inventario (si existe entre los estados); luego se cambia lo distinto.
+      same.closest("fieldset").querySelectorAll("[data-receipt-row]").forEach(function (row) {
         var initial = row.querySelector("[data-receipt-initial]");
-        var select = row.querySelector("select");
-        if (!initial || !select) return;
+        if (!initial) return;
         var value = initial.getAttribute("data-receipt-initial") || "";
-        if (Array.from(select.options).some(function (option) { return option.value === value; })) select.value = value;
+        var radio = Array.from(row.querySelectorAll('input[type="radio"]')).find(function (input) { return input.value === value; });
+        if (radio) {
+          radio.checked = true;
+          radio.dispatchEvent(new Event("change", { bubbles: true }));
+        }
       });
       if (helpers && typeof helpers.scheduleSave === "function") helpers.scheduleSave();
     });
@@ -4765,7 +4769,8 @@
         field.scrollIntoView({ block: "center", behavior: "smooth" });
         if (field.type === "radio") {
           field.focus();
-          helpers.message("Responde: " + (field.closest(".scm-prev-choice") ? field.closest(".scm-prev-choice").getAttribute("aria-label") : "la pregunta obligatoria") + ".", true);
+          var group = field.closest(".scm-prev-choice, [role=\"radiogroup\"]");
+          helpers.message("Responde: " + (group && group.getAttribute("aria-label") ? group.getAttribute("aria-label") : "la pregunta obligatoria") + ".", true);
         } else if (typeof field.reportValidity === "function") {
           field.reportValidity();
         }

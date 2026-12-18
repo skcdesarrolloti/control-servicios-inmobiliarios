@@ -108,7 +108,7 @@ final class ReceiptPublicView
       : ($this->text($row['tiene_parqueadero'] ?? '') !== '' ? 'No' : '');
     $storage = $this->yes($row, 'tiene_deposito') ? ($this->text($row['depositos'] ?? '') ?: 'Sí') : ($this->text($row['tiene_deposito'] ?? '') !== '' ? 'No' : '');
     $items = array_filter(['Parqueadero' => $parking, 'Depósito' => $storage], static fn(string $value): bool => $value !== '');
-    return $items === [] ? '' : '<div class="scm-corrective-public-grid scm-corrective-public-grid--summary">' . $this->grid($items) . '</div>';
+    return $items === [] ? '' : $this->grid($items, 'scm-corrective-public-grid--summary');
   }
 
   /** Servicios con datos; en el acta de recibo con lectura inicial y final. @param array<string,mixed> $row */
@@ -123,7 +123,7 @@ final class ReceiptPublicView
         'Lectura final' => $readings ? $this->text($row['lectura_final_' . $key] ?? '') : '',
       ], static fn(string $value): bool => $value !== '');
       if ($items !== []) {
-        $cards .= '<div class="scm-delivery-public-card"><h3>' . $label . '</h3><div class="scm-corrective-public-grid">' . $this->grid($items) . '</div></div>';
+        $cards .= '<div class="scm-delivery-public-card"><h3>' . $label . '</h3>' . $this->grid($items) . '</div>';
       }
     }
     return $cards === '' ? '' : '<section class="scm-corrective-public-card scm-delivery-public-section"><h2>Servicios públicos</h2><div class="scm-delivery-public-cards">' . $cards . '</div></section>';
@@ -213,13 +213,13 @@ final class ReceiptPublicView
   }
 
   /** @param array<string,string> $items */
-  private function grid(array $items): string
+  private function grid(array $items, string $class = ''): string
   {
     $html = '';
     foreach ($items as $label => $value) {
       $html .= '<div><span>' . $this->h($label) . '</span><strong>' . $this->h($value !== '' ? $value : '-') . '</strong></div>';
     }
-    return '<div class="scm-corrective-public-grid">' . $html . '</div>';
+    return '<div class="scm-corrective-public-grid' . ($class !== '' ? ' ' . $class : '') . '">' . $html . '</div>';
   }
 
   private function state(string $state): string

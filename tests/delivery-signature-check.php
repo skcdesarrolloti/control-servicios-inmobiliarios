@@ -188,6 +188,7 @@ $lastUrl = static function () use (&$sent): array {
 
 $context = $call('deliveryActContext', 900);
 $form = $call('renderDeliveryActPanel', $context, 'new', 0);
+if (getenv('DELIVERY_EMIT_FORM')) file_put_contents((string) getenv('DELIVERY_EMIT_FORM'), $form); // HTML del formulario para revisarlo en el navegador.
 $assert(str_contains($form, 'data-delivery-act-form') && str_contains($form, 'value="Pedro Pérez"') && str_contains($form, 'Inventario sin novedades') && str_contains($form, 'value="32516"'), 'El formulario trae arrendatario, observaciones del inventario y lecturas del contrato.');
 $assert(str_contains($form, 'name="con_transporte"'), 'Con menos de 2 reportes pide el transporte.');
 // Acuerdos marcados en el contrato sin texto no se marcan en el acta: marcados y vacíos no la dejarían guardar.

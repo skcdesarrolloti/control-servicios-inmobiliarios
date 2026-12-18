@@ -229,3 +229,224 @@
 @keyframes scm-inv-mic-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, .45); } 50% { box-shadow: 0 0 0 6px rgba(220, 38, 38, 0); } }
 /* + Fila y Dictar debajo de las filas. */
 .scm-inv-tools--bottom { margin-top: 10px; }
+
+/* ------------------------------------------------------------------------------------------------------------------
+   Estilo de la revisión de servicios públicos (secciones grises, campos lila sin borde, etiquetas en mayúscula) para el
+   inventario, el acta de entrega, la revisión antes de la desocupación y el acta de recibo: clase .scm-svc-look en el
+   formulario. Se carga aquí porque este archivo va después de preventive-review.css y delivery-review.css.
+   ------------------------------------------------------------------------------------------------------------------ */
+.scm-svc-look {
+  --svc-navy: #061d49;
+  --svc-blue: #1e3c76;
+  --svc-yellow: #f8cf4a;
+  --svc-muted: #5a6a85;
+  --svc-bg: #f6f8fa;
+  --svc-lilac: #f2f3ff;
+  --svc-line: #e6e9f2;
+  font-family: 'Poppins', system-ui, sans-serif;
+  color: var(--svc-navy);
+}
+:is(#scm-app, body) .scm-svc-look { gap: 16px; }
+
+/* Secciones: tarjeta gris clara, sin borde, con título en azul oscuro. Las de adentro son blancas. */
+:is(#scm-app, body) .scm-svc-look .scm-inv-card,
+:is(#scm-app, body) .scm-svc-look .scm-act-section,
+:is(#scm-app, body) .scm-svc-look .scm-prev-block {
+  padding: 18px 20px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--svc-bg);
+  box-shadow: none;
+}
+:is(#scm-app, body) .scm-svc-look .scm-prev-block .scm-prev-block,
+:is(#scm-app, body) .scm-svc-look .scm-inv-card .scm-inv-sub,
+:is(#scm-app, body) .scm-svc-look .scm-prev-block .scm-delivery-toggle {
+  padding: 14px 16px;
+  border: 1px solid var(--svc-line);
+  border-radius: 14px;
+  background: #fff;
+}
+:is(#scm-app, body) .scm-svc-look .scm-prev-block > legend,
+:is(#scm-app, body) .scm-svc-look .scm-delivery-toggle > legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 0;
+  color: var(--svc-navy);
+  font-size: 14px;
+  font-weight: 700;
+}
+:is(#scm-app, body) .scm-svc-look .scm-prev-block > legend + * { clear: both; }
+:is(#scm-app, body) .scm-svc-look .scm-inv-card h4,
+:is(#scm-app, body) .scm-svc-look .scm-act-section > h3,
+:is(#scm-app, body) .scm-svc-look .scm-act-section h4,
+:is(#scm-app, body) .scm-svc-look > h3,
+:is(#scm-app, body) .scm-svc-look .scm-prev-step > header h3 {
+  color: var(--svc-navy);
+  font-size: 15px;
+  font-weight: 700;
+}
+:is(#scm-app, body) .scm-svc-look .scm-prev-step > header p,
+:is(#scm-app, body) .scm-svc-look .scm-inv-hint,
+:is(#scm-app, body) .scm-svc-look .scm-prev-muted { color: var(--svc-muted); font-size: 12.5px; }
+:is(#scm-app, body) .scm-svc-look .scm-delivery-section-title { color: var(--svc-blue); font-size: 11px; letter-spacing: .08em; }
+
+/* Etiquetas: pequeñas, en mayúscula y en azul. */
+:is(#scm-app, body) .scm-svc-look .scm-delivery-field > span,
+:is(#scm-app, body) .scm-svc-look .scm-inv-field > span,
+:is(#scm-app, body) .scm-svc-look .scm-act-field > span,
+:is(#scm-app, body) .scm-svc-look .scm-prev-observation > span {
+  color: var(--svc-blue);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+:is(#scm-app, body) .scm-svc-look .scm-act-field { gap: 6px; }
+
+/* Campos: fondo lila, sin borde, esquinas redondeadas; al enfocar, borde azul y halo amarillo. */
+:is(#scm-app, body) .scm-svc-look :is(.scm-delivery-field, .scm-inv-field, .scm-act-field, .scm-prev-observation, .scm-inv-row, .scm-inv-boundary) :is(input:not([type="radio"]):not([type="checkbox"]), select, textarea),
+:is(#scm-app, body) .scm-svc-look .scm-inv-card > textarea,
+:is(#scm-app, body) .scm-svc-look .scm-inv-copy select {
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background-color: var(--svc-lilac);
+  color: var(--svc-navy);
+  font-family: inherit;
+  font-size: 14px;
+  box-shadow: none;
+}
+:is(#scm-app, body) .scm-svc-look textarea { min-height: 72px; line-height: 1.5; }
+:is(#scm-app, body) .scm-svc-look :is(input:not([type="radio"]):not([type="checkbox"]), select, textarea):focus {
+  border-color: var(--svc-blue);
+  outline: 0;
+  background-color: #fff;
+  box-shadow: 0 0 0 3px rgba(248, 207, 74, .35);
+}
+:is(#scm-app, body) .scm-svc-look :is(input, select, textarea)::placeholder { color: #8a97b0; }
+:is(#scm-app, body) .scm-svc-look .scm-inv-field.is-missing :is(input, select) { border-color: #dc2626; }
+
+/* Grillas que se estiran con el espacio disponible (los campos del delegado ya no quedan angostos). */
+:is(#scm-app, body) .scm-svc-look .scm-delivery-grid,
+:is(#scm-app, body) .scm-svc-look .scm-delivery-toggle .scm-delivery-grid,
+:is(#scm-app, body) .scm-svc-look .scm-act-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 16px; }
+:is(#scm-app, body) .scm-svc-look .scm-delivery-toggle .scm-delivery-field > span { white-space: normal; }
+
+/* Datos del caso arriba: tarjetas blancas como las de la revisión de servicios. */
+:is(#scm-app, body) .scm-svc-look .scm-prev-summary { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+:is(#scm-app, body) .scm-svc-look .scm-prev-summary div {
+  padding: 14px 16px;
+  border: 1px solid var(--svc-line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 4px 20px -2px rgba(6, 29, 73, .05), 0 2px 6px -1px rgba(6, 29, 73, .03);
+}
+:is(#scm-app, body) .scm-svc-look .scm-prev-summary span { color: var(--svc-muted); font-size: 10px; letter-spacing: .08em; }
+:is(#scm-app, body) .scm-svc-look .scm-prev-summary strong { color: var(--svc-navy); font-size: 14px; font-weight: 700; }
+
+/* Sí / No y opciones: botones con el elegido en azul oscuro. */
+:is(#scm-app, body) .scm-svc-look .scm-prev-choice,
+:is(#scm-app, body) .scm-svc-look .scm-inv-choice {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--svc-line);
+  border-radius: 10px;
+  background: #fff;
+}
+:is(#scm-app, body) .scm-svc-look .scm-prev-choice span { min-width: 64px; padding: 10px 16px; border-radius: 0; color: var(--svc-muted); }
+:is(#scm-app, body) .scm-svc-look .scm-prev-choice input:checked + span,
+:is(#scm-app, body) .scm-svc-look .scm-inv-choice button.is-on { background: var(--svc-navy); color: #fff; box-shadow: none; }
+
+/* Acta de entrega: los Sí/No y casillas nativas como botones. */
+:is(#scm-app, body) .scm-svc-look .scm-act-choice { gap: 8px; }
+:is(#scm-app, body) .scm-svc-look .scm-act-choice legend { color: var(--svc-navy); font-size: 13px; }
+:is(#scm-app, body) .scm-svc-look :is(.scm-act-choice, .scm-act-checks) label {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--svc-line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--svc-navy);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+:is(#scm-app, body) .scm-svc-look :is(.scm-act-choice, .scm-act-checks) label:has(input:checked) { border-color: var(--svc-yellow); background: #fffbea; }
+:is(#scm-app, body) .scm-svc-look :is(.scm-act-choice, .scm-act-checks) input { accent-color: var(--svc-navy); }
+:is(#scm-app, body) .scm-svc-look .scm-act-service { padding-top: 14px; border-top: 1px solid var(--svc-line); }
+
+/* Servicios y otros chips: el elegido en amarillo, como las casillas de la revisión de servicios. */
+:is(#scm-app, body) .scm-svc-look .scm-delivery-chips label > span { min-height: 38px; padding: 6px 14px; border-color: var(--svc-line); border-radius: 10px; color: var(--svc-navy); font-weight: 600; }
+:is(#scm-app, body) .scm-svc-look .scm-delivery-chips input:checked + span { border-color: var(--svc-yellow); background: #fffbea; color: var(--svc-navy); }
+:is(#scm-app, body) .scm-svc-look .scm-delivery-chips input:checked + span::before { color: #b58a00; }
+
+/* Botón principal amarillo con texto azul, como «Guardar servicios, revisión y actas». */
+:is(#scm-app, body) .scm-svc-look .scm-acta-actions .scm-acta-button:not(.scm-acta-secondary) {
+  border-color: var(--svc-yellow);
+  background: var(--svc-yellow);
+  color: var(--svc-navy);
+  font-weight: 700;
+}
+:is(#scm-app, body) .scm-svc-look .scm-acta-actions .scm-acta-button:not(.scm-acta-secondary):hover { background: #f3c32a; }
+
+/* Revisión antes de la desocupación: cada elemento del inventario como fila, con su estado final en botones. */
+:is(#scm-app, body) .scm-svc-look .scm-receipt-space-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 12px; }
+:is(#scm-app, body) .scm-svc-look .scm-receipt-space-head > span { color: var(--svc-muted); font-size: 12.5px; }
+:is(#scm-app, body) .scm-svc-look .scm-receipt-space-head .scm-acta-button.scm-receipt-same { margin: 0; padding: 8px 14px; border-radius: 10px; font-size: 13px; }
+.scm-receipt-items { display: grid; gap: 10px; }
+.scm-receipt-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--svc-line, #e6e9f2);
+  border-radius: 14px;
+  background: #fff;
+}
+.scm-receipt-item:has(input:checked) { border-color: #d9e2f2; }
+.scm-receipt-item-info { display: grid; gap: 3px; min-width: 0; }
+.scm-receipt-item-info strong { color: var(--svc-navy, #061d49); font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.scm-receipt-item-meta { color: var(--svc-muted, #5a6a85); font-size: 12.5px; }
+.scm-receipt-item-note { color: var(--svc-muted, #5a6a85); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.scm-receipt-item-initial,
+.scm-receipt-item-final { display: grid; gap: 5px; justify-items: start; }
+.scm-receipt-item small { color: var(--svc-blue, #1e3c76); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.scm-receipt-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: #eef1f7; color: #334155; font-size: 12.5px; font-weight: 600; }
+.scm-receipt-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.scm-receipt-chip.is-bueno { background: #ecfdf3; color: #15803d; }
+.scm-receipt-chip.is-regular { background: #fff7e6; color: #b45309; }
+.scm-receipt-chip.is-malo { background: #fef2f2; color: #b91c1c; }
+.scm-receipt-states { display: inline-flex; overflow: hidden; border: 1px solid var(--svc-line, #e6e9f2); border-radius: 10px; background: #fff; }
+.scm-receipt-states label { position: relative; cursor: pointer; }
+.scm-receipt-states label + label span { border-left: 1px solid var(--svc-line, #e6e9f2); }
+.scm-receipt-states input { position: absolute; opacity: 0; pointer-events: none; }
+.scm-receipt-states span { display: block; min-width: 78px; padding: 9px 12px; color: var(--svc-muted, #5a6a85); font-size: 13px; font-weight: 600; text-align: center; user-select: none; }
+.scm-receipt-states input:checked + span { color: #fff; }
+.scm-receipt-states .is-bueno input:checked + span { background: #16a34a; }
+.scm-receipt-states .is-regular input:checked + span { background: #d97706; }
+.scm-receipt-states .is-malo input:checked + span { background: #dc2626; }
+.scm-receipt-states label:not(.is-bueno):not(.is-regular):not(.is-malo) input:checked + span { background: var(--svc-navy, #061d49); }
+.scm-receipt-states input:focus-visible + span { outline: 2px solid var(--svc-yellow, #f8cf4a); outline-offset: -2px; }
+@media (max-width: 640px) {
+  .scm-receipt-item { grid-template-columns: minmax(0, 1fr); }
+  .scm-receipt-states { display: flex; width: 100%; }
+  .scm-receipt-states label { flex: 1; }
+  .scm-receipt-states span { min-width: 0; }
+}
+/* El elemento sin estado final que señala el asistente (recibe el foco). */
+.scm-receipt-item:has(input:focus) { border-color: var(--svc-yellow, #f8cf4a); box-shadow: 0 0 0 3px rgba(248, 207, 74, .3); }
+/* Mismo alto y alineación en todos los campos (el de correo traía margen propio). */
+:is(#scm-app, body) .scm-svc-look :is(.scm-delivery-field, .scm-inv-field, .scm-act-field) :is(input, select, textarea) { margin: 0; }
+:is(#scm-app, body) .scm-svc-look :is(.scm-delivery-grid, .scm-act-grid, .scm-inv-grid) { align-items: end; }
+:is(#scm-app, body) .scm-svc-look .scm-inv-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+/* Sí / No del acta de entrega: botones como en los demás formularios (sin el círculo del radio). */
+:is(#scm-app, body) .scm-svc-look .scm-act-choice label { position: relative; min-width: 64px; justify-content: center; }
+:is(#scm-app, body) .scm-svc-look .scm-act-choice input { position: absolute; opacity: 0; pointer-events: none; }
+:is(#scm-app, body) .scm-svc-look .scm-act-choice label:has(input:checked) { border-color: var(--svc-navy); background: var(--svc-navy); color: #fff; }
+:is(#scm-app, body) .scm-svc-look .scm-act-choice label:has(input:focus-visible) { outline: 2px solid var(--svc-yellow); outline-offset: 2px; }
+/* Fecha y hora sola en su grilla: no ocupa todo el ancho. */
+:is(#scm-app, body) .scm-svc-look :is(.scm-delivery-grid, .scm-act-grid) > :only-child:has(input[type="datetime-local"]) { max-width: 360px; }
