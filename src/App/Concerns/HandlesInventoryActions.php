@@ -240,6 +240,8 @@ trait HandlesInventoryActions
     $receipt = $context['receipt'];
     $input = $this->inventoryInputFromRequest(true);
     $columns = $input['columns'];
+    // Tipo de negocio y destinación no se editan en el inventario: vienen del inmueble, del caso o del contrato.
+    $columns = array_replace($columns, $this->inventoryBusinessFields($context));
     if ($receipt) {
       // Recibo de un contrato sin inventario: queda como Anterior, sin cobro y fuera de los anexos.
       $columns['tipo_inventario'] = InventorySchema::PREVIOUS_TYPE;
@@ -480,6 +482,8 @@ trait HandlesInventoryActions
     }
     $input = $this->inventoryInputFromRequest(false);
     $columns = $input['columns'];
+    // Tipo de negocio y destinación no se editan en el inventario: queda lo que ya tenía.
+    unset($columns['tipo_negocio'], $columns['destinacion']);
     if ($context['receipt']) {
       $columns['tipo_inventario'] = InventorySchema::PREVIOUS_TYPE;
     }
@@ -798,7 +802,7 @@ trait HandlesInventoryActions
   private function inventoryState(array $row): array
   {
     $data = [];
-    foreach (['tipo_inventario', 'categoria_inventario', 'contrato', 'inmueble', 'direccion', 'tipo_de_inmueble', 'tipo_negocio', 'destinacion', 'registro_fotografico', 'tiene_parqueadero', 'tipo_parqueadero', 'parqueaderos', 'numero_parqueadero', 'tiene_deposito', 'depositos', 'arrendatario', 'cedula_arrendatario', 'correo_arrendatario', 'celular_arrendatario', 'tiene_delegado', 'delegado', 'cedula_delegado', 'correo_delegado', 'celular_delegado', 'cantidad_habitaciones', 'cantidad_banos', 'observaciones', 'luz', 'agua', 'gas', 'medidor_luz', 'medidor_agua', 'medidor_gas'] as $key) {
+    foreach (['tipo_inventario', 'categoria_inventario', 'contrato', 'inmueble', 'direccion', 'tipo_de_inmueble', 'registro_fotografico', 'tiene_parqueadero', 'tipo_parqueadero', 'parqueaderos', 'numero_parqueadero', 'tiene_deposito', 'depositos', 'arrendatario', 'cedula_arrendatario', 'correo_arrendatario', 'celular_arrendatario', 'tiene_delegado', 'delegado', 'cedula_delegado', 'correo_delegado', 'celular_delegado', 'cantidad_habitaciones', 'cantidad_banos', 'observaciones', 'luz', 'agua', 'gas', 'medidor_luz', 'medidor_agua', 'medidor_gas'] as $key) {
       $data[$key] = html_entity_decode(trim((string) ($row[$key] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
     foreach (InventorySchema::agreements() as $column) {
@@ -864,6 +868,22 @@ trait HandlesInventoryActions
     return ['data' => $data, 'boundaries' => $boundaries, 'sections' => $sections, 'furniture' => $furniture];
   }
 
+  /**
+   * Tipo de negocio y destinación: vienen del inmueble, del caso o del contrato y no se editan en el inventario.
+   * @param array<string,mixed> $context @return array{tipo_negocio:string,destinacion:string}
+   */
+  private function inventoryBusinessFields(array $context): array
+  {
+    $first = fn(array $values): string => $this->correctiveReviewFirstText($values);
+    $property = is_array($context['property'] ?? null) ? $context['property'] : [];
+    $ticket = is_array($context['ticket'] ?? null) ? $context['ticket'] : [];
+    $contract = is_array($context['contract'] ?? null) ? $context['contract'] : [];
+    return [
+      'tipo_negocio' => $first([$property['tipo_negocio'] ?? '', $ticket['tipo_negocio'] ?? '', $contract['gestion_inmueble'] ?? '']),
+      'destinacion' => $first([$property['destinacion'] ?? '', $ticket['destinacion'] ?? '', $contract['destinacion_inmueble'] ?? '']),
+    ];
+  }
+
   /** Inventario nuevo: lo que ya se conoce del contrato y del inmueble, igual que los valores por defecto del JetForm. */
   private function inventoryDefaults(array $context, bool $additional): array
   {
@@ -886,6 +906,8 @@ trait HandlesInventoryActions
       'tipo_inventario' => InventorySchema::NEW_TYPE,
       'categoria_inventario' => 'No amoblado',
     ];
+    // Tipo de negocio y destinación: siempre los del inmueble, del caso o del contrato (no se editan).
+    $row += $this->inventoryBusinessFields($context);
     foreach (InventorySchema::agreements() as $column) {
       $row[$column] = $contract[$column] ?? '';
     }
@@ -895,8 +917,6 @@ trait HandlesInventoryActions
         'inmueble' => $first([$contract['inmueble'] ?? '', $ticket['inmueble'] ?? '']),
         'direccion' => $first([$contract['direccion'] ?? '', $ticket['direccion'] ?? '', $property['direccion'] ?? '']),
         'tipo_de_inmueble' => $first([$property['tipo_inmueble'] ?? '', $ticket['tipo_inmueble'] ?? '', $contract['tipo_inmueble'] ?? '']),
-        'tipo_negocio' => $first([$property['tipo_negocio'] ?? '', $ticket['tipo_negocio'] ?? '', $contract['gestion_inmueble'] ?? '']),
-        'destinacion' => $first([$property['destinacion'] ?? '', $ticket['destinacion'] ?? '', $contract['destinacion_inmueble'] ?? '']),
         'tiene_parqueadero' => $base['tiene_parqueadero'] ?? '', 'tipo_parqueadero' => $base['tipo_parqueadero'] ?? '', 'parqueaderos' => $base['parqueaderos'] ?? '',
         'numero_parqueadero' => $base['numero_parqueadero'] ?? '', 'tiene_deposito' => $base['tiene_deposito'] ?? '', 'depositos' => $base['depositos'] ?? '',
         'cantidad_habitaciones' => $base['habitaciones'] ?? '', 'cantidad_banos' => $base['banos'] ?? '', 'cantidad_pisos' => $reviewFloors,

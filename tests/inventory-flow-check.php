@@ -97,13 +97,15 @@ $inv = static fn(int $id) => $db->getRow('SELECT * FROM wp_jet_cct_inventario WH
 $ticket = static fn() => $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID=1');
 $contract = static fn() => $db->getRow('SELECT * FROM wp_jet_cct_contratos_arrendamiento WHERE _ID=1');
 
-// Primer inventario: principal, con reporte de tarifa normal.
-$_POST = ['payload' => $payload()];
+// Primer inventario: principal, con reporte de tarifa normal. Tipo de negocio y destinación no se toman del formulario.
+$_POST = ['payload' => $payload(['tipo_negocio' => 'Inventado', 'destinacion' => 'Inventada'])];
 $first = $app->create(1);
 $assert(str_contains($first['message'], '$84.456'), 'Mensaje de cobro: ' . $first['message']);
 $a = $inv(1);
 $assert($a['cct_author_id'] === '89' && $a['id_empleado'] === '89', 'El autor debe ser el id real del funcionario.');
 $assert($a['fecha_entrega'] !== null && $a['se_envio'] === 'No' && $a['incluir_anexos'] === 'Si', 'Valores iniciales incorrectos.');
+$assert($a['tipo_negocio'] !== 'Inventado' && $a['destinacion'] !== 'Inventada', 'Tipo de negocio y destinación vienen del inmueble o del contrato, no del formulario.');
+$db->update('wp_jet_cct_inventario', ['tipo_negocio' => 'Arriendo', 'destinacion' => 'Comercio'], ['_ID' => 1]);
 $assert($contract()['id_inventario'] === '1' && $ticket()['id_inventario'] === '1', 'El principal se vincula al contrato y al caso.');
 $assert($ticket()['estado_administrativo'] === 'En ejecucion', 'Debe usar el estado vigente, no "En ejecucion por …".');
 $assert(unserialize($a['sala'])['item-0']['descripcion_sala'] === 'Puertas', 'Fila guardada con claves de JetForm.');
@@ -137,8 +139,9 @@ $assert(!str_contains($anterior['message'], 'Reporte') && (int) $db->getVar('SEL
 $db->update('wp_jet_cct_confi_sistema', ['valor' => '2000000'], ['funcion' => 'salario']);
 $_POST = ['payload' => $payload(['cantidad_pisos' => '2']), 'version' => 'vieja'];
 try { $app->update(1, 1); $assert(false, 'Debe rechazar versión vieja.'); } catch (DomainException $e) { $assert(str_contains($e->getMessage(), 'Otro funcionario'), $e->getMessage()); }
-$_POST = ['payload' => $payload(['cantidad_pisos' => '2']), 'version' => (string) $inv(1)['cct_modified']];
+$_POST = ['payload' => $payload(['cantidad_pisos' => '2', 'tipo_negocio' => 'Venta', 'destinacion' => 'Vivienda']), 'version' => (string) $inv(1)['cct_modified']];
 $edited = $app->update(1, 1);
+$assert($inv(1)['tipo_negocio'] === 'Arriendo' && $inv(1)['destinacion'] === 'Comercio', 'Editar el inventario no cambia tipo de negocio ni destinación.');
 $assert((int) $report(1)['valor'] === 87333 * 2 + 8000, 'Recalcula con salario vigente y doble por pisos: ' . $report(1)['valor']);
 $assert(str_contains($edited['message'], 'recalculado'), $edited['message']);
 $assert($contract()['id_inventario'] === '1', 'Editar no cambia el vínculo.');

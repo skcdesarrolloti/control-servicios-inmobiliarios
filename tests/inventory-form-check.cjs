@@ -91,6 +91,8 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form class=
     assert.equal(await page.textContent('.scm-case-submodal-title'), 'Inventario del inmueble');
     assert.deepEqual(await chips(), ['Datos', 'Linderos', 'Balcón', 'Elementos principales', 'Sala, comedor y hall', 'Habitación 1 · Principal', 'Baño 1 · Principal', 'Elementos eléctricos', 'Otros', 'Cierre']);
     if (shots) await page.screenshot({ path: path.join(shots, 'inv-1-datos.png'), fullPage: true });
+    assert.equal(await page.locator('[data-b="tipo_negocio"], [data-b="destinacion"]').count(), 0, 'Business type and destination are not editable');
+    assert.equal(await page.locator('output[data-fixed="tipo_negocio"]').count(), 1, 'Business type shown as fixed data');
 
     // Condicionales y secciones según la cantidad y el tipo de inmueble.
     assert.equal(await page.isVisible('select[data-b="tipo_parqueadero"]'), false);
@@ -136,6 +138,7 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form class=
     assert.ok(names.includes('Habitación 1 · Principal') && names.includes('Habitación 2 · Secundaria'), 'Rooms by floor: ' + names.join(' | '));
     // Como la revisión: pestañas agrupadas por piso (áreas comunes, habitaciones y baños) y al final lo general.
     assert.deepEqual(await page.$$eval('.scm-inv-nav-group', n => n.map(x => x.textContent)), ['Piso 1', 'Piso 2', 'General'], 'Tabs grouped by floor');
+    assert.equal(await page.locator('.scm-inv-nav-floor').count(), 3, 'Each floor groups its tabs in a box');
     assert.equal(await page.locator('[data-pane="s:sala@1"]').count() + await page.locator('[data-pane="s:sala@2"]').count(), 2, 'Common areas once per floor');
     await go('Habitación 2');
     await page.selectOption('select[data-room-type="habitacion_dos"]', 'Estudio');

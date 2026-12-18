@@ -479,3 +479,35 @@
   border-radius: 10px;
   line-height: 1.2;
 }
+/* Inventario con varios pisos: las pestañas de cada piso en un recuadro con su nombre, y el paso abierto con una franja
+   azul oscuro del piso (como la revisión antes de la ocupación). */
+.scm-inv-nav-floor { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; padding: 4px 6px 4px 4px; border: 1px solid #d9e0ee; border-radius: 999px; background: #f6f8fa; }
+.scm-inv-nav-floor.is-current { border-color: #061d49; background: #eef2fb; }
+.scm-inv-nav .scm-inv-nav-floor .scm-inv-nav-group { margin: 0; }
+.scm-inv-nav .scm-inv-nav-floor + .scm-inv-nav-floor { margin-left: 6px; }
+.scm-inv-floor-band { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 12px 18px; border-radius: 14px; background: #061d49; color: #fff; }
+.scm-inv-floor-band strong { color: #f8cf4a; font-size: 16px; font-weight: 700; }
+.scm-inv-floor-band span { color: #c9d3ea; font-size: 13px; }
+/* Tipo de negocio y destinación: dato fijo (viene del inmueble), no campo. */
+.scm-inv-field.is-fixed output { display: flex; align-items: center; min-height: 44px; padding: 10px 12px; border: 1px dashed #d9e0ee; border-radius: 10px; background: #fff; color: #061d49; font-size: 14px; font-weight: 600; cursor: default; }
+/* Servicios y acuerdos del inventario: casilla y texto en la misma línea, como botones (el panel apilaba la casilla encima). */
+:is(#scm-app, body) .scm-svc-look .scm-inv-checks { display: flex; flex-wrap: wrap; gap: 8px; }
+:is(#scm-app, body) .scm-svc-look .scm-inv-checks label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid var(--svc-line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--svc-navy);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+:is(#scm-app, body) .scm-svc-look .scm-inv-checks label:has(input:checked) { border-color: var(--svc-yellow); background: #fffbea; }
+:is(#scm-app, body) .scm-svc-look .scm-inv-checks input { width: 16px; height: 16px; margin: 0; accent-color: var(--svc-navy); }

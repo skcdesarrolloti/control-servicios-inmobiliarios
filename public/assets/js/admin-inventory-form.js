@@ -264,6 +264,10 @@
       return '<label class="scm-inv-field' + (options.wide ? " is-wide" : "") + miss(key) + '"><span>' + esc(label) + (options.required ? " *" : "") + "</span>" +
         '<input type="' + (options.type || "text") + '" data-b="' + esc(key) + '" value="' + esc(d(key)) + '"' + (options.placeholder ? ' placeholder="' + esc(options.placeholder) + '"' : "") + "></label>";
     }
+    // Dato que viene del inmueble o del contrato y no se edita en el inventario (tipo de negocio, destinación).
+    function fixed(label, key) {
+      return '<div class="scm-inv-field is-fixed"><span>' + esc(label) + '</span><output data-fixed="' + esc(key) + '" title="Viene del inmueble; no se edita en el inventario">' + esc(d(key) || "-") + "</output></div>";
+    }
     function select(label, key, values, options) {
       options = options || {};
       var current = d(key);
@@ -326,7 +330,7 @@
         input("Contrato", "contrato", { required: true }) + input("Inmueble (código SIMI)", "inmueble", { required: true }) +
         select("Tipo de inmueble", "tipo_de_inmueble", Object.keys(catalog.profiles).filter(Boolean), { rerender: true }) +
         input("Dirección física", "direccion", { required: true, wide: true }) +
-        input("Tipo de negocio", "tipo_negocio") + input("Destinación", "destinacion") +
+        fixed("Tipo de negocio", "tipo_negocio") + fixed("Destinación", "destinacion") +
         "</div></div>";
       html += '<div class="scm-inv-card"><h4>Distribución</h4><p class="scm-inv-hint">Cada habitación y cada baño tiene su propia pestaña.</p><div class="scm-inv-grid">' +
         select("Cantidad de pisos", "cantidad_pisos", range(1, 10), { rerender: true }) +
@@ -835,18 +839,29 @@
       var keepScroll = root.querySelector("[data-pane-nav]");
       var scrollLeft = keepScroll ? keepScroll.scrollLeft : 0;
       var paneErrors = showErrors ? validate().filter(function (e) { return e.pane === pane.id; }) : [];
+      // Con varios pisos, las pestañas de cada piso (y las generales) van juntas en un recuadro con su nombre.
+      var navItems = "";
+      var openGroup = "";
+      list.forEach(function (p, position) {
+        var group = p.group || "";
+        if (group !== openGroup) {
+          if (openGroup) navItems += "</div>";
+          if (group) navItems += '<div class="scm-inv-nav-floor' + (pane.group === group ? " is-current" : "") + '" role="group" aria-label="' + esc(group) + '"><span class="scm-inv-nav-group">' + esc(group) + "</span>";
+          openGroup = group;
+        }
+        var cls = (p.id === paneId ? "is-active " : "") + (p.count ? "is-done " : "") + (errorPanes[p.id] ? "has-error" : "");
+        navItems += '<button type="button" data-pane="' + esc(p.id) + '" class="' + cls.trim() + '"' + (p.id === paneId ? ' aria-current="step"' : "") + ' title="Paso ' + (position + 1) + " de " + list.length + '">' + esc(p.label) + (p.count ? " <small>" + p.count + "</small>" : "") + "</button>";
+      });
+      if (openGroup) navItems += "</div>";
       root.innerHTML =
         '<div data-draft-banner></div>' +
-        '<nav class="scm-inv-nav" data-pane-nav aria-label="Pasos del inventario">' + list.map(function (p, position) {
-          var groupLabel = p.group && (position === 0 || list[position - 1].group !== p.group) ? '<span class="scm-inv-nav-group">' + esc(p.group) + "</span>" : "";
-          var cls = (p.id === paneId ? "is-active " : "") + (p.count ? "is-done " : "") + (errorPanes[p.id] ? "has-error" : "");
-          return groupLabel + '<button type="button" data-pane="' + esc(p.id) + '" class="' + cls.trim() + '"' + (p.id === paneId ? ' aria-current="step"' : "") + ' title="Paso ' + (position + 1) + " de " + list.length + '">' + esc(p.label) + (p.count ? " <small>" + p.count + "</small>" : "") + "</button>";
-        }).join("") +
+        '<nav class="scm-inv-nav" data-pane-nav aria-label="Pasos del inventario">' + navItems +
         (hidden.length ? '<button type="button" class="scm-inv-add-space" data-space-open aria-expanded="' + spacePicker + '">+ Agregar espacio</button>' : "") + "</nav>" +
         (spacePicker ? spacePickerHtml(hidden) : "") +
         '<datalist id="scm-inv-qty">' + ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "Todo el espacio", "Todo el inmueble", "Un juego", "Nada"].map(function (q) { return '<option value="' + q + '">'; }).join("") + "</datalist>" +
         (paneErrors.length ? '<div class="scm-inv-banner is-warn" role="alert"><span>Para seguir falta en este paso: ' + esc(paneErrors.map(function (e) { return e.text; }).join(", ")) + ".</span></div>" : "") +
-        '<div class="scm-inv-pane">' + body + "</div>" +
+        '<div class="scm-inv-pane' + (pane.group ? " has-floor-band" : "") + '">' +
+        (pane.group ? '<div class="scm-inv-floor-band"><strong>' + esc(pane.group) + "</strong><span>" + esc(pane.label) + "</span></div>" : "") + body + "</div>" +
         '<footer class="scm-inv-footer"><div class="scm-inv-status"><span class="scm-inv-progress">Paso ' + (index + 1) + " de " + list.length + '</span><span class="scm-inv-saved" data-draft-status></span>' +
         (undo ? '<span class="scm-inv-undo" role="status">Se quitó «' + esc(undo.row.d || "fila sin nombre") + '». <button type="button" class="scm-inv-link" data-undo>Deshacer</button></span>' : "") + "</div>" +
         (index > 0 ? '<button type="button" class="scm-acta-button scm-acta-secondary" data-step="-1">Volver</button>' : "") +

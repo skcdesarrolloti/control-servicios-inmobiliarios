@@ -107,6 +107,9 @@ El estado viaja como un solo JSON: un inventario amoblado supera `max_input_vars
   áreas comunes (elementos principales, sala, cocina, patio, balcón, terraza, oficina; una pestaña por piso que solo
   muestra y agrega las filas de ese piso, sin elegir el piso en cada fila) y sus habitaciones y baños, y al final
   **General** (garaje, depósito, bodega, eléctricos, otros, baño de emergencia). Los muebles también guardan su piso.
+  Las pestañas de cada piso van en un recuadro con su nombre y el paso abierto lleva una franja azul oscuro con el piso.
+- Tipo de negocio y destinación no se editan: salen como dato fijo y se guardan del inmueble, del caso o del contrato
+  (`inventoryBusinessFields`); editar el inventario los conserva y «Copiar un inventario anterior» no los trae.
   Con varios pisos se indica cuántas habitaciones y baños hay en cada piso. Cada uno guarda su piso (`piso_habitacion_*`,
   `piso_bano_*`) y su tipo (`tipos_espacios`, JSON). En las áreas comunes cada fila guarda su piso (`piso_<sufijo>` dentro de la fila).
   Un inventario nuevo toma de la revisión antes de la ocupación del ticket (`inventoryReviewRooms`) el piso y el tipo de cada
