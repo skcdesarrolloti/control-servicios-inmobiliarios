@@ -1457,53 +1457,56 @@ foreach ($rawNavItems as $k => $item) {
               </div>
               <div class="p-1 flex flex-col gap-0.5">
                 <?php
-                  // Grupos del menú Configuración: primero lo que define quién ve y quién recibe avisos.
-                  // El último valor es el atributo con el que el runtime oculta la opción si el cargo no tiene el permiso.
-                  $scmConfigGroups = [
-                    'Accesos y avisos' => [
-                      ['permissions', 'lock', 'Permisos y popups', 'Qué ve y hace cada cargo, y sus popups', ''],
-                      ['notifications', 'notifications', 'Notificaciones internas', 'Eventos y funcionarios que reciben avisos', ''],
-                      ['guardian-settings', 'shield_person', 'Configuración de Guardian', 'Responsables descargados desde Guardian', ''],
-                    ],
-                    'Casos' => [
-                      ['due-settings', 'calendar_month', 'Vencimientos', 'Plazos y alertas de vencimiento de casos', ''],
-                      ['ticket-topic-settings', 'tab', 'Temas de casos', 'Temas que alimentan cada pestaña operativa', ''],
-                      ['case-catalog-settings', 'category', 'Temas de ayuda', 'Catálogo para clasificar los casos', ''],
-                      ['legal-case-settings', 'gavel', 'Casos jurídicos', 'Tipos de caso y plantillas de comunicación', 'data-legal-case-settings'],
-                    ],
-                    'Módulos' => [
-                      ['calendar-category-settings', 'event_note', 'Categorías del calendario', 'Nombre, color y a quién se avisa al agendar', 'data-calendar-category-settings'],
-                      ['quote-fee-settings', 'percent', 'Honorarios de cotización', 'Variables del % de administración sugerido', 'data-quote-fee-settings'],
-                      ['closing-policy-settings', 'gpp_maybe', 'Hoja de cierre', 'Políticas y archivos obligatorios de la lista de chequeo', 'data-closing-policy-settings'],
-                      ['owner-credit-settings', 'payments', 'Créditos a propietarios', 'Tasa, plazos y condiciones del crédito', 'data-owner-credit-settings'],
-                      ['cleaning-settings', 'cleaning_services', 'Calculadora de aseo', 'Salario, márgenes, insumos y transporte', 'data-cleaning-settings'],
-                    ],
-                    'Guías' => [
-                      ['actas-guide', 'description', 'Tipos de actas', 'Guía de los tipos de actas', ''],
-                      ['guide', 'menu_book', 'Guías del sistema', 'Manuales de uso del panel', ''],
-                    ],
+                  // Como en el panel comercial: cada grupo abre un popup con una pestaña por sección
+                  // (public/assets/js/admin-config-groups.js). Permisos y popups abre su propio modal.
+                  // Sección: [acción, ícono, nombre, descripción, atributo con el que el runtime la oculta sin permiso].
+                  $scmConfigSections = [
+                    'notifications' => ['notifications', 'Notificaciones internas', 'Eventos y funcionarios que reciben avisos', ''],
+                    'guardian-settings' => ['shield_person', 'Guardian', 'Responsables descargados desde Guardian', ''],
+                    'due-settings' => ['calendar_month', 'Vencimientos', 'Plazos y alertas de vencimiento de casos', ''],
+                    'ticket-topic-settings' => ['tab', 'Temas de casos', 'Temas que alimentan cada pestaña operativa', ''],
+                    'case-catalog-settings' => ['category', 'Temas de ayuda', 'Catálogo para clasificar los casos', ''],
+                    'legal-case-settings' => ['gavel', 'Casos jurídicos', 'Tipos de caso y plantillas de comunicación', 'data-legal-case-settings'],
+                    'calendar-category-settings' => ['event_note', 'Calendario', 'Nombre, color y a quién se avisa al agendar', 'data-calendar-category-settings'],
+                    'quote-fee-settings' => ['percent', 'Honorarios de cotización', 'Variables del % de administración sugerido', 'data-quote-fee-settings'],
+                    'closing-policy-settings' => ['gpp_maybe', 'Hoja de cierre', 'Políticas y archivos obligatorios de la lista de chequeo', 'data-closing-policy-settings'],
+                    'owner-credit-settings' => ['payments', 'Créditos a propietarios', 'Tasa, plazos y condiciones del crédito', 'data-owner-credit-settings'],
+                    'cleaning-settings' => ['cleaning_services', 'Calculadora de aseo', 'Salario, márgenes, insumos y transporte', 'data-cleaning-settings'],
+                    'actas-guide' => ['description', 'Tipos de actas', 'Guía de los tipos de actas', ''],
+                    'guide' => ['menu_book', 'Guías del sistema', 'Manuales de uso del panel', ''],
                   ];
+                  $scmConfigGroups = [
+                    'avisos' => ['notifications_active', 'Avisos y responsables', 'Notificaciones internas y Guardian', ['notifications', 'guardian-settings']],
+                    'casos' => ['folder_open', 'Casos', 'Vencimientos, temas de casos, temas de ayuda y casos jurídicos', ['due-settings', 'ticket-topic-settings', 'case-catalog-settings', 'legal-case-settings']],
+                    'modulos' => ['widgets', 'Módulos', 'Calendario, honorarios, hoja de cierre, créditos y aseo', ['calendar-category-settings', 'quote-fee-settings', 'closing-policy-settings', 'owner-credit-settings', 'cleaning-settings']],
+                    'guias' => ['menu_book', 'Guías', 'Tipos de actas y guías del sistema', ['actas-guide', 'guide']],
+                  ];
+                  $scmConfigEsc = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+                  $scmConfigItemClass = 'flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium';
                 ?>
-                <?php foreach ($scmConfigGroups as $scmConfigGroup => $scmConfigItems): ?>
-                  <div class="scm-config-menu-group" data-scm-config-group>
-                    <p class="px-3 pt-2 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400"><?php echo htmlspecialchars($scmConfigGroup, ENT_QUOTES, 'UTF-8'); ?></p>
-                    <?php foreach ($scmConfigItems as [$scmConfigAction, $scmConfigIcon, $scmConfigLabel, $scmConfigDesc, $scmConfigAttr]): ?>
-                      <button
-                        type="button"
-                        data-scm-config-action="<?php echo htmlspecialchars($scmConfigAction, ENT_QUOTES, 'UTF-8'); ?>"
-                        <?php echo $scmConfigAttr; ?>
-                        class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                        role="menuitem"
-                      >
-                        <span class="material-symbols-outlined text-[18px] text-slate-500"><?php echo htmlspecialchars($scmConfigIcon, ENT_QUOTES, 'UTF-8'); ?></span>
-                        <span class="scm-nav-item-text">
-                          <span class="scm-nav-item-label"><?php echo htmlspecialchars($scmConfigLabel, ENT_QUOTES, 'UTF-8'); ?></span>
-                          <span class="scm-nav-item-desc"><?php echo htmlspecialchars($scmConfigDesc, ENT_QUOTES, 'UTF-8'); ?></span>
-                        </span>
-                      </button>
-                    <?php endforeach; ?>
-                  </div>
+                <button type="button" data-scm-config-action="permissions" class="<?php echo $scmConfigItemClass; ?>" role="menuitem">
+                  <span class="material-symbols-outlined text-[18px] text-slate-500">lock</span>
+                  <span class="scm-nav-item-text">
+                    <span class="scm-nav-item-label">Permisos y popups</span>
+                    <span class="scm-nav-item-desc">Qué ve y hace cada cargo, y sus popups</span>
+                  </span>
+                </button>
+                <?php foreach ($scmConfigGroups as $scmConfigGroupKey => [$scmConfigIcon, $scmConfigLabel, $scmConfigDesc, $scmConfigTabs]): ?>
+                  <?php $scmConfigTabList = array_map(static fn(string $action): array => [$action, $scmConfigSections[$action][1]], $scmConfigTabs); ?>
+                  <button type="button" data-scm-config-group-open="<?php echo $scmConfigEsc($scmConfigGroupKey); ?>" data-scm-config-group-title="<?php echo $scmConfigEsc($scmConfigLabel); ?>" data-scm-config-group-tabs="<?php echo $scmConfigEsc((string) json_encode($scmConfigTabList, JSON_UNESCAPED_UNICODE)); ?>" class="<?php echo $scmConfigItemClass; ?>" role="menuitem">
+                    <span class="material-symbols-outlined text-[18px] text-slate-500"><?php echo $scmConfigEsc($scmConfigIcon); ?></span>
+                    <span class="scm-nav-item-text">
+                      <span class="scm-nav-item-label"><?php echo $scmConfigEsc($scmConfigLabel); ?></span>
+                      <span class="scm-nav-item-desc"><?php echo $scmConfigEsc($scmConfigDesc); ?></span>
+                    </span>
+                  </button>
                 <?php endforeach; ?>
+                <?php // Cada sección conserva su botón (oculto): los permisos lo ocultan y su módulo lo escucha para abrir el modal. ?>
+                <div data-scm-config-sources style="display:none" aria-hidden="true">
+                  <?php foreach ($scmConfigSections as $scmConfigAction => [$scmConfigIcon, $scmConfigLabel, $scmConfigDesc, $scmConfigAttr]): ?>
+                    <button type="button" tabindex="-1" data-scm-config-action="<?php echo $scmConfigEsc($scmConfigAction); ?>" <?php echo $scmConfigAttr; ?> class="flex"><?php echo $scmConfigEsc($scmConfigLabel); ?></button>
+                  <?php endforeach; ?>
+                </div>
               </div>
             </div>
           </div>

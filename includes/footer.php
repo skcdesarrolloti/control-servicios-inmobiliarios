@@ -85,15 +85,6 @@ $scmVersion = defined('SCM_VERSION') ? SCM_VERSION : '2.0.0';
           const isHidden = configDropdown.classList.contains('hidden');
           configDropdown.classList.toggle('hidden', !isHidden);
           configBtn.setAttribute('aria-expanded', String(isHidden));
-          // Un grupo sin opciones visibles para el cargo (permisos ocultan cada opción) no muestra su título.
-          if (isHidden) {
-            configDropdown.querySelectorAll('[data-scm-config-group]').forEach(function (group) {
-              group.hidden = false;
-              group.hidden = !Array.prototype.some.call(group.querySelectorAll('[data-scm-config-action]'), function (item) {
-                return item.offsetParent !== null;
-              });
-            });
-          }
         });
 
         configDropdown.addEventListener('click', function (e) {
@@ -659,5 +650,7 @@ $scmVersion = defined('SCM_VERSION') ? SCM_VERSION : '2.0.0';
 
     })();
   </script>
+  <?php $scmConfigGroupsJs = __DIR__ . '/../public/assets/js/admin-config-groups.js'; ?>
+  <script src="<?php echo htmlspecialchars($baseUrl . '/assets/js/admin-config-groups.js?v=' . (is_file($scmConfigGroupsJs) ? (string) filemtime($scmConfigGroupsJs) : $scmVersion), ENT_QUOTES, 'UTF-8'); ?>" defer></script>
 </body>
 </html>
