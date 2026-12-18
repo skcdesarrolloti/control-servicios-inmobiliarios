@@ -85,6 +85,15 @@ $scmVersion = defined('SCM_VERSION') ? SCM_VERSION : '2.0.0';
           const isHidden = configDropdown.classList.contains('hidden');
           configDropdown.classList.toggle('hidden', !isHidden);
           configBtn.setAttribute('aria-expanded', String(isHidden));
+          // Un grupo sin opciones visibles para el cargo (permisos ocultan cada opción) no muestra su título.
+          if (isHidden) {
+            configDropdown.querySelectorAll('[data-scm-config-group]').forEach(function (group) {
+              group.hidden = false;
+              group.hidden = !Array.prototype.some.call(group.querySelectorAll('[data-scm-config-action]'), function (item) {
+                return item.offsetParent !== null;
+              });
+            });
+          }
         });
 
         configDropdown.addEventListener('click', function (e) {

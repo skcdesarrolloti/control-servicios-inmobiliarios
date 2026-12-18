@@ -1456,184 +1456,54 @@ foreach ($rawNavItems as $k => $item) {
                 <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Configuración Operativa</p>
               </div>
               <div class="p-1 flex flex-col gap-0.5">
-                <button
-                  type="button"
-                  data-scm-config-action="permissions"
-                  class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                  role="menuitem"
-                >
-                  <span class="material-symbols-outlined text-[18px] text-slate-500">lock</span>
-                  <span class="scm-nav-item-text">
-                    <span class="scm-nav-item-label">Permisos y popups</span>
-                    <span class="scm-nav-item-desc">Pestañas, acciones, popups y recordatorio diario por cargo</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  data-scm-config-action="due-settings"
-                  class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                  role="menuitem"
-                >
-                  <span class="material-symbols-outlined text-[18px] text-slate-500">calendar_month</span>
-                  <span class="scm-nav-item-text">
-                    <span class="scm-nav-item-label">Configurar Vencimientos</span>
-                    <span class="scm-nav-item-desc">Plazos y alertas de vencimiento de casos</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  data-scm-config-action="ticket-topic-settings"
-                  class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                  role="menuitem"
-                >
-                  <span class="material-symbols-outlined text-[18px] text-slate-500">tab</span>
-                  <span class="scm-nav-item-text">
-                    <span class="scm-nav-item-label">Temas de Casos</span>
-                    <span class="scm-nav-item-desc">Temas que alimentan cada pestaña operativa</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  data-scm-config-action="case-catalog-settings"
-                  class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                  role="menuitem"
-                >
-                  <span class="material-symbols-outlined text-[18px] text-slate-500">category</span>
-                  <span class="scm-nav-item-text">
-                    <span class="scm-nav-item-label">Temas de ayuda</span>
-                    <span class="scm-nav-item-desc">Catálogo para clasificar los casos</span>
-                  </span>
-                </button>
-                <!-- Categorías del calendario: nombre, color, a quién notificar y visibles en el panel; se oculta sin calendar_categories_configure -->
-                <button
-                  type="button"
-                  data-scm-config-action="calendar-category-settings"
-                  data-calendar-category-settings
-                  class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                  role="menuitem"
-                >
-                  <span class="material-symbols-outlined text-[18px] text-slate-500">event_note</span>
-                  <span class="scm-nav-item-text">
-                    <span class="scm-nav-item-label">Categorías del calendario</span>
-                    <span class="scm-nav-item-desc">Nombre, color y a quién se avisa al agendar</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  data-scm-config-action="notifications"
-                  class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                  role="menuitem"
-                >
-                  <span class="material-symbols-outlined text-[18px] text-slate-500">notifications</span>
-                  <span class="scm-nav-item-text">
-                    <span class="scm-nav-item-label">Notificaciones Internas</span>
-                    <span class="scm-nav-item-desc">Eventos y funcionarios que reciben avisos</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  data-scm-config-action="guardian-settings"
-                  class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                  role="menuitem"
-                >
-                  <span class="material-symbols-outlined text-[18px] text-slate-500">shield_person</span>
-                  <span class="scm-nav-item-text">
-                    <span class="scm-nav-item-label">Configuración de Guardian</span>
-                    <span class="scm-nav-item-desc">Responsables descargados desde Guardian</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  data-scm-config-action="owner-credit-settings"
-                  data-owner-credit-settings
-                  class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                  role="menuitem"
-                >
-                  <span class="material-symbols-outlined text-[18px] text-slate-500">payments</span>
-                  <span class="scm-nav-item-text">
-                    <span class="scm-nav-item-label">Créditos a propietarios</span>
-                    <span class="scm-nav-item-desc">Tasa, plazos y condiciones del crédito</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  data-scm-config-action="legal-case-settings"
-                  data-legal-case-settings
-                  class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                  role="menuitem"
-                >
-                  <span class="material-symbols-outlined text-[18px] text-slate-500">gavel</span>
-                  <span class="scm-nav-item-text">
-                    <span class="scm-nav-item-label">Casos jurídicos</span>
-                    <span class="scm-nav-item-desc">Tipos de caso y plantillas de comunicación</span>
-                  </span>
-                </button>
-                <!-- Calculadora de aseo: salario, márgenes, insumos, transporte y tramos; se oculta sin cleaning_configure -->
-                <button
-                  type="button"
-                  data-scm-config-action="cleaning-settings"
-                  data-cleaning-settings
-                  class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                  role="menuitem"
-                >
-                  <span class="material-symbols-outlined text-[18px] text-slate-500">cleaning_services</span>
-                  <span class="scm-nav-item-text">
-                    <span class="scm-nav-item-label">Calculadora de aseo</span>
-                    <span class="scm-nav-item-desc">Salario, márgenes, insumos y transporte</span>
-                  </span>
-                </button>
-                <!-- Configuración hoja de cierre: políticas y archivos obligatorios de la lista de chequeo; se oculta sin closing_sheet_policy_configure -->
-                <button
-                  type="button"
-                  data-scm-config-action="closing-policy-settings"
-                  data-closing-policy-settings
-                  class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                  role="menuitem"
-                >
-                  <span class="material-symbols-outlined text-[18px] text-slate-500">gpp_maybe</span>
-                  <span class="scm-nav-item-text">
-                    <span class="scm-nav-item-label">Configuración hoja de cierre</span>
-                    <span class="scm-nav-item-desc">Políticas y archivos obligatorios de la lista de chequeo</span>
-                  </span>
-                </button>
-                <!-- Honorarios de cotización: variables del % de administración sugerido; se oculta sin quote_fee_configure -->
-                <button
-                  type="button"
-                  data-scm-config-action="quote-fee-settings"
-                  data-quote-fee-settings
-                  class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                  role="menuitem"
-                >
-                  <span class="material-symbols-outlined text-[18px] text-slate-500">percent</span>
-                  <span class="scm-nav-item-text">
-                    <span class="scm-nav-item-label">Honorarios de cotización</span>
-                    <span class="scm-nav-item-desc">Variables del % de administración sugerido</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  data-scm-config-action="actas-guide"
-                  class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                  role="menuitem"
-                >
-                  <span class="material-symbols-outlined text-[18px] text-slate-500">description</span>
-                  <span class="scm-nav-item-text">
-                    <span class="scm-nav-item-label">Tipos de Actas</span>
-                    <span class="scm-nav-item-desc">Guía de los tipos de actas</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  data-scm-config-action="guide"
-                  class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
-                  role="menuitem"
-                >
-                  <span class="material-symbols-outlined text-[18px] text-slate-500">menu_book</span>
-                  <span class="scm-nav-item-text">
-                    <span class="scm-nav-item-label">Guías del Sistema</span>
-                    <span class="scm-nav-item-desc">Manuales de uso del panel</span>
-                  </span>
-                </button>
+                <?php
+                  // Grupos del menú Configuración: primero lo que define quién ve y quién recibe avisos.
+                  // El último valor es el atributo con el que el runtime oculta la opción si el cargo no tiene el permiso.
+                  $scmConfigGroups = [
+                    'Accesos y avisos' => [
+                      ['permissions', 'lock', 'Permisos y popups', 'Qué ve y hace cada cargo, y sus popups', ''],
+                      ['notifications', 'notifications', 'Notificaciones internas', 'Eventos y funcionarios que reciben avisos', ''],
+                      ['guardian-settings', 'shield_person', 'Configuración de Guardian', 'Responsables descargados desde Guardian', ''],
+                    ],
+                    'Casos' => [
+                      ['due-settings', 'calendar_month', 'Vencimientos', 'Plazos y alertas de vencimiento de casos', ''],
+                      ['ticket-topic-settings', 'tab', 'Temas de casos', 'Temas que alimentan cada pestaña operativa', ''],
+                      ['case-catalog-settings', 'category', 'Temas de ayuda', 'Catálogo para clasificar los casos', ''],
+                      ['legal-case-settings', 'gavel', 'Casos jurídicos', 'Tipos de caso y plantillas de comunicación', 'data-legal-case-settings'],
+                    ],
+                    'Módulos' => [
+                      ['calendar-category-settings', 'event_note', 'Categorías del calendario', 'Nombre, color y a quién se avisa al agendar', 'data-calendar-category-settings'],
+                      ['quote-fee-settings', 'percent', 'Honorarios de cotización', 'Variables del % de administración sugerido', 'data-quote-fee-settings'],
+                      ['closing-policy-settings', 'gpp_maybe', 'Hoja de cierre', 'Políticas y archivos obligatorios de la lista de chequeo', 'data-closing-policy-settings'],
+                      ['owner-credit-settings', 'payments', 'Créditos a propietarios', 'Tasa, plazos y condiciones del crédito', 'data-owner-credit-settings'],
+                      ['cleaning-settings', 'cleaning_services', 'Calculadora de aseo', 'Salario, márgenes, insumos y transporte', 'data-cleaning-settings'],
+                    ],
+                    'Guías' => [
+                      ['actas-guide', 'description', 'Tipos de actas', 'Guía de los tipos de actas', ''],
+                      ['guide', 'menu_book', 'Guías del sistema', 'Manuales de uso del panel', ''],
+                    ],
+                  ];
+                ?>
+                <?php foreach ($scmConfigGroups as $scmConfigGroup => $scmConfigItems): ?>
+                  <div class="scm-config-menu-group" data-scm-config-group>
+                    <p class="px-3 pt-2 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400"><?php echo htmlspecialchars($scmConfigGroup, ENT_QUOTES, 'UTF-8'); ?></p>
+                    <?php foreach ($scmConfigItems as [$scmConfigAction, $scmConfigIcon, $scmConfigLabel, $scmConfigDesc, $scmConfigAttr]): ?>
+                      <button
+                        type="button"
+                        data-scm-config-action="<?php echo htmlspecialchars($scmConfigAction, ENT_QUOTES, 'UTF-8'); ?>"
+                        <?php echo $scmConfigAttr; ?>
+                        class="flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors font-medium"
+                        role="menuitem"
+                      >
+                        <span class="material-symbols-outlined text-[18px] text-slate-500"><?php echo htmlspecialchars($scmConfigIcon, ENT_QUOTES, 'UTF-8'); ?></span>
+                        <span class="scm-nav-item-text">
+                          <span class="scm-nav-item-label"><?php echo htmlspecialchars($scmConfigLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+                          <span class="scm-nav-item-desc"><?php echo htmlspecialchars($scmConfigDesc, ENT_QUOTES, 'UTF-8'); ?></span>
+                        </span>
+                      </button>
+                    <?php endforeach; ?>
+                  </div>
+                <?php endforeach; ?>
               </div>
             </div>
           </div>

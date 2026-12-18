@@ -215,7 +215,7 @@ documento sugerido en «Cumple» sin archivo se marca de inmediato y entra en la
 | Asegurable | "Cumple" si la hoja tiene su estudio de aseguradora |
 
 **Políticas.** `ClosingSheetPolicies`. Cada ítem puede tener políticas de `wp_jet_cct_politicas`, una regla escrita y los
-estados que las incumplen ("No cumple" por defecto). Se configura en **Configuración › Configuración hoja de cierre**
+estados que las incumplen ("No cumple" por defecto). Se configura en **Configuración › Hoja de cierre** (grupo Módulos)
 (permiso `closing_sheet_policy_configure`, solo administradores por defecto; setting `closing_sheet_policy_rules`):
 
 - pestaña **Políticas por ítem**. **Agregar política** (o tocar una política ya asignada) abre un popup encima de la
