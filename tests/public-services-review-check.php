@@ -110,9 +110,9 @@ try {
   $assert((int) $contract['mes_revision_servicios'] === (int) date('n', $expectedDue) && (int) $contract['revisiones_servicios'] === 5 && (int) $contract['ultima_revision_servicios'] > 1700000000, 'review schedules three months from actual date despite stale configured November');
   $assert($ownerOf($contract) === ['2837', 'Asesor responsable QA', '2837'], 'review keeps the contract owner (id_empleado, realizado_por, cct_author_id)');
   $rows = $db->getResults("SELECT * FROM `{$queueTable}` ORDER BY id");
-  $assert(count($rows) === 2 && count(array_filter($rows, static fn(array $r): bool => $r['status'] === 'pending')) === 2, 'Owner and tenant emails carry configured staff as CC');
+  $assert(count($rows) === 2 && count(array_filter($rows, static fn(array $r): bool => $r['status'] === 'pending')) === 2, 'Owner and tenant emails are queued');
   $queuedDestinations = array_map(static fn(array $row): string => strtolower((string) ($row['destination'] ?? '')), $rows);
-  $assert(!in_array('admin-config@example.invalid', $queuedDestinations, true) && !array_filter($rows, static fn(array $row): bool => (json_decode($row['payload_json'],true)['cc'] ?? []) !== ['admin-config@example.invalid']), 'internal review email uses configuration instead of fixed legacy addresses');
+  $assert(!in_array('admin-config@example.invalid', $queuedDestinations, true) && (json_decode($rows[0]['payload_json'],true)['cc'] ?? []) === ['admin-config@example.invalid'] && (json_decode($rows[1]['payload_json'],true)['cc'] ?? []) === [], 'internal review email uses configuration (not fixed legacy addresses) and the staff copy goes on one email only');
   $payload = json_decode($rows[0]['payload_json'], true);
   $assert($payload['reply_to'] === 'actor@example.invalid' && $payload['attachments'][0]['path'] === $generatedPaths[0], 'reply-to and attachment belong to correct actor/review');
   $assert(str_contains($rows[0]['message_html'], 'revision-servicios-publicos.php?numero=') && str_contains($rows[0]['message_html'], 'expires='), 'email uses native expiring public review URL');

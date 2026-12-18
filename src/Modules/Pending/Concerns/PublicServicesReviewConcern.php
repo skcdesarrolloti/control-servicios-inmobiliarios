@@ -715,6 +715,9 @@ trait PublicServicesReviewConcern
     $recipients = $this->uniquePublicServicesEmailRecipients($recipients);
     $copies = array_column($this->repo->getInternalNotificationRecipientsForAction('acta_servicios_publicos'),'email');
     $recipients = \SCM\Support\InternalEmailCopies::recipients($recipients,$copies);
+    // La copia interna va en un solo correo (el primero que se encola, normalmente el del propietario): si fuera en el del
+    // propietario y en el del arrendatario, cada funcionario configurado lo recibiría dos veces.
+    $copiesSent = false;
 
     foreach ($recipients as $recipient) {
       $email = trim($recipient['email']);
@@ -727,9 +730,9 @@ trait PublicServicesReviewConcern
       $content .= '<p style="margin:0 0 14px;line-height:1.65;"><b>Servicios revisados:</b> ' . EmailTemplate::e(implode(', ', array_filter($serviceNames))) . '.</p>';
       $content .= '<p style="margin:0;line-height:1.65;">Las actas correspondientes se adjuntan al correo y también están disponibles en los botones de consulta.</p>';
       $html = EmailTemplate::render($subject, $content, ['buttons' => $buttons]);
-      $queued += $queue->enqueue($email, $subject, $html, [
+      $count = $queue->enqueue($email, $subject, $html, [
         'source_module' => 'revision-servicios-publicos-nativa',
-        'internal_action'=>'acta_servicios_publicos', 'internal_cc'=>$copies,
+        'internal_action'=>'acta_servicios_publicos', 'internal_cc'=>$copiesSent ? [] : $copies,
         'destination_name' => $name,
         'dedupe_key' => 'revision_servicios_publicos_' . $reviewId,
         'payload' => [
@@ -746,6 +749,8 @@ trait PublicServicesReviewConcern
           ], $documents)),
         ],
       ]);
+      $queued += $count;
+      if ($count > 0) $copiesSent = true;
     }
 
     return $queued;
