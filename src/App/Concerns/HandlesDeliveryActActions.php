@@ -252,10 +252,12 @@ trait HandlesDeliveryActActions
     foreach (DeliveryActInput::SERVICES as $service => $key) {
       $label = ['luz' => 'Energía', 'agua' => 'Agua', 'gas' => 'Gas'][$key];
       $number = ['luz' => 'NIC', 'agua' => 'Número de póliza', 'gas' => 'Número de contrato'][$key];
+      // data-service-rule: el navegador avisa si es relleno (0, x, xx…); el servidor lo valida igual (ServiceData).
+      $rule = static fn(string $html, string $type): string => str_replace('<input ', '<input data-service-rule="' . $type . '" ', $html);
       $serviceBlocks .= '<div class="scm-act-service" data-act-when="servicios" data-act-value="' . $h($service) . '"><h4>' . $label . '</h4><div class="scm-act-grid">'
-        . $input($key, $number, $v($key), 'text', true)
-        . $input('medidor_' . $key, 'Medidor', $v('medidor_' . $key), 'text', $key === 'gas')
-        . $input('lectura_inicial_' . $key, 'Lectura inicial', $v('lectura_inicial_' . $key))
+        . $rule($input($key, $number, $v($key), 'text', true), 'id')
+        . $rule($input('medidor_' . $key, 'Medidor', $v('medidor_' . $key), 'text', true), 'id')
+        . $rule($input('lectura_inicial_' . $key, 'Lectura inicial', $v('lectura_inicial_' . $key), 'text', true), 'reading')
         . $input('fecha_corte_' . $key, 'Fecha de corte', preg_match('/^\d{4}-\d{2}-\d{2}$/', $v('fecha_corte_' . $key)) === 1 ? $v('fecha_corte_' . $key) : '', 'date')
         . '</div></div>';
     }

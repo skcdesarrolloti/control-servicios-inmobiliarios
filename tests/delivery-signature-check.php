@@ -78,14 +78,20 @@ $assert(ContractMonths::fromDelivery('2026-05-11') === ['mes_revision_servicios'
 $actPost = [
   'fecha_entrega' => '2026-12-12T09:30', 'tiene_parqueadero' => 'Si', 'tipo_parqueadero' => 'Privado', 'parqueaderos' => '1', 'numero_parqueadero' => '14', 'tiene_deposito' => 'No', 'depositos' => 'no se guarda',
   'arrendatario' => 'Pedro Pérez', 'cedula_arrendatario' => '1234567', 'correo_arrendatario' => 'PEDRO@example.test', 'celular_arrendatario' => '3001234567', 'tiene_delegado' => 'No',
-  'servicios' => ['Energia', 'Gas', 'Otro'], 'luz' => '1187772', 'medidor_luz' => 'M1', 'lectura_inicial_luz' => '32516', 'fecha_corte_luz' => '2026-12-20', 'gas' => 'G1', 'medidor_gas' => 'MG', 'agua' => 'no se guarda',
+  'servicios' => ['Energia', 'Gas', 'Otro'], 'luz' => '1187772', 'medidor_luz' => 'M1-4455', 'lectura_inicial_luz' => '32516', 'fecha_corte_luz' => '2026-12-20', 'gas' => 'G1-889', 'medidor_gas' => 'MG-7781', 'lectura_inicial_gas' => '1450', 'agua' => 'no se guarda',
   'acuerdos' => ['Propietario'], 'acuerdos_precontractuales_pro' => 'Pintar', 'acuerdos_precontractuales_arre' => 'no se guarda', 'con_transporte' => 'Si',
 ];
 $parsed = DeliveryActInput::parse($actPost, ['parking' => ['Privado', 'Comunal']]);
 $c = $parsed['columns'];
 $assert($c['correo_arrendatario'] === 'pedro@example.test' && $c['depositos'] === '' && $c['agua'] === '' && $c['acuerdos_precontractuales_arre'] === '' && $parsed['with_transport'], 'El acta guarda solo lo que aplica.');
+try {
+  DeliveryActInput::parse(['luz' => 'XX'] + $actPost, ['parking' => ['Privado', 'Comunal']]);
+  $assert(false, 'NIC de relleno.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'El NIC de energía no es un dato válido') && str_contains($error->getMessage(), 'desmárcalo'), $error->getMessage());
+}
 $assert(unserialize($c['servicios_publicos']) === ['Energia', 'Gas'] && $c['observaciones'] === 'Ninguna' && date('Y-m-d H:i', (int) $c['fecha_entrega']) === '2026-12-12 09:30', 'Servicios, observaciones y fecha.');
-foreach ([['medidor_gas' => ''], ['tipo_parqueadero' => 'Inventado'], ['correo_arrendatario' => 'malo'], ['tiene_delegado' => 'Si'], ['fecha_entrega' => '12/12/2026'], ['fecha_entrega' => '2026-12-12'], ['acuerdos_precontractuales_pro' => '']] as $bad) {
+foreach ([['medidor_gas' => ''], ['luz' => '0'], ['luz' => 'xx'], ['medidor_luz' => 'xxx'], ['medidor_luz' => ''], ['gas' => 'No aplica'], ['lectura_inicial_luz' => '0'], ['lectura_inicial_luz' => ''], ['lectura_inicial_gas' => 'x'], ['tipo_parqueadero' => 'Inventado'], ['correo_arrendatario' => 'malo'], ['tiene_delegado' => 'Si'], ['fecha_entrega' => '12/12/2026'], ['fecha_entrega' => '2026-12-12'], ['acuerdos_precontractuales_pro' => '']] as $bad) {
   try {
     DeliveryActInput::parse($bad + $actPost, ['parking' => ['Privado', 'Comunal']]);
     $assert(false, 'Debe fallar: ' . json_encode($bad));

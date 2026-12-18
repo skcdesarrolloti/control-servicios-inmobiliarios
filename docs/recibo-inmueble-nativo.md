@@ -122,6 +122,8 @@ administrativas › Proceso de recibo; mientras no se guarden, los ve quien ve l
 En las vistas del recibo, del acta de entrega y del inventario, los enlaces a otros documentos (inventario, revisión,
 acta de la revisión) **abren en otra pestaña**, para no perder el documento que se está viendo (lo pidió el equipo).
 
+**Servicios públicos con datos reales** (`SCM\Modules\DeliveryAct\ServiceData`): en el acta de entrega, el acta de recibo y la revisión antes de la desocupación, cada servicio marcado debe tener su NIC, póliza o contrato y su medidor reales (al menos 3 letras o números; no 0, 00, x, xx, xxx, un mismo carácter repetido, «N/A», «no aplica», «no tiene»…) y sus lecturas (inicial en la entrega; inicial y final en el recibo) un número mayor que 0. Si el inmueble no tiene el servicio, se desmarca. El navegador avisa antes de enviar (`data-service-rule`) y el servidor lo valida igual.
+
 ## Recibo con la aseguradora (acta manual)
 
 Cuando el inmueble lo recibe la aseguradora (restitución), el acta se firma en físico. En el caso de recibo, *Acciones del

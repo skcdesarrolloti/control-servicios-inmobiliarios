@@ -97,8 +97,12 @@ final class DeliveryActInput
       $columns['lectura_inicial_' . $key] = $active ? $text('lectura_inicial_' . $key, 50) : '';
       $cut = $active ? $text('fecha_corte_' . $key, 10) : '';
       $columns['fecha_corte_' . $key] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $cut) === 1 ? $cut : '';
-      if ($active && $columns[$key] === '') $missing(($key === 'luz' ? 'NIC' : ($key === 'agua' ? 'póliza' : 'contrato')) . ' del servicio de ' . $labels[$key]);
-      if ($active && $key === 'gas' && $columns['medidor_gas'] === '') $missing('medidor del gas');
+      if (!$active) continue;
+      // Servicio marcado: número, medidor y lectura inicial reales (no 0, x, xx, «no aplica»…).
+      $number = ['luz' => 'El NIC de energía', 'agua' => 'La póliza de agua', 'gas' => 'El contrato de gas'][$key];
+      foreach ([ServiceData::identifierError($number, $columns[$key]), ServiceData::identifierError('El medidor de ' . $labels[$key], $columns['medidor_' . $key]), ServiceData::readingError('La lectura inicial de ' . $labels[$key], $columns['lectura_inicial_' . $key])] as $error) {
+        if ($error !== '') throw new \DomainException($error);
+      }
     }
 
     $agreements = self::list($post['acuerdos'] ?? [], array_keys(InventorySchema::agreements()));

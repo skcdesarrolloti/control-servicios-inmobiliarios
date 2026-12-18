@@ -3965,6 +3965,45 @@
     },
   };
 
+  // Servicios públicos marcados (acta de entrega, acta de recibo y revisión antes de la desocupación): el NIC, la póliza,
+  // el contrato y el medidor deben ser reales (no 0, x, xx, «no aplica»…) y las lecturas un número mayor que 0. Las
+  // mismas reglas que valida el servidor (SCM\Modules\DeliveryAct\ServiceData). Devuelve el primer campo con relleno.
+  var SERVICE_NO_DATA = ["NA", "NOAPLICA", "NOTIENE", "NOHAY", "SINDATO", "SINDATOS", "SININFORMACION", "SININFO", "NINGUNO", "NINGUNA", "PENDIENTE", "SD", "SN", "NOSE", "NOSABE", "NULL", "NONE", "NADA", "NR", "NOREGISTRA", "OTRO"];
+  function serviceFieldError(form) {
+    var fields = Array.from(form.querySelectorAll("[data-service-rule]"));
+    for (var i = 0; i < fields.length; i++) {
+      var field = fields[i];
+      if (field.closest("[hidden]")) continue;
+      var value = String(field.value || "").trim();
+      var bad;
+      if (field.getAttribute("data-service-rule") === "reading") {
+        var digits = value.replace(/[ .,]/g, "");
+        bad = !/^\d+$/.test(digits) || /^0+$/.test(digits);
+      } else {
+        var clean = value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+        bad = clean.length < 3 || /^[0X]+$/.test(clean) || /^(.)\1+$/.test(clean) || SERVICE_NO_DATA.indexOf(clean) !== -1;
+      }
+      if (!bad) continue;
+      var label = field.closest("label") && field.closest("label").querySelector("span");
+      var group = field.closest(".scm-act-service, fieldset");
+      var title = group && group.querySelector("h4, legend");
+      var name = String(label ? label.textContent : "El dato").replace("*", "").trim();
+      var where = title && title.textContent.trim() !== name ? " (" + title.textContent.trim() + ")" : "";
+      return {
+        field: field,
+        text: value
+          ? name + where + " no es un dato válido («" + value.slice(0, 20) + "»): escribe el dato real, no 0, x, xx ni «no aplica». Si el inmueble no tiene el servicio, desmárcalo."
+          : "Falta: " + name + where + ".",
+      };
+    }
+    return null;
+  }
+  function reportServiceField(problem, helpers) {
+    if (helpers && typeof helpers.message === "function") helpers.message(problem.text, true);
+    problem.field.scrollIntoView({ block: "center", behavior: "smooth" });
+    problem.field.focus({ preventScroll: true });
+  }
+
   // Cobro manual: según lo que se cobra se muestran los valores de servicio y transporte, y el total del reporte.
   function bindManualChargeForm(form) {
     var digits = function (value) { return Number(String(value || "").replace(/\D+/g, "")) || 0; };
@@ -4152,6 +4191,14 @@
       if (helpers && typeof helpers.scheduleSave === "function") helpers.scheduleSave();
     });
     if (typeof bindObservationDictation === "function") bindObservationDictation(form, helpers);
+    // Servicios marcados con datos reales (no 0, x, xx…), antes de la confirmación y del envío.
+    form.addEventListener("submit", function (event) {
+      var problem = serviceFieldError(form);
+      if (!problem) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      reportServiceField(problem, helpers);
+    }, true);
     if (!form.hasAttribute("data-receipt-act-form")) return;
     // Fecha y hora de recibo (al final): trae la hora actual; si quien diligencia no la cambia, toma la de guardar.
     var receivedAt = form.querySelector("[data-receipt-now]");
@@ -4226,6 +4273,13 @@
         helpers.message("Falta: " + String(text).replace("*", "").trim() + ".", true);
         empty.scrollIntoView({ block: "center", behavior: "smooth" });
         empty.focus({ preventScroll: true });
+        return;
+      }
+      var serviceProblem = serviceFieldError(form);
+      if (serviceProblem) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        reportServiceField(serviceProblem, helpers);
         return;
       }
       if (form.hasAttribute("data-delivery-act-edit") || form._scmActConfirmed) return;

@@ -6,6 +6,7 @@ namespace SCM\App\Concerns;
 
 use SCM\Core\Auth;
 use SCM\Modules\DeliveryAct\DeliveryDate;
+use SCM\Modules\DeliveryAct\ServiceData;
 use SCM\Modules\DeliveryReview\DeliveryReviewForm;
 use SCM\Modules\DeliverySignature\DeliverySignature;
 use SCM\Modules\Inventory\InventoryBilling;
@@ -371,7 +372,7 @@ trait HandlesReceiptActions
     $services = DeliveryReviewForm::values($values['servicios_publicos'] ?? ($context['contract']['servicios_publicos'] ?? ''));
     $serviceFields = '';
     foreach (['Energia' => ['luz', 'Energía (NIC)'], 'Agua' => ['agua', 'Agua (póliza)'], 'Gas' => ['gas', 'Gas (contrato)']] as $service => [$key, $label]) {
-      $serviceFields .= '<label class="scm-delivery-field" data-delivery-when="servicios_publicos=' . $h($service) . '"' . (in_array($service, $services, true) ? '' : ' hidden') . '><span>' . $h($label) . ' *</span><input type="text" name="' . $key . '" maxlength="60" required value="' . $h($v($key)) . '"></label>';
+      $serviceFields .= '<label class="scm-delivery-field" data-delivery-when="servicios_publicos=' . $h($service) . '"' . (in_array($service, $services, true) ? '' : ' hidden') . '><span>' . $h($label) . ' *</span><input type="text" name="' . $key . '" maxlength="60" required data-service-rule="id" value="' . $h($v($key)) . '"></label>';
     }
     $reports = (int) ($context['ticket']['reportes'] ?? 0);
     $charge = '';
@@ -462,7 +463,7 @@ trait HandlesReceiptActions
     $columns['servicios_publicos'] = serialize($services);
     foreach (['Energia' => 'luz', 'Agua' => 'agua', 'Gas' => 'gas'] as $service => $key) {
       $columns[$key] = in_array($service, $services, true) ? $text($key, 60) : '';
-      if (in_array($service, $services, true) && $columns[$key] === '') throw new \DomainException('Falta el número del servicio de ' . ($key === 'luz' ? 'energía' : $key) . '.');
+      if (in_array($service, $services, true) && ($error = ServiceData::identifierError(['luz' => 'El NIC de energía', 'agua' => 'La póliza de agua', 'gas' => 'El contrato de gas'][$key], $columns[$key])) !== '') throw new \DomainException($error);
     }
     return $columns;
   }
@@ -691,11 +692,11 @@ trait HandlesReceiptActions
     $values = $editing ? $row : $this->receiptDefaults($context);
     $v = static fn(string $key): string => trim((string) ($values[$key] ?? ''));
     $services = DeliveryReviewForm::values($values['servicios_publicos'] ?? '');
-    $field = static fn(string $name, string $label, bool $required = false, string $type = 'text'): string => '<label class="scm-delivery-field"><span>' . $h($label) . ($required ? ' *' : '') . '</span><input type="' . $type . '" name="' . $h($name) . '" maxlength="60" value="' . $h($v($name)) . '"' . ($required ? ' required' : '') . '></label>';
+    $field = static fn(string $name, string $label, bool $required = false, string $type = 'text', string $rule = ''): string => '<label class="scm-delivery-field"><span>' . $h($label) . ($required ? ' *' : '') . '</span><input type="' . $type . '" name="' . $h($name) . '" maxlength="60" value="' . $h($v($name)) . '"' . ($required ? ' required' : '') . ($rule !== '' ? ' data-service-rule="' . $rule . '"' : '') . '></label>';
     $serviceBlocks = '';
     foreach (['Energia' => ['luz', 'Energía', 'NIC'], 'Agua' => ['agua', 'Agua', 'Número de póliza'], 'Gas' => ['gas', 'Gas', 'Número de contrato']] as $service => [$key, $label, $number]) {
       $serviceBlocks .= '<fieldset class="scm-prev-block" data-delivery-when="servicios_publicos=' . $h($service) . '"' . (in_array($service, $services, true) ? '' : ' hidden') . '><legend>' . $h($label) . '</legend><div class="scm-delivery-grid scm-delivery-grid--3">'
-        . $field($key, $number, true) . $field('medidor_' . $key, 'Medidor') . $field('lectura_inicial_' . $key, 'Lectura inicial') . $field('lectura_final_' . $key, 'Lectura final', true) . '</div></fieldset>';
+        . $field($key, $number, true, 'text', 'id') . $field('medidor_' . $key, 'Medidor', true, 'text', 'id') . $field('lectura_inicial_' . $key, 'Lectura inicial', true, 'text', 'reading') . $field('lectura_final_' . $key, 'Lectura final', true, 'text', 'reading') . '</div></fieldset>';
     }
     $reports = (int) ($context['ticket']['reportes'] ?? 0);
     $charge = '';
@@ -746,7 +747,12 @@ trait HandlesReceiptActions
       foreach (['medidor_', 'lectura_inicial_', 'lectura_final_'] as $prefix) {
         $columns[$prefix . $key] = $active ? $text($prefix . $key) : '';
       }
-      if ($active && $columns['lectura_final_' . $key] === '') throw new \DomainException('Falta la lectura final de ' . ($key === 'luz' ? 'energía' : $key) . '.');
+      if (!$active) continue;
+      // Medidor y lecturas reales (no 0, x, xx…): ServiceData.
+      $name = $key === 'luz' ? 'energía' : $key;
+      foreach ([ServiceData::identifierError('El medidor de ' . $name, $columns['medidor_' . $key]), ServiceData::readingError('La lectura inicial de ' . $name, $columns['lectura_inicial_' . $key]), ServiceData::readingError('La lectura final de ' . $name, $columns['lectura_final_' . $key])] as $error) {
+        if ($error !== '') throw new \DomainException($error);
+      }
     }
     $observations = mb_substr(trim((string) ($_POST['observaciones'] ?? '')), 0, 3000, 'UTF-8');
     $columns += ['fecha_recibo' => (string) $date, 'es_cesion' => $cession, 'observaciones' => ReceiptReviewData::isNone($observations) ? ReceiptReviewData::NONE : $observations];

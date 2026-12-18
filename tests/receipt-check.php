@@ -76,7 +76,7 @@ foreach ($tables as $name => $columns) {
   $pdo->exec('CREATE TABLE `wp_' . $name . '` (' . implode(', ', $cols) . ')');
 }
 $pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, estado_administrativo, id_contrato, contrato, id_inmueble, inmueble, id_sucursal, reportes, id_arrendatario) VALUES (950, '950', 'Recibo de inmuebles', 'Nuevo', 'Nuevo', '800', '700', '150900', '10700', '1', '0', '668')");
-$pdo->exec("INSERT INTO wp_jet_cct_contratos_arrendamiento (_ID, contrato, estado, tipo, id_inmueble, inmueble, direccion, propietario, correo_propietario, arrendatario, documento_arrendatario, correo_arrendatario, celular_arrendatario, tiene_delegado, sucursal, registro_fotografico, id_inventario, servicios_publicos, agua, medidor_agua, lectura_inicial_agua, tiene_parqueadero, tiene_deposito, tipo_inmueble, id_arrendatario) VALUES (800, '700', 'Entregado', 'Nuevo', '150900', '10700', 'Calle 10 # 5-20', 'Olga Dueña', 'olga@example.test', 'Ana Inquilina', '1047387746', 'ana@example.test', '3001234567', 'No', '1', 'https://drive.google.com/drive/folders/entrega', '40', '" . serialize(['Agua']) . "', '685157', '99', '120', 'No', 'No', 'Apartamento', '668')");
+$pdo->exec("INSERT INTO wp_jet_cct_contratos_arrendamiento (_ID, contrato, estado, tipo, id_inmueble, inmueble, direccion, propietario, correo_propietario, arrendatario, documento_arrendatario, correo_arrendatario, celular_arrendatario, tiene_delegado, sucursal, registro_fotografico, id_inventario, servicios_publicos, agua, medidor_agua, lectura_inicial_agua, tiene_parqueadero, tiene_deposito, tipo_inmueble, id_arrendatario) VALUES (800, '700', 'Entregado', 'Nuevo', '150900', '10700', 'Calle 10 # 5-20', 'Olga Dueña', 'olga@example.test', 'Ana Inquilina', '1047387746', 'ana@example.test', '3001234567', 'No', '1', 'https://drive.google.com/drive/folders/entrega', '40', '" . serialize(['Agua']) . "', '685157', '99-7781', '120', 'No', 'No', 'Apartamento', '668')");
 $sala = InventorySchema::rowsToStored([['d' => 'Puerta', 'c' => '1', 'm' => 'Madera', 'e' => 'Bueno', 'o' => ''], ['d' => 'Ventana', 'c' => '2', 'm' => 'Aluminio', 'e' => 'Regular', 'o' => 'Vidrio rayado']], 'sala');
 $salaFurniture = InventorySchema::rowsToStored([['d' => 'Sofá', 'c' => '1', 'e' => 'Bueno', 'o' => '']], 'sala_muebles', false);
 $electrical = InventorySchema::rowsToStored([['d' => 'Tomas', 'c' => '6', 'm' => 'Plástico', 'e' => 'Bueno', 'o' => ''], ['d' => 'Lámpara', 'c' => '1', 'm' => 'LED', 'e' => 'Bueno', 'o' => '', 'src' => 'sala']], 'electricos');
@@ -122,6 +122,7 @@ $form = $call('renderReceiptReviewPanel', $context, 'new', 0);
 $assert(str_contains($form, 'data-receipt-review-form') && str_contains($form, 'name="espacios[sala][f][1]"') && str_contains($form, 'data-prev-step="muebles"') && str_contains($form, 'name="espacios[sala][mf][0]"') && str_contains($form, 'data-receipt-same'), 'Formulario de la revisión con estado final, muebles y «Todo igual».');
 $assert(str_contains($form, 'value="Ana Inquilina"') && str_contains($form, 'name="con_transporte"'), 'Trae al arrendatario y pide el transporte.');
 $assert(str_contains($form, 'type="radio" name="espacios[sala][f][1]" value="Malo" required') && str_contains($form, 'data-receipt-initial="Regular"') && !str_contains($form, 'scm-receipt-table') && str_contains($form, 'scm-svc-look'), 'Cada elemento es una fila con su estado final en botones (no tabla con lista).');
+$assert(str_contains($form, 'required data-service-rule="id"'), 'Los números de los servicios de la revisión se validan en el navegador.');
 $assert(!str_contains($form, 'name="fecha"') && str_contains($form, 'se registran solas al guardar'), 'Al crear la revisión, la fecha y hora no se piden: se toman al guardar.');
 
 $reviewPost = [
@@ -144,6 +145,13 @@ try {
 }
 
 // 3. Revisión: revisión + acta, contrato Por recibir, caso en ejecución, cobro doble (amoblado) y envío a firma.
+try {
+  $_POST = ['agua' => 'xx'] + $reviewPost;
+  $call('receiptReviewCreate', $context);
+  $assert(false, 'La revisión no acepta la póliza de relleno.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'La póliza de agua no es un dato válido'), $error->getMessage());
+}
 $_POST = $reviewPost;
 $before = time();
 $result = $call('receiptReviewCreate', $context);
@@ -193,13 +201,25 @@ $assert(strpos($actForm, 'name="fecha_recibo"') > strpos($actForm, 'name="observ
 $_POST = [
   'fecha_recibo' => '2026-12-18T15:45', 'es_cesion' => 'No', 'tiene_parqueadero' => 'No', 'tiene_deposito' => 'No', 'tiene_delegado' => 'No',
   'arrendatario' => 'Ana Inquilina', 'cedula_arrendatario' => '1047387746', 'correo_arrendatario' => 'ana@example.test', 'celular_arrendatario' => '3001234567',
-  'servicios_publicos' => ['Agua'], 'agua' => '685157', 'medidor_agua' => '99', 'lectura_inicial_agua' => '120', 'lectura_final_agua' => '', 'con_transporte' => 'No',
+  'servicios_publicos' => ['Agua'], 'agua' => '685157', 'medidor_agua' => '99-7781', 'lectura_inicial_agua' => '120', 'lectura_final_agua' => '', 'con_transporte' => 'No',
 ];
 try {
   $call('receiptActCreate', $context);
   $assert(false, 'Sin la lectura final no se guarda.');
 } catch (DomainException $error) {
   $assert(str_contains($error->getMessage(), 'lectura final de agua'), $error->getMessage());
+}
+// Datos de relleno en los servicios marcados (0, x, xx…) no se aceptan.
+foreach ([['lectura_final_agua' => '0'], ['lectura_final_agua' => 'xx'], ['medidor_agua' => 'x'], ['agua' => '000'], ['lectura_inicial_agua' => 'N/A']] as $bad) {
+  $keep = $_POST;
+  $_POST = $bad + ['lectura_final_agua' => '187'] + $_POST;
+  try {
+    $call('receiptActCreate', $context);
+    $assert(false, 'Debe rechazar relleno: ' . json_encode($bad));
+  } catch (DomainException $error) {
+    $assert(str_contains($error->getMessage(), 'válid'), $error->getMessage());
+  }
+  $_POST = $keep;
 }
 $_POST['lectura_final_agua'] = '187';
 $sent = [];
