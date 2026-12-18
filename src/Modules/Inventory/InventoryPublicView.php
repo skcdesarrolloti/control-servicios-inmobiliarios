@@ -104,7 +104,7 @@ final class InventoryPublicView
     $reviewId = (int) preg_replace('/\D+/', '', trim((string) ($row['id_revision_entrega'] ?? '')));
     if ($reviewId > 0) {
       $url = \SCM\App\SuCasaControlServiciosInmobiliarios::signedDeliveryReviewPublicUrl($reviewId);
-      $html .= '<a class="scm-delivery-public-photo-link" href="' . $this->h($url) . '">Ver revisión antes de la ocupación</a>'
+      $html .= '<a class="scm-delivery-public-photo-link" href="' . $this->h($url) . '" target="_blank" rel="noopener">Ver revisión antes de la ocupación<span aria-hidden="true"> ↗</span></a>'
         . '<span class="scm-delivery-public-print-link">Revisión antes de la ocupación: ' . $this->h($url) . '</span>';
     }
     $photo = trim((string) ($row['registro_fotografico'] ?? ''));

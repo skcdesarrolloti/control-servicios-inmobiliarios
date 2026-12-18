@@ -139,7 +139,8 @@ final class ReceiptPublicView
     $id = static fn(mixed $value): int => (int) preg_replace('/\D+/', '', is_scalar($value) ? (string) $value : '');
     $html = '';
     $link = function (string $url, string $label) use (&$html): void {
-      $html .= '<a class="scm-delivery-public-photo-link" href="' . $this->h($url) . '">' . $this->h($label) . '</a><span class="scm-delivery-public-print-link">' . $this->h($label) . ': ' . $this->h($url) . '</span>';
+      // En otra pestaña: así no se pierde el documento que se está viendo.
+      $html .= '<a class="scm-delivery-public-photo-link" href="' . $this->h($url) . '" target="_blank" rel="noopener">' . $this->h($label) . '<span aria-hidden="true"> ↗</span></a><span class="scm-delivery-public-print-link">' . $this->h($label) . ': ' . $this->h($url) . '</span>';
     };
     if (($inventory = $id($row['id_inventario'] ?? '')) > 0) $link(App::signedInventoryPublicUrl($inventory), 'Ver inventario inicial');
     $review = $from === 'review' ? 0 : $id($from === 'act' ? ($row['id_revision_recibo'] ?? '') : ($row['id_revision'] ?? ''));

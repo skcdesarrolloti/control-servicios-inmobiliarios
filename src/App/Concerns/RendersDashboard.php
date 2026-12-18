@@ -314,6 +314,12 @@ trait RendersDashboard
       'scm-panel-inventarios-entrega' => 'scm-panel-inventarios-entrega',
       'actas_entrega' => 'scm-panel-actas-entrega',
       'scm-panel-actas-entrega' => 'scm-panel-actas-entrega',
+      'revisiones_desocupacion' => 'scm-panel-revisiones-desocupacion',
+      'scm-panel-revisiones-desocupacion' => 'scm-panel-revisiones-desocupacion',
+      'actas_revision_desocupacion' => 'scm-panel-actas-revision-desocupacion',
+      'scm-panel-actas-revision-desocupacion' => 'scm-panel-actas-revision-desocupacion',
+      'actas_recibo' => 'scm-panel-actas-recibo',
+      'scm-panel-actas-recibo' => 'scm-panel-actas-recibo',
       'hojas-cierre' => 'scm-panel-hojas-cierre',
       'scm-panel-hojas-cierre' => 'scm-panel-hojas-cierre',
     ];
@@ -389,6 +395,18 @@ trait RendersDashboard
       'actas_entrega' => [
         'panel' => 'scm-panel-actas-entrega',
         'label' => $dashboardPermissionTabs['actas_entrega'] ?? 'Actas de entrega',
+      ],
+      'revisiones_desocupacion' => [
+        'panel' => 'scm-panel-revisiones-desocupacion',
+        'label' => $dashboardPermissionTabs['revisiones_desocupacion'] ?? 'Revisiones antes de la desocupación',
+      ],
+      'actas_revision_desocupacion' => [
+        'panel' => 'scm-panel-actas-revision-desocupacion',
+        'label' => $dashboardPermissionTabs['actas_revision_desocupacion'] ?? 'Actas de revisión',
+      ],
+      'actas_recibo' => [
+        'panel' => 'scm-panel-actas-recibo',
+        'label' => $dashboardPermissionTabs['actas_recibo'] ?? 'Actas de recibo',
       ],
     ];
     $administrativePanelToTab = [];
@@ -1493,7 +1511,7 @@ trait RendersDashboard
             </div>
           <?php endif; ?>
 
-          <?php foreach (['revisiones_ocupacion' => ['scm-panel-revisiones-ocupacion', 'revisiones'], 'inventarios_entrega' => ['scm-panel-inventarios-entrega', 'inventarios'], 'actas_entrega' => ['scm-panel-actas-entrega', 'actas']] as $deliveryTabKey => [$deliveryPanelId, $deliveryKind]): ?>
+          <?php foreach (['revisiones_ocupacion' => ['scm-panel-revisiones-ocupacion', 'revisiones'], 'inventarios_entrega' => ['scm-panel-inventarios-entrega', 'inventarios'], 'actas_entrega' => ['scm-panel-actas-entrega', 'actas'], 'revisiones_desocupacion' => ['scm-panel-revisiones-desocupacion', 'revisiones_recibo'], 'actas_revision_desocupacion' => ['scm-panel-actas-revision-desocupacion', 'actas_revision'], 'actas_recibo' => ['scm-panel-actas-recibo', 'actas_recibo']] as $deliveryTabKey => [$deliveryPanelId, $deliveryKind]): ?>
             <?php if (in_array($deliveryTabKey, $allowedAdministrativeActivityTabs, true)): ?>
               <div class="scm-admin-activity-panel<?php echo $initialAdministrativeActivityKey === $deliveryTabKey ? ' active' : ''; ?>" id="<?php echo esc_attr($deliveryPanelId); ?>" data-permission-tab="<?php echo esc_attr($deliveryTabKey); ?>" data-admin-activity-panel="<?php echo esc_attr($deliveryTabKey); ?>">
                 <?php echo \SCM\Modules\Inventory\DeliveryProcessView::shell($deliveryKind, self::AJAX_DELIVERY_PROCESS_LIST); ?>
@@ -2104,6 +2122,11 @@ trait RendersDashboard
         'revisiones_ocupacion' => '',
         'inventarios_entrega' => '',
         'actas_entrega' => '',
+      ]],
+      ['label' => 'Actividades administrativas', 'hint' => 'Proceso de recibo', 'tabs' => [
+        'revisiones_desocupacion' => '',
+        'actas_revision_desocupacion' => '',
+        'actas_recibo' => '',
       ]],
       ['label' => 'Actividades administrativas', 'hint' => 'Créditos', 'tabs' => [
         'credito_propietario' => '',

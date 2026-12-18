@@ -114,14 +114,14 @@ final class DeliveryActPublicView
     $inventoryId = (int) preg_replace('/\D+/', '', $this->text($row['id_inventario'] ?? ''));
     if ($inventoryId > 0 && $this->inventoryUrl !== null) {
       $url = (string) ($this->inventoryUrl)($inventoryId);
-      $html .= '<a class="scm-delivery-public-photo-link" href="' . $this->h($url) . '">Ver inventario del inmueble</a>'
+      $html .= '<a class="scm-delivery-public-photo-link" href="' . $this->h($url) . '" target="_blank" rel="noopener">Ver inventario del inmueble<span aria-hidden="true"> ↗</span></a>'
         . '<span class="scm-delivery-public-print-link">Inventario: ' . $this->h($url) . '</span>';
     }
     // Revisión antes de la ocupación del caso (enlace firmado: abre con o sin sesión).
     $reviewId = (int) preg_replace('/\D+/', '', $this->text($row['id_revision_entrega'] ?? '') ?: $this->text($row['id_revision'] ?? ''));
     if ($reviewId > 0) {
       $url = \SCM\App\SuCasaControlServiciosInmobiliarios::signedDeliveryReviewPublicUrl($reviewId);
-      $html .= '<a class="scm-delivery-public-photo-link" href="' . $this->h($url) . '">Ver revisión antes de la ocupación</a>'
+      $html .= '<a class="scm-delivery-public-photo-link" href="' . $this->h($url) . '" target="_blank" rel="noopener">Ver revisión antes de la ocupación<span aria-hidden="true"> ↗</span></a>'
         . '<span class="scm-delivery-public-print-link">Revisión antes de la ocupación: ' . $this->h($url) . '</span>';
     }
     $photo = $this->text($row['registro_fotografico'] ?? '');

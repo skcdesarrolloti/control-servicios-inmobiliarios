@@ -449,6 +449,9 @@ final class SuCasaControlServiciosInmobiliarios
       'revisiones_ocupacion' => 'Revisiones antes de la ocupación',
       'inventarios_entrega' => 'Inventarios',
       'actas_entrega' => 'Actas de entrega',
+      'revisiones_desocupacion' => 'Revisiones antes de la desocupación',
+      'actas_revision_desocupacion' => 'Actas de revisión antes de la desocupación',
+      'actas_recibo' => 'Actas de recibo',
       'metricas_casos' => 'Casos',
       'metricas_cotizaciones' => 'Cotizaciones',
       'metricas_preventivas' => 'Revisión preventiva',
@@ -1041,6 +1044,12 @@ final class SuCasaControlServiciosInmobiliarios
       foreach (['revisiones_ocupacion', 'inventarios_entrega', 'actas_entrega'] as $deliveryTab) {
         if (!in_array($deliveryTab, $knownTabs, true) && in_array('entrega', (array) $raw[$cargo], true)) {
           $raw[$cargo] = array_merge((array) $raw[$cargo], [$deliveryTab]);
+        }
+      }
+      // Proceso de recibo es nuevo: mientras no se guarden permisos que lo conozcan, lo ve quien ve los casos de recibo.
+      foreach (['revisiones_desocupacion', 'actas_revision_desocupacion', 'actas_recibo'] as $receiptTab) {
+        if (!in_array($receiptTab, $knownTabs, true) && in_array('recibo', (array) $raw[$cargo], true)) {
+          $raw[$cargo] = array_merge((array) $raw[$cargo], [$receiptTab]);
         }
       }
       // Hojas de cierre es nueva: mientras no se guarden permisos que la conozcan, la ve quien ve contratos o servicios.

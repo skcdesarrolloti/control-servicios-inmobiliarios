@@ -99,6 +99,25 @@ Hoja tipo documento (`DocumentSheet`), con sesión del panel por número y sin s
 Las tres leen también los registros del formulario anterior de WordPress (sin `detalle_espacios`, desde sus columnas).
 El historial, la línea de tiempo del recibo y la documentación del contrato ya abren estas vistas.
 
+## Actividades administrativas › Proceso de recibo
+
+Tres listados, como los de Proceso de entrega (`DeliveryProcessView::RECEIPT_KINDS`, mismo
+`scm_proceso_entrega_listar` con `kind`): **Revisiones antes de la desocupación** (`revisiones_desocupacion`), **Actas de
+revisión** (`actas_revision_desocupacion`) y **Actas de recibo** (`actas_recibo`). Filtros por número, caso, contrato,
+inmueble SIMI, partes, funcionario, fechas y, en las actas, firma. Cada fila: **Ver**, **Copiar vínculo** (enlace firmado)
+y **Gestionar** (abre en el caso la revisión con su acta o el acta de recibo). Permisos: Permisos › Actividades
+administrativas › Proceso de recibo; mientras no se guarden, los ve quien ve los casos de recibo.
+
+## Enlaces dentro de los documentos
+
+En las vistas del recibo, del acta de entrega y del inventario, los enlaces a otros documentos (inventario, revisión,
+acta de la revisión) **abren en otra pestaña**, para no perder el documento que se está viendo (lo pidió el equipo).
+
+## Firmados en el proceso anterior
+
+Las 237 actas de revisión y 197 actas de recibo hechas en WordPress se firmaron en eSignatures: con
+`php bin/firmas-anteriores.php --aplicar` (17/12/2026) quedaron como «Firmado (proceso anterior)», sin botón de enviar a
+firma. Lista: `storage/data/firmas-anteriores-20261217-232603.json`.
 ## Columnas nuevas
 
 `bin/add-receipt-fields.php` (con `CctFieldInstaller`; aplicado el 17/12/2026): `detalle_espacios` (texto largo) y

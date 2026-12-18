@@ -10783,7 +10783,7 @@
   // Editar un inventario o una revisión antes de la ocupación desde los listados de Proceso de entrega,
   // sin abrir el caso completo.
   window.scmOpenInventoryEditor = function (root, ticketPk, inventoryId, kind) {
-    kind = kind === "entrega" || kind === "acta" ? kind : "inventario";
+    kind = ["entrega", "acta", "recibo_revision", "acta_recibo"].indexOf(kind) >= 0 ? kind : "inventario";
     var host = root.querySelector("[data-scm-inventory-host]");
     if (!host) {
       host = document.createElement("div");
@@ -10796,7 +10796,8 @@
     proxy.dataset.ticketPk = String(ticketPk);
     proxy.dataset.ticket = String(ticketPk);
     // El acta abre su panel (ver, editar si no está firmada y enviar a firma); los demás, su editor.
-    openDamageReviewEditor(host, proxy, kind, kind === "acta" ? { operation: "read" } : { operation: "edit", reviewId: inventoryId });
+    // El recibo también abre su panel: la revisión con su acta, o el acta de recibo.
+    openDamageReviewEditor(host, proxy, kind, ["acta", "recibo_revision", "acta_recibo"].indexOf(kind) >= 0 ? { operation: "read" } : { operation: "edit", reviewId: inventoryId });
   };
 
   window.scmOpenCase = function (btn) {

@@ -219,6 +219,18 @@ parse_str((string) parse_url($link, PHP_URL_QUERY), $query);
 $assert(str_starts_with($link, 'https://panel.test/acta-recibo.php?numero=5&') && ReceiptLinks::valid(ReceiptLinks::ACT, 5, (int) $query['expires'], (string) $query['sig']) && !ReceiptLinks::valid(ReceiptLinks::REVIEW, 5, (int) $query['expires'], (string) $query['sig']), 'Enlaces firmados por documento.');
 $assert(str_contains(HistoryLinkMap::url(HistoryLinkMap::idButtons()['id_acta_recibo'], '5'), '/acta-recibo.php?numero=5&expires='), 'El historial abre las vistas nativas del recibo.');
 
+// 7. Actividades administrativas › Proceso de recibo: los tres listados.
+$shell = \SCM\Modules\Inventory\DeliveryProcessView::shell('actas_recibo', 'x');
+$assert(str_contains($shell, 'data-delivery-process="actas_recibo"') && str_contains($shell, 'Proceso de recibo') && str_contains($shell, 'Actas de recibo') && str_contains($shell, 'name="firma"'), 'Contenedor del listado de actas de recibo con filtro de firma.');
+$assert(!str_contains(\SCM\Modules\Inventory\DeliveryProcessView::shell('revisiones_recibo', 'x'), 'name="firma"'), 'Las revisiones no tienen firma.');
+$listed = \SCM\Modules\Inventory\DeliveryProcessView::receipt('actas_recibo', [$receipt + ['c_contrato' => '700']], ['manage' => true], 1, 1, 1);
+$assert(str_contains($listed, 'acta-recibo.php?numero=' . $receipt['_ID']) && str_contains($listed, 'data-edit-kind="acta_recibo"') && str_contains($listed, 'Firma: Pendiente') && str_contains($listed, '18 de diciembre de 2026'), 'Listado de actas de recibo: ver, gestionar, firma y fecha de recibo.');
+$listedReviews = \SCM\Modules\Inventory\DeliveryProcessView::receipt('revisiones_recibo', [$review], ['manage' => false], 1, 1, 1);
+$assert(str_contains($listedReviews, 'revision-recibo.php?numero=' . $review['_ID']) && str_contains($listedReviews, 'Requiere intervencion') && !str_contains($listedReviews, 'data-delivery-process-edit'), 'Listado de revisiones: resultado y sin Gestionar sin permiso.');
+$listedActs = \SCM\Modules\Inventory\DeliveryProcessView::receipt('actas_revision', [$reviewActRow], ['manage' => true], 1, 1, 1);
+$assert(str_contains($listedActs, 'acta-revision-desocupacion.php?numero=' . $act['_ID']) && str_contains($listedActs, 'data-edit-kind="recibo_revision"') && str_contains($listedActs, 'Revisión #' . $review['_ID']), 'Listado de actas de revisión.');
+// Los enlaces de las vistas abren en otra pestaña (no se pierde el documento que se ve).
+$assert(str_contains($view->act($receipt), 'target="_blank" rel="noopener">Ver revisión antes de la desocupación'), 'Enlaces en otra pestaña.');
 // Para tests/receipt-form-check.cjs: el HTML de los dos formularios.
 if (getenv('RECEIPT_EMIT_FORMS') === '1') {
   ob_start();

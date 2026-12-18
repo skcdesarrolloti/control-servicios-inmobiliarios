@@ -15009,6 +15009,16 @@
       if (panelId === "scm-panel-actas-entrega") {
         return "actas_entrega";
       }
+      // Proceso de recibo.
+      if (panelId === "scm-panel-revisiones-desocupacion") {
+        return "revisiones_desocupacion";
+      }
+      if (panelId === "scm-panel-actas-revision-desocupacion") {
+        return "actas_revision_desocupacion";
+      }
+      if (panelId === "scm-panel-actas-recibo") {
+        return "actas_recibo";
+      }
       return "";
     }
 
@@ -27698,7 +27708,7 @@
         }
         if (
           activeAdministrativePanel &&
-          (administrativeKey === "revisiones_ocupacion" || administrativeKey === "inventarios_entrega" || administrativeKey === "actas_entrega")
+          ["revisiones_ocupacion", "inventarios_entrega", "actas_entrega", "revisiones_desocupacion", "actas_revision_desocupacion", "actas_recibo"].indexOf(administrativeKey) >= 0
         ) {
           var deliveryProcessModule = activeAdministrativePanel.querySelector("[data-delivery-process]");
           if (deliveryProcessModule) {

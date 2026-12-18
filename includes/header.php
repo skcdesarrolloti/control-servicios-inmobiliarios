@@ -302,6 +302,12 @@ if (empty($current_page) || $current_page === 'tickets') {
     $current_page = 'inventarios_entrega';
   } elseif (in_array($tabParam, ['actas_entrega', 'scm-panel-actas-entrega'], true)) {
     $current_page = 'actas_entrega';
+  } elseif (in_array($tabParam, ['revisiones_desocupacion', 'scm-panel-revisiones-desocupacion'], true)) {
+    $current_page = 'revisiones_desocupacion';
+  } elseif (in_array($tabParam, ['actas_revision_desocupacion', 'scm-panel-actas-revision-desocupacion'], true)) {
+    $current_page = 'actas_revision_desocupacion';
+  } elseif (in_array($tabParam, ['actas_recibo', 'scm-panel-actas-recibo'], true)) {
+    $current_page = 'actas_recibo';
   } elseif (in_array($tabParam, ['liquidacion', 'liquidador', 'liquidador_servicios_publicos', 'scm-panel-liquidador-servicios-publicos'], true)) {
     $current_page = 'liquidador_servicios_publicos';
   } elseif (in_array($tabParam, ['contratos', 'contratos-arrendamiento', 'contratos_arrendamiento', 'scm-panel-contratos-arrendamiento'], true)) {
@@ -564,6 +570,46 @@ $rawNavItems = [
         'url' => $baseUrl . '/index.php?tab=actas_entrega',
         'icon' => 'assignment_turned_in',
         'perms' => ['actas_entrega'],
+      ],
+      'revisiones_desocupacion' => [
+        'key' => 'revisiones_desocupacion',
+        'label' => 'Revisiones antes de la Desocupación',
+        'description' => 'Revisiones de los casos de recibo',
+        'group' => 'Proceso de Recibo',
+        'group_icon' => 'assignment_return',
+        'group_description' => 'Revisiones, actas de revisión y actas de recibo',
+        'panel_id' => 'scm-panel-actividades-administrativas',
+        'admin_sub_target' => 'scm-panel-revisiones-desocupacion',
+        'admin_activity_key' => 'revisiones_desocupacion',
+        'url' => $baseUrl . '/index.php?tab=revisiones_desocupacion',
+        'icon' => 'fact_check',
+        'perms' => ['revisiones_desocupacion'],
+      ],
+      'actas_revision_desocupacion' => [
+        'key' => 'actas_revision_desocupacion',
+        'label' => 'Actas de revisión',
+        'description' => 'Lo encontrado en la revisión y su firma',
+        'group' => 'Proceso de Recibo',
+        'group_icon' => 'assignment_return',
+        'panel_id' => 'scm-panel-actividades-administrativas',
+        'admin_sub_target' => 'scm-panel-actas-revision-desocupacion',
+        'admin_activity_key' => 'actas_revision_desocupacion',
+        'url' => $baseUrl . '/index.php?tab=actas_revision_desocupacion',
+        'icon' => 'rule',
+        'perms' => ['actas_revision_desocupacion'],
+      ],
+      'actas_recibo' => [
+        'key' => 'actas_recibo',
+        'label' => 'Actas de recibo',
+        'description' => 'Actas de recibo y su firma',
+        'group' => 'Proceso de Recibo',
+        'group_icon' => 'assignment_return',
+        'panel_id' => 'scm-panel-actividades-administrativas',
+        'admin_sub_target' => 'scm-panel-actas-recibo',
+        'admin_activity_key' => 'actas_recibo',
+        'url' => $baseUrl . '/index.php?tab=actas_recibo',
+        'icon' => 'assignment_turned_in',
+        'perms' => ['actas_recibo'],
       ],
       'servicios_publicos_pendientes' => [
         'key' => 'servicios_publicos_pendientes',
