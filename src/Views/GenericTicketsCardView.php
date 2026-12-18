@@ -446,6 +446,10 @@ final class GenericTicketsCardView
     $dataAttrs .= ' data-inventario-enviado-firma="' . esc_attr((string) ($row['_scm_inventario_enviado_firma'] ?? '')) . '"';
     $dataAttrs .= ' data-inventario-firma="' . esc_attr((string) ($row['_scm_inventario_firma'] ?? '')) . '"';
     $dataAttrs .= ' data-acta-entrega-firma="' . esc_attr((string) ($row['_scm_acta_entrega_firma'] ?? '')) . '"';
+    // Recibo: revisión antes de la desocupación y acta de recibo (botones de Complementarias).
+    $dataAttrs .= ' data-id-revision-recibo="' . esc_attr((string) call_user_func($this->firstIdValue, (string) ($row['id_revision_recibo'] ?? ''))) . '"';
+    $dataAttrs .= ' data-id-acta-recibo="' . esc_attr((string) call_user_func($this->firstIdValue, (string) ($row['id_acta_recibo'] ?? ''))) . '"';
+    $dataAttrs .= ' data-acta-recibo-firma="' . esc_attr((string) ($row['_scm_acta_recibo_firma'] ?? '')) . '"';
     // Recibo: el inventario anterior solo se crea si el contrato no tiene; el creado desde el caso se sigue gestionando ahí.
     $dataAttrs .= ' data-contrato-inventario="' . esc_attr(trim((string) ($contratoData['id_inventario'] ?? ''))) . '"';
     $dataAttrs .= ' data-id-inventario-caso="' . esc_attr(trim((string) ($row['id_inventario_entrega'] ?? ''))) . '"';

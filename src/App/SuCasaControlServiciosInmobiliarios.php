@@ -43,6 +43,7 @@ final class SuCasaControlServiciosInmobiliarios
   use \SCM\App\Concerns\HandlesInventoryActions;
   use \SCM\App\Concerns\HandlesDeliverySignatures;
   use \SCM\App\Concerns\HandlesDeliveryActActions;
+  use \SCM\App\Concerns\HandlesReceiptActions;
 
   const AJAX_ACTION      = 'scm_filtrar';
   const AJAX_SEGUIMIENTO = 'scm_guardar_seguimiento';
@@ -75,6 +76,8 @@ final class SuCasaControlServiciosInmobiliarios
   const AJAX_DELIVERY_REVIEW = 'scm_revision_entrega';
   const AJAX_INVENTORY = 'scm_inventario';
   const AJAX_DELIVERY_ACT = 'scm_acta_entrega';
+  const AJAX_RECEIPT_REVIEW = 'scm_revision_recibo';
+  const AJAX_RECEIPT_ACT = 'scm_acta_recibo';
   const AJAX_INVENTORY_DRAFT = 'scm_inventario_borrador';
   const AJAX_DELIVERY_PROCESS_LIST = 'scm_proceso_entrega_listar';
   const AJAX_INVENTORY_DUPLICATE = 'scm_inventario_duplicar';
@@ -837,6 +840,36 @@ final class SuCasaControlServiciosInmobiliarios
           'entrega_documento_firmado' => [
             'label' => 'Inventario o acta de entrega firmado',
             'description' => 'Cuando quien recibe el inmueble firma desde su enlace el inventario o el acta de entrega. El correo trae el PDF firmado. Quien lo envió a firma también recibe el aviso.',
+            'channel' => 'Email interno en cola',
+          ],
+        ],
+      ],
+      'recibos' => [
+        'label' => 'Recibos de inmuebles',
+        'items' => [
+          'revision_recibo_creada' => [
+            'label' => 'Revisión antes de la desocupación registrada',
+            'description' => 'Cuando se registra la revisión antes de la desocupación de un caso de recibo desde el panel (con su acta, que se envía a firma al arrendatario). Incluye el cobro administrativo generado. Reemplaza los correos fijos del formulario de WordPress.',
+            'channel' => 'Email interno en cola',
+          ],
+          'revision_recibo_actualizada' => [
+            'label' => 'Revisión antes de la desocupación editada',
+            'description' => 'Cuando se edita una revisión antes de la desocupación ya registrada.',
+            'channel' => 'Email interno en cola',
+          ],
+          'acta_recibo_creada' => [
+            'label' => 'Acta de recibo registrada (inmueble recibido)',
+            'description' => 'Cuando se registra el acta de recibo: el caso se cierra como Recibido, el contrato queda Recibido y se genera el cobro del recibo. Reemplaza las copias fijas del formulario de WordPress.',
+            'channel' => 'Email interno en cola',
+          ],
+          'acta_recibo_actualizada' => [
+            'label' => 'Acta de recibo editada',
+            'description' => 'Cuando se edita un acta de recibo ya registrada.',
+            'channel' => 'Email interno en cola',
+          ],
+          'recibo_documento_firmado' => [
+            'label' => 'Acta de revisión o de recibo firmada',
+            'description' => 'Cuando el arrendatario (o su delegado) firma desde su enlace el acta de la revisión antes de la desocupación o el acta de recibo. Quien la envió a firma también recibe el aviso.',
             'channel' => 'Email interno en cola',
           ],
         ],

@@ -273,3 +273,8 @@
 .scm-act-choice label, .scm-act-checks label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 .scm-act-checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .scm-act-service { padding-top: 6px; border-top: 1px dashed var(--rv-line, #e2e8f0); }
+
+/* Recibo: revisión antes de la desocupación (estado final por elemento) y acta de recibo. */
+#scm-app .scm-receipt-space .scm-acta-button.scm-receipt-same, .scm-receipt-space .scm-acta-button.scm-receipt-same { display: inline-flex; justify-self: start; width: auto; min-width: 0; margin: 0 0 8px; padding: 8px 14px; font-size: 13px; }
+.scm-receipt-table select { min-width: 130px; padding: 6px 8px; border: 1px solid var(--rv-line, #cbd5e1); border-radius: 8px; font: inherit; }
+.scm-receipt-act { display: grid; gap: 14px; }

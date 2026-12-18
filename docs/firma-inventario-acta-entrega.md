@@ -204,3 +204,8 @@ del cliente de Royner Guardo, estudio aprobado, contrato "Por entregar" y caso d
 "PRUEBA" en asuntos y nombres y los contactos de Royner para recibir enlaces y códigos. `ver` muestra lo creado y lo que el
 proceso generó; `borrar --confirmar` borra todo eso (revisiones, inventarios, actas, cobros, historiales, firmas y
 borradores). Sin `storage/data/entregas-prueba.json` los encuentra por su marca de prueba.
+
+## Recibo
+
+La misma firma propia sirve para el acta de la revisión antes de la desocupación (`acta_revision`) y el acta de recibo
+(`acta_recibo`), que firma el arrendatario que entrega el inmueble: docs/recibo-inmueble-nativo.md.

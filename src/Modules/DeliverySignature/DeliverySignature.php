@@ -7,6 +7,7 @@ namespace SCM\Modules\DeliverySignature;
 use SCM\Core\Database;
 use SCM\Modules\DeliveryAct\DeliveryActPublicView;
 use SCM\Modules\Inventory\InventoryPublicView;
+use SCM\Modules\ReceiptReview\ReceiptPublicView;
 use SCM\Modules\OwnerCredits\OwnerCreditPromissoryService;
 use SCM\Modules\OwnerCredits\OwnerCreditPromissoryVerification;
 use SCM\Modules\TicketCompletion\CompletionDelivery;
@@ -31,13 +32,21 @@ use SCM\Support\SmsQueue;
  */
 final class DeliverySignature
 {
+  /**
+   * Documentos que se firman. process: entrega (quien recibe el inmueble firma) o recibo (el arrendatario que lo entrega:
+   * acta de revisión antes de la desocupación y acta de recibo, docs/recibo-inmueble-nativo.md).
+   */
   public const DOCS = [
-    'inventario' => ['label' => 'Inventario', 'table' => 'jet_cct_inventario', 'article' => 'el inventario', 'history' => 'id_inventario'],
-    'acta' => ['label' => 'Acta de entrega', 'table' => 'jet_cct_actas_de_entrega', 'article' => 'el acta de entrega', 'history' => 'id_acta_entrega'],
+    'inventario' => ['label' => 'Inventario', 'title' => 'Inventario del inmueble', 'table' => 'jet_cct_inventario', 'article' => 'el inventario', 'subject' => 'del inventario', 'history' => 'id_inventario', 'process' => 'entrega'],
+    'acta' => ['label' => 'Acta de entrega', 'title' => 'Acta de entrega', 'table' => 'jet_cct_actas_de_entrega', 'article' => 'el acta de entrega', 'subject' => 'del acta de entrega', 'history' => 'id_acta_entrega', 'process' => 'entrega'],
+    'acta_revision' => ['label' => 'Acta de revisión antes de la desocupación', 'title' => 'Acta de revisión antes de la desocupación', 'table' => 'jet_cct_actas_revision_desocupacion', 'article' => 'el acta de revisión antes de la desocupación', 'subject' => 'del acta de revisión antes de la desocupación', 'history' => 'id_acta_revision', 'process' => 'recibo'],
+    'acta_recibo' => ['label' => 'Acta de recibo', 'title' => 'Acta de recibo', 'table' => 'jet_cct_actas_de_recibo', 'article' => 'el acta de recibo', 'subject' => 'del acta de recibo', 'history' => 'id_acta_recibo', 'process' => 'recibo'],
   ];
   /** Plantillas de WhatsApp (Utilidad, es_CO) aprobadas en Meta: docs/crear-plantilla-whatsapp-firma-entrega.md. */
   public const WHATSAPP_INVITATION_TEMPLATE = 'scm_entrega_firma_v1';
   public const WHATSAPP_SIGNED_TEMPLATE = 'scm_entrega_firmada_v1';
+  /** La invitación del recibo dice «proceso de recibo» (docs/crear-plantilla-whatsapp-firma-recibo.md); la copia firmada es la misma. */
+  public const WHATSAPP_RECEIPT_INVITATION_TEMPLATE = 'scm_recibo_firma_v1';
   public const ROLE_TENANT = 'ARRENDATARIO';
   public const ROLE_DELEGATE = 'DELEGADO DEL ARRENDATARIO';
 
@@ -48,6 +57,7 @@ final class DeliverySignature
   public const WITHDRAWN = 'Anulado';
 
   public const CONSENT = 'Confirmo que soy la persona que recibe el inmueble (o su delegado), que revisé este documento y que estoy de acuerdo con su contenido. Acepto firmarlo electrónicamente con mi nombre, mi número de documento y el código de verificación enviado a mi contacto.';
+  public const CONSENT_RECEIPT = 'Confirmo que soy el arrendatario que entrega el inmueble (o su delegado), que revisé este documento y que estoy de acuerdo con su contenido. Acepto firmarlo electrónicamente con mi nombre, mi número de documento y el código de verificación enviado a mi contacto.';
   private const VERSION = 'ENTREGA_FIRMA_V1';
   private const LINK_DAYS = 30;
   /** Columnas del registro que no son parte del documento firmado (estado de la firma, auditoría, cobro). */
@@ -101,6 +111,12 @@ final class DeliverySignature
       created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL,
       KEY idx_record (doc, record_id, status), KEY idx_ticket (ticket_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+  }
+
+  /** Aceptación que firma quien recibe (entrega) o quien entrega el inmueble (recibo). */
+  public static function consent(string $doc): string
+  {
+    return (self::DOCS[$doc]['process'] ?? 'entrega') === 'recibo' ? self::CONSENT_RECEIPT : self::CONSENT;
   }
 
   public static function label(string $doc, int $recordId): string
@@ -299,7 +315,7 @@ final class DeliverySignature
       $text = 'Hola ' . $row['signer_name'] . ', SKC SuCasa Inmobiliaria te envía ' . $what . ($property !== '' ? ' del inmueble ' . $property : '') . ' para que lo revises y lo firmes electrónicamente. Enlace personal: ' . $url;
       $queued[$channel] = ($this->enqueue)($channel, $channel === 'email' ? (string) $row['signer_email'] : (string) $row['signer_phone'], [
         'event' => 'invitation', 'row' => $row, 'url' => $url, 'text' => $text, 'what' => $what, 'doc_label' => self::DOCS[$doc]['label'] . ' No. ' . $recordId, 'property' => $property !== '' ? $property : '-',
-        'subject' => 'Firma ' . ($doc === 'acta' ? 'del acta de entrega' : 'del inventario') . ' No. ' . $recordId . ' · SKC SuCasa Inmobiliaria',
+        'subject' => 'Firma ' . self::DOCS[$doc]['subject'] . ' No. ' . $recordId . ' · SKC SuCasa Inmobiliaria',
         'html' => '<p>Hola ' . EmailTemplate::e($row['signer_name']) . ',</p><p>Te enviamos <b>' . EmailTemplate::e($what) . '</b>' . ($property !== '' ? ' del inmueble <b>' . EmailTemplate::e($property) . '</b>' : '') . ($address !== '' ? ', ubicado en ' . EmailTemplate::e($address) : '') . ', para que lo revises y lo firmes electrónicamente.</p>'
           . '<p>Firma únicamente si estás de acuerdo con su contenido. Para firmar necesitarás tu nombre, tu número de documento y un código que te enviaremos al abrir el enlace. El enlace es personal y vence en ' . self::LINK_DAYS . ' días.</p>',
         'button' => ['url' => $url, 'label' => 'Revisar y firmar'], 'key' => 'invitation:' . $row['token_nonce'],
@@ -392,7 +408,7 @@ final class DeliverySignature
     $row = $this->publicRow($id, $token);
     $verification = null;
     if ($row['status'] === 'pendiente') {
-      self::signature($input, $this->payloadOf($row)['signer']);
+      self::signature($input, $this->payloadOf($row)['signer'], (string) $row['doc']);
       $verification = $this->verification()->verify($row, $input['otp_code'] ?? '');
     }
     $row = $this->locked($id, function () use ($id, $token, $input, $ip, $userAgent, $verification): array {
@@ -401,7 +417,7 @@ final class DeliverySignature
       if ($row['status'] !== 'pendiente' || $verification === null) throw new \DomainException('Este documento ya no está pendiente de firma.');
       $payload = $this->payloadOf($row);
       if (!hash_equals((string) $row['payload_hash'], (string) ($input['document_hash'] ?? ''))) throw new \DomainException('La versión del documento no coincide. Recarga la página y revísalo nuevamente.');
-      $signature = self::signature($input, $payload['signer']);
+      $signature = self::signature($input, $payload['signer'], (string) $row['doc']);
       $signature['verification'] = $verification;
       $signature['signed_at'] = time();
       $signature['ip'] = substr($ip, 0, 45);
@@ -426,15 +442,15 @@ final class DeliverySignature
   }
 
   /** @param array<string,mixed> $signer @return array<string,mixed> */
-  public static function signature(array $input, array $signer): array
+  public static function signature(array $input, array $signer, string $doc = 'inventario'): array
   {
     if (($input['accepted'] ?? '') !== '1') throw new \DomainException('Debes leer y aceptar expresamente el documento para firmarlo.');
     $name = trim(preg_replace('/\s+/u', ' ', is_string($input['signature_name'] ?? null) ? $input['signature_name'] : '') ?? '');
     $expected = trim(preg_replace('/\s+/u', ' ', (string) ($signer['nombre'] ?? '')) ?? '');
     if ($name === '' || mb_strtolower($name, 'UTF-8') !== mb_strtolower($expected, 'UTF-8')) throw new \DomainException('Escribe tu nombre exactamente como aparece en el documento: ' . $expected . '.');
     $document = OwnerCreditPromissoryService::normalizeDocument(is_string($input['document'] ?? null) ? $input['document'] : '');
-    if ($document === '' || !hash_equals(OwnerCreditPromissoryService::normalizeDocument((string) ($signer['documento'] ?? '')), $document)) throw new \DomainException('El número de documento no coincide con el de quien recibe el inmueble.');
-    return ['name' => $name, 'document' => $document, 'role' => (string) ($signer['rol'] ?? self::ROLE_TENANT), 'method' => 'typed-name-document-otp-and-explicit-consent', 'consent_version' => '1', 'consent_text' => self::CONSENT];
+    if ($document === '' || !hash_equals(OwnerCreditPromissoryService::normalizeDocument((string) ($signer['documento'] ?? '')), $document)) throw new \DomainException('El número de documento no coincide con el de quien firma este documento.');
+    return ['name' => $name, 'document' => $document, 'role' => (string) ($signer['rol'] ?? self::ROLE_TENANT), 'method' => 'typed-name-document-otp-and-explicit-consent', 'consent_version' => '1', 'consent_text' => self::consent($doc)];
   }
 
   /** PDF firmado guardado, verificado contra su HMAC. */
@@ -469,9 +485,12 @@ final class DeliverySignature
   public function document(array $row, array $payload, string $form = '', ?callable $inventoryUrl = null): string
   {
     $record = (array) $payload['record'];
-    $acta = $payload['doc'] === 'acta';
-    $view = $acta ? new DeliveryActPublicView($this->db, $inventoryUrl) : new InventoryPublicView($this->db);
-    $content = (string) $view->renderRow($record, false)['content'];
+    $content = match ((string) $payload['doc']) {
+      'acta' => (string) (new DeliveryActPublicView($this->db, $inventoryUrl))->renderRow($record, false)['content'],
+      'acta_revision' => (new ReceiptPublicView())->reviewAct($record),
+      'acta_recibo' => (new ReceiptPublicView())->act($record),
+      default => (string) (new InventoryPublicView($this->db))->renderRow($record, false)['content'],
+    };
     $state = match ((string) $row['status']) {
       'firmado' => 'Firmado electrónicamente por ' . (string) $row['signer_name'],
       'anulado' => 'Envío a firma anulado',
@@ -507,7 +526,7 @@ final class DeliverySignature
   /** Hoja tipo documento (SCM\Support\DocumentSheet) con el título del inventario o del acta. */
   private static function sheet(string $doc, int $recordId, string $state, string $dateLine, string $body, string $fingerprint): string
   {
-    return DocumentSheet::render(($doc === 'acta' ? 'Acta de entrega' : 'Inventario del inmueble') . ' #' . $recordId, $state, $dateLine, $body, $fingerprint);
+    return DocumentSheet::render((self::DOCS[$doc]['title'] ?? 'Documento') . ' #' . $recordId, $state, $dateLine, $body, $fingerprint);
   }
 
   /** Certificado de la firma electrónica con su pista de auditoría (solo firmado). @param array<string,mixed> $row @param array<string,mixed> $payload */
@@ -599,7 +618,9 @@ final class DeliverySignature
       }
       $this->mergeDelivery((int) $row['id'], 'signed', $queued);
       $recipients = [];
-      foreach (InternalNotificationRecipients::contactsForAction($this->db, 'entrega_documento_firmado') as $contact) {
+      // Notificaciones internas › Entregas o › Recibos: documento firmado.
+      $event = (self::DOCS[$doc]['process'] ?? 'entrega') === 'recibo' ? 'recibo_documento_firmado' : 'entrega_documento_firmado';
+      foreach (InternalNotificationRecipients::contactsForAction($this->db, $event) as $contact) {
         $email = strtolower(trim((string) ($contact['email'] ?? '')));
         if (filter_var($email, FILTER_VALIDATE_EMAIL)) $recipients[$email] = trim((string) ($contact['name'] ?? ''));
       }
@@ -614,9 +635,9 @@ final class DeliverySignature
         $content = '<p style="margin:0 0 16px;font-weight:600;">Apreciado(a) ' . EmailTemplate::e($name !== '' ? $name : 'Usuario') . ':</p>'
           . '<p style="margin:0 0 14px;line-height:1.65;"><b>' . EmailTemplate::e((string) ($signature['name'] ?? $row['signer_name'])) . '</b> firmó electrónicamente ' . EmailTemplate::e($what) . ($property !== '' ? ' del inmueble <b>' . EmailTemplate::e($property) . '</b>' : '') . '. El PDF firmado quedó guardado en el caso' . ((string) ($payload['ticket']['label'] ?? '') !== '' ? ' #' . EmailTemplate::e((string) $payload['ticket']['label']) : '') . '.</p>';
         $queue->enqueue($email, $subject, EmailTemplate::render($subject, $content, ['buttons' => [['url' => $this->staffUrl((int) $row['id']) . '&format=pdf', 'label' => 'Ver PDF firmado']]]), [
-          'source_module' => $doc === 'acta' ? 'acta_entrega' : 'inventario', 'internal_action' => 'entrega_documento_firmado', 'internal_cc' => array_keys($recipients), 'destination_name' => $name,
-          'dedupe_key' => 'entrega_documento_firmado:' . (int) $row['id'] . ':' . $email,
-          'meta' => ['event' => 'entrega_documento_firmado', 'documento' => $doc, 'id' => $recordId, 'id_ticket' => (string) ($payload['ticket']['label'] ?? '')],
+          'source_module' => ['acta' => 'acta_entrega', 'acta_revision' => 'recibo', 'acta_recibo' => 'recibo'][$doc] ?? 'inventario', 'internal_action' => $event, 'internal_cc' => array_keys($recipients), 'destination_name' => $name,
+          'dedupe_key' => $event . ':' . (int) $row['id'] . ':' . $email,
+          'meta' => ['event' => $event, 'documento' => $doc, 'id' => $recordId, 'id_ticket' => (string) ($payload['ticket']['label'] ?? '')],
         ]);
       }
     } catch (\Throwable $error) {
@@ -643,10 +664,11 @@ final class DeliverySignature
       } else {
         $phone = CompletionPolicy::phone($to);
         if ($phone === '') return 0;
+        $receipt = (self::DOCS[(string) ($row['doc'] ?? '')]['process'] ?? 'entrega') === 'recibo';
         [$template, $parameters] = match ($m['event']) {
           'otp' => [CompletionDelivery::otpTemplate(), [(string) $m['code']]],
           // {{2}} es el documento sin artículo («Inventario No. 603», «Acta de entrega No. 440»).
-          'invitation' => [self::WHATSAPP_INVITATION_TEMPLATE, [(string) $row['signer_name'], (string) $m['doc_label'], (string) $m['property'], (string) $m['url']]],
+          'invitation' => [$receipt ? self::WHATSAPP_RECEIPT_INVITATION_TEMPLATE : self::WHATSAPP_INVITATION_TEMPLATE, [(string) $row['signer_name'], (string) $m['doc_label'], (string) $m['property'], (string) $m['url']]],
           default => [self::WHATSAPP_SIGNED_TEMPLATE, [(string) $row['signer_name'], (string) $m['doc_label'], (string) $m['property'], (string) $m['url']]],
         };
         if ($template === '') return 0;

@@ -22,6 +22,8 @@ final class CctFieldInstaller
   public const TYPES = [
     'text' => ['text', 'text DEFAULT NULL', []],
     'textarea' => ['textarea', 'text DEFAULT NULL', []],
+    // Texto largo (JSON de varios espacios, como detalle_espacios del recibo).
+    'textarea_largo' => ['textarea', 'longtext DEFAULT NULL', []],
     'fecha' => ['date', 'bigint(20) DEFAULT NULL', ['is_timestamp' => true]],
     // Repetidor de inventario: descripcion_, cantidad_, tipo_de_material_, estado_ y observaciones_ + nombre de la columna.
     'repeater' => ['repeater', 'longtext DEFAULT NULL', ['repeater_collapsed' => true]],

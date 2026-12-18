@@ -1,0 +1,111 @@
+# Recibo de inmueble nativo
+
+Reemplaza los JetForm de WordPress **Añadir revision de recibo** (con su hook `anadir-revision-recibo` y el
+`reporte-administrativos-unificado`) y **Añadir acta de recibo**, sus correos fijos, los escenarios de Make y las firmas
+de eSignatures (plantillas «ACTA DE REVISION ANTES DE LA DESOCUPACION» y «ACTA DE RECIBO»). Código:
+`src/App/Concerns/HandlesReceiptActions.php`, `src/Modules/ReceiptReview/` y la firma propia
+(`DeliverySignature`, docs/firma-inventario-acta-entrega.md).
+
+## Flujo en el caso de recibo (Acciones del caso › Complementarias)
+
+1. **Sin inventario en el contrato**: solo sale **Crear inventario anterior** (tipo Anterior: sin cobro ni envío a firma).
+2. **Con inventario**: sale **Revisión antes de la desocupación**. Compara el inmueble con ese inventario.
+3. **Con la revisión hecha**: sale **Crear acta de recibo** (aunque el acta de la revisión siga pendiente de firma).
+4. Con el caso cerrado los botones siguen para ver los documentos y enviarlos a firma.
+
+Permisos: la revisión usa `delivery_review_manage` y el acta `inventory_manage` (los mismos de la entrega); el caso debe
+poder abrirse (`canAccessReceipt`: acceso al caso o a la pestaña Recibo).
+
+## Revisión antes de la desocupación (`scm_revision_recibo`)
+
+Asistente de 4 pasos (3 si no es amoblado):
+
+- **Datos**: fecha y hora, enlace de Drive con el registro fotográfico (obligatorio), parqueadero, depósito, arrendatario
+  que entrega y delegado. Vienen llenos del contrato y del inventario.
+- **Espacios**: cada espacio del inventario (también los nuevos: balcón, terraza, bodega, habitaciones 7 a 10…) con sus
+  elementos: descripción, cantidad, material, estado inicial y observación del inventario, y el **estado final**
+  (obligatorio). **Todo igual al inventario** copia el estado inicial; luego se cambia solo lo distinto. Cada espacio
+  tiene **Observaciones encontradas** (con dictado); vacío queda «Ninguna». Los eléctricos copiados desde otro espacio
+  no se repiten.
+- **Muebles** (si el inventario es amoblado): lo mismo con los muebles y enseres.
+- **Cierre**: observaciones generales, servicios públicos (NIC, póliza, contrato), **resultado de la revisión**
+  (glosario 648) y, si el caso tiene menos de 2 reportes, si se cobra transporte.
+
+Al guardar:
+
+- Crea la **revisión** (`jet_cct_revision_recibo`) y su **acta** (`jet_cct_actas_revision_desocupacion`, `id_revision`).
+  Las dos guardan `detalle_espacios` (JSON con todos los espacios) y las columnas de siempre: los repeaters con
+  `estado_X_final` y `observaciones_encontradas_X` (`ReceiptReviewData`). La revisión guarda además `resultado_revision`.
+- **Contrato**: `Por recibir`, con la revisión, el acta, el registro fotográfico y los datos del arrendatario,
+  delegado, parqueadero, depósito y servicios.
+- **Caso**: `En proceso`, estado administrativo `En ejecucion` (regla del flujo: el JetForm y su hook), con
+  `id_revision_recibo`, `id_acta_revision_desocupacion`, `estado_rev_recibo`/`estado_acta_desocupacion = Si` y
+  `resultado_revision_recibo`.
+- **Ficha del inmueble** (WordPress): la revisión, el acta y los servicios.
+- **Historial** del caso y del inmueble («Revision de recibo»).
+- **Reporte administrativo** «Revision antes de la desocupacion» (si el caso tiene menos de 2).
+- **Avisos**: Notificaciones internas › Recibos › *Revisión antes de la desocupación registrada* y correo al
+  propietario con el informe y el registro fotográfico.
+- El **acta de la revisión se envía a firma** al arrendatario (o su delegado) por correo y WhatsApp.
+
+Se puede editar mientras su acta no esté firmada (actualiza la revisión, el acta y el contrato; si el acta ya estaba
+enviada, se reenvía para que vea los cambios).
+
+## Acta de recibo (`scm_acta_recibo`)
+
+Formulario: **fecha y hora de recibo** (hora de Colombia; antes solo fecha), **¿es cesión?**, parqueadero, depósito,
+arrendatario, delegado, servicios con medidor, lectura inicial (del contrato) y **lectura final** (obligatoria),
+observaciones y transporte. Pide confirmación antes de guardar.
+
+Al guardar:
+
+- Crea el acta (`jet_cct_actas_de_recibo`) con la revisión, el acta de la revisión, el inventario y el registro
+  fotográfico de la revisión.
+- **Contrato**: `Recibido`, tipo `Ex`, con `fecha_recibo`, lecturas finales y datos actualizados.
+- **Caso**: `Cerrado`, estado administrativo `Recibido`, `estado_acta_recibo = Si` (regla del flujo del JetForm).
+- **Ficha del inmueble**: suma `recibos` y guarda el acta. Si **no** es cesión, el inmueble queda sin contrato ni
+  arrendatario (sus campos vacíos) y se desconecta la relación arrendatario–inmueble (relación 863 de JetEngine).
+- Historial del caso y del inmueble («Recibido»), **reporte** «Recibo» (si el caso tiene menos de 2).
+- **Avisos**: Notificaciones internas › Recibos › *Acta de recibo registrada*, correo al propietario y correo de
+  despedida al arrendatario con la imagen del **acta de hasta pronto** (se configura en el panel comercial:
+  Promoción › Banner y revista; fila `acta_hasta_pronto` de `jet_cct_confi_sistema`).
+- El **acta de recibo se envía a firma** al arrendatario (o su delegado).
+
+## Cobro
+
+La misma tarifa del inventario y la entrega (`InventoryBilling`: salario, días y `porcentaje_smlmv_entre_rec`) y el
+transporte de 2 × `valor_transporte`. **Doble** si el inventario es amoblado, de 2 pisos o más o de más de 3 habitaciones
+(con varias condiciones se duplica una vez). Máximo **2 reportes por caso**: el de la revisión y el del acta.
+
+## Firma
+
+`DeliverySignature::DOCS` tiene `acta_revision` y `acta_recibo` (proceso `recibo`). Se firma en `entrega-firma.php` igual
+que el inventario y el acta de entrega, con la aceptación de quien **entrega** el inmueble
+(`DeliverySignature::CONSENT_RECEIPT`). El WhatsApp de la invitación usa `scm_recibo_firma_v1`
+(docs/crear-plantilla-whatsapp-firma-recibo.md); el código y la copia firmada, las mismas plantillas de la entrega. Al
+firmar se avisa a Notificaciones internas › Recibos › *Acta de revisión o de recibo firmada*. Firmado = documento legal:
+no se edita.
+
+## Vistas
+
+Hoja tipo documento (`DocumentSheet`), con sesión del panel por número y sin sesión con enlace firmado
+(`ReceiptLinks`, `expires` + `sig`, 5 años):
+
+- `revision-recibo.php?numero=`: informe con el estado inicial y final de cada elemento y lo encontrado.
+- `acta-revision-desocupacion.php?numero=`: el acta que se firma (lo encontrado por espacio), con el estado de la firma y
+  el certificado.
+- `acta-recibo.php?numero=`: el acta de recibo con las lecturas inicial y final, estado de la firma y certificado.
+
+Las tres leen también los registros del formulario anterior de WordPress (sin `detalle_espacios`, desde sus columnas).
+El historial, la línea de tiempo del recibo y la documentación del contrato ya abren estas vistas.
+
+## Columnas nuevas
+
+`bin/add-receipt-fields.php` (con `CctFieldInstaller`; aplicado el 17/12/2026): `detalle_espacios` (texto largo) y
+`resultado_revision` en la revisión; `detalle_espacios` y los campos de la firma en el acta de la revisión; los campos de
+la firma y `es_cesion` en el acta de recibo.
+
+## Pruebas
+
+`php tests/receipt-check.php` (flujo completo sobre SQLite) y `node tests/receipt-form-check.cjs` (formularios en el
+navegador).

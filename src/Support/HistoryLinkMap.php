@@ -30,7 +30,7 @@ final class HistoryLinkMap
       'id_revision_preventiva' => ['label' => 'Ver revision preventiva', 'base' => $baseUrl . 'revision-preventiva.php?numero='],
       'id_revision_correctiva' => ['label' => 'Ver revision correctiva', 'base' => $correctiveReviewUrl],
       'id_revision_entrega' => ['label' => 'Ver revision antes de la ocupacion', 'base' => $baseUrl . 'revision-entrega.php?numero='],
-      'id_revision_recibo' => ['label' => 'Ver revision de recibo', 'base' => 'https://sucasainmobiliaria.com.co/revision-de-recibo/?numero='],
+      'id_revision_recibo' => ['label' => 'Ver revision antes de la desocupacion', 'base' => $baseUrl . 'revision-recibo.php?numero=', 'receipt' => ReceiptLinks::REVIEW],
       'id_revision_sp' => ['label' => 'Ver revision de servicios publicos', 'base' => $baseUrl . 'revision-servicios-publicos.php?numero='],
       'id_revision_servicios_publicos' => ['label' => 'Ver revision de servicios publicos', 'base' => $baseUrl . 'revision-servicios-publicos.php?numero='],
 
@@ -45,10 +45,10 @@ final class HistoryLinkMap
       // Actas
       'id_acta_satisfaccion' => ['label' => 'Ver acta de satisfaccion', 'base' => 'https://sucasainmobiliaria.com.co/acta-de-satisfaccion/?numero='],
       'id_acta_entrega' => ['label' => 'Ver acta de entrega', 'base' => $baseUrl . 'acta-entrega.php?numero='],
-      'id_acta_recibo' => ['label' => 'Ver acta de recibo', 'base' => 'https://sucasainmobiliaria.com.co/acta-de-recibo/?numero='],
-      'id_acta_revision' => ['label' => 'Ver acta de revision de desocupacion', 'base' => 'https://sucasainmobiliaria.com.co/acta-de-revision-de-desocupacion/?numero='],
+      'id_acta_recibo' => ['label' => 'Ver acta de recibo', 'base' => $baseUrl . 'acta-recibo.php?numero=', 'receipt' => ReceiptLinks::ACT],
+      'id_acta_revision' => ['label' => 'Ver acta de revision antes de la desocupacion', 'base' => $baseUrl . 'acta-revision-desocupacion.php?numero=', 'receipt' => ReceiptLinks::REVIEW_ACT],
       'id_acta_revision_notificacion' => ['label' => 'Ver acta de notificacion de ingreso', 'base' => 'https://sucasainmobiliaria.com.co/acta-de-notificacion-de-ingreso/?numero='],
-      'id_acta_revision_desocupacion' => ['label' => 'Ver acta de revision de desocupacion', 'base' => 'https://sucasainmobiliaria.com.co/acta-de-revision-de-desocupacion/?numero='],
+      'id_acta_revision_desocupacion' => ['label' => 'Ver acta de revision antes de la desocupacion', 'base' => $baseUrl . 'acta-revision-desocupacion.php?numero=', 'receipt' => ReceiptLinks::REVIEW_ACT],
 
       // Contratos / ordenes / cierres
       'id_contrato' => ['label' => 'Ver contrato de mandato', 'base' => 'https://sucasainmobiliaria.com.co/contrato-de-mandato/?numero='],
@@ -67,6 +67,10 @@ final class HistoryLinkMap
   public static function url(array $meta, string $id): string
   {
     $id = trim($id);
+    if (!empty($meta['receipt'])) {
+      // Vistas nativas del recibo, con enlace firmado (abren también sin sesión).
+      return preg_match('/^[1-9][0-9]{0,17}$/D', $id) === 1 ? ReceiptLinks::signed((string) $meta['receipt'], (int) $id) : '';
+    }
     if (!empty($meta['study'])) {
       return preg_match('/^[1-9][0-9]{0,17}$/D', $id) === 1 ? CommercialStudyLink::url((int) $id) : '';
     }

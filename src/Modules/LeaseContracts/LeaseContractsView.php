@@ -350,8 +350,9 @@ final class LeaseContractsView
       ['Inventario del inmueble', 'id_inventario', $base . 'inventario.php?numero=', false],
       ['Acta de entrega', 'id_acta_entrega', $base . 'acta-entrega.php?numero=', false],
       ['Revisión antes de la ocupación', 'id_revision_entrega', $base . 'revision-entrega.php?numero=', false],
-      ['Acta de recibo', 'id_acta_recibo', $wp . 'acta-de-recibo/?numero=', false],
-      ['Revisión de recibo', 'id_revision_recibo', $wp . 'revision-de-recibo/?numero=', false],
+      ['Acta de recibo', 'id_acta_recibo', $base . 'acta-recibo.php?numero=', false],
+      ['Revisión antes de la desocupación', 'id_revision_recibo', $base . 'revision-recibo.php?numero=', false],
+      ['Acta de revisión antes de la desocupación', 'id_acta_revision_desocupacion', $base . 'acta-revision-desocupacion.php?numero=', false],
       ['Acta de revisión de desocupación', 'id_acta_revision_desocupacion', $wp . 'acta-de-revision-de-desocupacion/?numero=', false],
       // Tarea comercial del cliente: su vista pública del panel comercial (tarea.php, enlace firmado), nunca la página
       // de tickets anterior. Esa vista no permite mostrarse dentro de otra página (frame-ancestors 'none'): pestaña aparte.

@@ -1,0 +1,115 @@
+const { chromium } = require('playwright');
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+
+// Recibo en el popup del caso: asistente de la revisión antes de la desocupación (estado final por elemento, «Todo igual
+// al inventario», muebles, servicios, validación por paso y envío) y acta de recibo (servicios con lectura final y
+// confirmación antes de guardar). El HTML sale de tests/receipt-check.php.
+const source = fs.readFileSync(path.join(__dirname, '../public/assets/js/scm-admin.js'), 'utf8');
+const start = source.indexOf('  var DAMAGE_REVIEW_KINDS = {');
+const editor = source.slice(start, source.indexOf('  function openTicketResponseEditor(', start));
+assert(start > 0 && editor.includes('function bindReceiptForm'), 'Receipt editor code was not found');
+const drafts = fs.readFileSync(path.join(__dirname, '../public/assets/js/ticket-completion-form-state.js'), 'utf8');
+const css = ['preventive-review.css', 'delivery-review.css', 'admin/10-review-forms.css', 'inventory-public.css'].map(file => fs.readFileSync(path.join(__dirname, '../public/assets/css/', file), 'utf8')).join('\n');
+const raw = execFileSync('php', [path.join(__dirname, 'receipt-check.php')], { env: { ...process.env, RECEIPT_EMIT_FORMS: '1' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+const forms = JSON.parse(raw.slice(raw.indexOf('{"review"')));
+const shots = process.env.RECEIPT_SHOTS || '';
+
+(async () => {
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+    const errors = [];
+    const posts = [];
+    let kind = 'review';
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('dialog', dialog => dialog.accept());
+    await page.route('https://panel.test/', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0;padding:16px}' + css + '</style></head><body><div id="app" data-scm-draft-user="qa"><div id="modal"><div id="sub"><h4 class="scm-case-submodal-title"></h4><div class="scm-case-submodal-body"></div></div></div><button id="case" data-ticket-pk="950" data-tab-key="recibo"></button></div></body></html>' }));
+    await page.route('https://panel.test/api.php', async route => {
+      const body = route.request().postDataBuffer().toString('utf8');
+      const field = name => (body.match(new RegExp('name="' + name.replace(/[[\]]/g, '\\$&') + '"\\r\\n\\r\\n([^\\r]*)')) || [])[1];
+      const operation = field('operation');
+      posts.push({ operation, field, body });
+      const html = operation === 'read' ? forms[kind] : '<div class="scm-acta"><p data-corrective-review-message></p>Guardada</div>';
+      await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data: { html, message: operation === 'create' ? 'Guardado.' : '' } }) });
+    });
+    await page.goto('https://panel.test/');
+    await page.addScriptTag({ content: drafts });
+    await page.addScriptTag({ content: `
+      function ensureCaseSubmodal() { return document.getElementById('sub'); }
+      function findRootFromNode() { return document.getElementById('app'); }
+      function parseRuntime() { return { ajaxUrl: 'https://panel.test/api.php', nonce: 'n', actions: {} }; }
+      function setCaseSubmodalMeta() {}
+      function scmNotify() {}
+      function dispatchCaseActionSaved() {}
+      function escHtml(v) { return String(v); }
+      ${editor}
+      window.openKind = function (k) { openDamageReviewEditor(document.getElementById('modal'), document.getElementById('case'), k); };
+    ` });
+
+    // Revisión antes de la desocupación.
+    await page.evaluate(() => window.openKind('recibo_revision'));
+    await page.locator('[data-receipt-review-form]').waitFor();
+    const visibleStep = () => page.evaluate(() => document.querySelector('[data-prev-step]:not([hidden])').getAttribute('data-prev-step'));
+    assert.equal(await page.textContent('.scm-case-submodal-title'), 'Revisión antes de la desocupación');
+    assert.equal(await visibleStep(), 'datos');
+    assert.ok(await page.locator('[data-delivery-when="tiene_delegado=Si"]').isHidden(), 'Delegate fields hidden until "Sí"');
+    await page.locator('input[name="tiene_delegado"][value="Si"]').check({ force: true });
+    assert.ok(await page.locator('[data-delivery-when="tiene_delegado=Si"]').isVisible(), 'Delegate fields shown after "Sí"');
+    await page.locator('input[name="tiene_delegado"][value="No"]').check({ force: true });
+    if (shots) await page.screenshot({ path: path.join(shots, 'recibo-1-datos.png'), fullPage: true });
+    await page.locator('[data-prev-next]').click();
+    assert.equal(await visibleStep(), 'espacios');
+    // Sin el estado final no deja seguir.
+    await page.locator('[data-prev-next]').click();
+    assert.equal(await visibleStep(), 'espacios', 'Missing final states block the step');
+    for (const button of await page.locator('[data-prev-step="espacios"] [data-receipt-same]').all()) await button.click();
+    assert.equal(await page.inputValue('select[name="espacios[sala][f][1]"]'), 'Regular', '«Todo igual» copies the initial state');
+    await page.selectOption('select[name="espacios[sala][f][1]"]', 'Malo');
+    await page.fill('textarea[name="espacios[sala][obs]"]', 'Ventana rota');
+    if (shots) await page.screenshot({ path: path.join(shots, 'recibo-2-espacios.png'), fullPage: true });
+    await page.locator('[data-prev-next]').click();
+    assert.equal(await visibleStep(), 'muebles');
+    await page.locator('[data-prev-step="muebles"] [data-receipt-same]').first().click();
+    await page.locator('[data-prev-next]').click();
+    assert.equal(await visibleStep(), 'cierre');
+    assert.ok(await page.locator('label[data-delivery-when="servicios_publicos=Agua"]').isVisible(), 'Contract water service shown');
+    await page.selectOption('select[name="resultado_revision"]', 'Requiere intervencion');
+    if (shots) await page.screenshot({ path: path.join(shots, 'recibo-3-cierre.png'), fullPage: true });
+    await page.locator('[data-prev-submit]').click();
+    await page.waitForFunction(() => document.body.textContent.includes('Guardada'));
+    const create = posts.find(p => p.operation === 'create');
+    assert.ok(create, 'Review submitted');
+    assert.equal(create.field('espacios[sala][f][1]'), 'Malo');
+    assert.equal(create.field('espacios[sala][f][0]'), 'Bueno');
+    assert.equal(create.field('espacios[sala][obs]'), 'Ventana rota');
+    assert.equal(create.field('espacios[sala][mf][0]'), 'Bueno');
+    assert.equal(create.field('resultado_revision'), 'Requiere intervencion');
+
+    // Acta de recibo: lectura final y confirmación.
+    kind = 'act';
+    await page.evaluate(() => window.openKind('acta_recibo'));
+    await page.locator('[data-receipt-act-form]').waitFor();
+    assert.equal(await page.textContent('.scm-case-submodal-title'), 'Acta de recibo');
+    assert.ok(await page.locator('fieldset[data-delivery-when="servicios_publicos=Gas"]').isHidden(), 'Gas hidden when not active');
+    await page.fill('input[name="fecha_recibo"]', '2026-12-18T15:45');
+    await page.locator('input[name="es_cesion"][value="No"]').check({ force: true });
+    await page.fill('input[name="lectura_final_agua"]', '187');
+    if (shots) await page.screenshot({ path: path.join(shots, 'recibo-4-acta.png'), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 800 });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 1, 'No horizontal scroll on a phone: ' + overflow);
+    if (shots) await page.screenshot({ path: path.join(shots, 'recibo-5-acta-celular.png'), fullPage: true });
+    await page.locator('[data-receipt-act-form] button[type="submit"]').click();
+    await page.waitForFunction(() => document.body.textContent.includes('Guardada'));
+    const actCreate = posts.filter(p => p.operation === 'create').pop();
+    assert.equal(actCreate.field('lectura_final_agua'), '187');
+    assert.equal(actCreate.field('es_cesion'), 'No');
+    assert.deepEqual(errors, [], 'No page errors');
+    console.log('Receipt form checks passed: wizard steps, final state per item, same-as-inventory, furniture, services, act readings, confirmation, mobile.');
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exit(1); });

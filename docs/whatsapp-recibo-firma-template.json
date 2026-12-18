@@ -1,0 +1,25 @@
+{
+    "name": "scm_recibo_firma_v1",
+    "language": "es_CO",
+    "category": "UTILITY",
+    "components": [
+        {
+            "type": "BODY",
+            "text": "Hola {{1}}.\n\nTu proceso de recibo del inmueble {{3}} avanza: ya está disponible el documento {{2}} para que lo revises y lo firmes.\n\nRevísalo con calma y fírmalo únicamente si estás conforme con su contenido.\n\nRevisar y firmar: {{4}}\n\nEste enlace es personal. No lo compartas.",
+            "example": {
+                "body_text": [
+                    [
+                        "María Pérez",
+                        "Acta de recibo No. 211",
+                        "10670",
+                        "https://sucasainmobiliaria.com.co/control-servicios-inmobiliarios/public/entrega-firma.php?id=12&token=EJEMPLO_NO_VALIDO"
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "FOOTER",
+            "text": "SKC SuCasa Inmobiliaria"
+        }
+    ]
+}

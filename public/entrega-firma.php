@@ -116,7 +116,7 @@ try {
         . '<p class="scm-acta-help">Escribe exactamente: <strong>' . $escape($signer['nombre']) . '</strong>. Ese nombre será tu firma electrónica.</p>'
         . '<label>Número de documento *<input name="document" required maxlength="40" inputmode="numeric" autocomplete="off" data-acta-remember-field value="' . $escape(is_string($_POST['document'] ?? null) ? $_POST['document'] : '') . '"></label>'
         . '<label>Código de 6 dígitos *<input name="otp_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required></label>'
-        . '<label class="scm-acta-check"><input type="checkbox" name="accepted" value="1" required><span>' . $escape(DeliverySignature::CONSENT) . '</span></label>'
+        . '<label class="scm-acta-check"><input type="checkbox" name="accepted" value="1" required><span>' . $escape(DeliverySignature::consent((string) $payload['doc'])) . '</span></label>'
         . '<button type="submit" class="scm-acta-button">Firmar ' . $escape(mb_strtolower((string) $payload['number'], 'UTF-8')) . '</button><p role="alert" aria-live="assertive" data-acta-sign-status></p></form></section>';
     } elseif ($staff && $row['status'] === 'pendiente') {
       $form = '<section class="scm-acta"><p class="scm-acta-notice">Vista interna de consulta: pendiente de firma de ' . $escape($row['signer_name']) . '. La firma la hace quien recibe desde su enlace personal, con su nombre, su documento y el código enviado a su contacto.</p></section>';

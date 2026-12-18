@@ -38,7 +38,7 @@ final class ReciboTimelineMap
         'done_field'          => 'recibo_rev_fecha',
         'elapsed_from_fields' => ['cita_fecha_inicio', 'ticket_cct_created'],
         'elapsed_from_label'  => 'Cita agendada',
-        'link_url'            => 'https://sucasainmobiliaria.com.co/revision-de-recibo/?numero={id_revision_recibo}',
+        'link_url'            => (defined('SCM_BASE_URL') ? rtrim((string) SCM_BASE_URL, '/') . '/' : '') . 'revision-recibo.php?numero={id_revision_recibo}',
         'empty_text'          => 'Sin revisión antes de la desocupación',
       ],
       [
@@ -50,7 +50,7 @@ final class ReciboTimelineMap
         'done_field'          => 'recibo_acta_fecha',
         'elapsed_from_fields' => ['recibo_rev_fecha'],
         'elapsed_from_label'  => 'Revisión antes de la desocupación',
-        'link_url'            => 'https://sucasainmobiliaria.com.co/acta-de-recibo/?numero={id_acta_recibo}',
+        'link_url'            => (defined('SCM_BASE_URL') ? rtrim((string) SCM_BASE_URL, '/') . '/' : '') . 'acta-recibo.php?numero={id_acta_recibo}',
         'empty_text'          => 'Inmueble sin recibir',
       ],
     ];

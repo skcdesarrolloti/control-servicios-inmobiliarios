@@ -337,7 +337,7 @@ trait GenericEnrichmentConcern
       $this->db->table('jet_cct_actas_de_recibo'),
       ['id_ticket'],
       array_keys($calendarIds),
-      ['_ID', 'id_ticket', 'cct_created']
+      ['_ID', 'id_ticket', 'cct_created', 'estado_firma']
     );
 
     foreach ($rows as &$row) {
@@ -376,6 +376,7 @@ trait GenericEnrichmentConcern
       $row['recibo_rev_fecha'] = $row['recibo_rev_fecha'] ?? '';
       $row['id_revision_recibo'] = $row['id_revision_recibo'] ?? '';
       $row['recibo_acta_fecha'] = $row['recibo_acta_fecha'] ?? '';
+      $row['_scm_acta_recibo_firma'] = '';
       $row['id_acta_recibo'] = $row['id_acta_recibo'] ?? '';
 
       $ticketPk = (int) ($row['_ID'] ?? 0);
@@ -563,6 +564,7 @@ trait GenericEnrichmentConcern
           $actaRow = $actaReciboByTicket[$tk][0];
           if (is_array($actaRow)) {
             $row['id_acta_recibo'] = trim((string) ($actaRow['_ID'] ?? ''));
+            $row['_scm_acta_recibo_firma'] = $this->deliverySignatureCardState($actaRow);
             $ts = $this->parse_unix_ts((string) ($actaRow['cct_created'] ?? ''));
             if ($ts > 0) {
               $row['recibo_acta_fecha'] = (string) $ts;

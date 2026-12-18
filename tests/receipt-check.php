@@ -1,0 +1,228 @@
+<?php
+
+declare(strict_types=1);
+
+// Recibo nativo (docs/recibo-inmueble-nativo.md) sobre SQLite en memoria: revisión antes de la desocupación con su acta,
+// acta de recibo, cobros (doble por amoblado, máximo 2), estados del caso y del contrato, ficha del inmueble, envío a
+// firma y vistas. Los mensajes y el PDF son falsos: no se envía nada.
+
+require dirname(__DIR__) . '/src/Core/Autoloader.php';
+\SCM\Core\Autoloader::register(dirname(__DIR__) . '/src');
+date_default_timezone_set('America/Bogota');
+foreach (['SCM_BASE_URL' => 'https://panel.test', 'SCM_APP_SECRET' => str_repeat('k', 40), 'SCM_UPLOAD_MAX_BYTES' => 10485760, 'SCM_VERSION' => 'test', 'SCM_UPLOAD_PATH' => sys_get_temp_dir() . '/scm-receipt-test'] as $name => $value) {
+  if (!defined($name)) define($name, $value);
+}
+if (!function_exists('esc_html')) { function esc_html($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); } }
+if (!function_exists('esc_attr')) { function esc_attr($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); } }
+
+use SCM\Modules\DeliveryReview\DeliveryReviewForm;
+use SCM\Modules\DeliverySignature\DeliverySignature;
+use SCM\Modules\Inventory\InventorySchema;
+use SCM\Modules\ReceiptReview\ReceiptPublicView;
+use SCM\Modules\ReceiptReview\ReceiptReviewData;
+use SCM\Support\HistoryLinkMap;
+use SCM\Support\ReceiptLinks;
+
+$assert = static function (bool $ok, string $message): void {
+  if (!$ok) { throw new RuntimeException($message); }
+};
+
+final class ReceiptMysqlishPdo extends PDO
+{
+  public static function rewrite(string $query): string
+  {
+    if (str_contains($query, 'information_schema.TABLES')) return "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1";
+    if (preg_match('/^DESCRIBE `([^`]+)`$/', trim($query), $m)) return "SELECT name FROM pragma_table_info('" . $m[1] . "')";
+    return $query;
+  }
+  public function prepare(string $query, array $options = []): PDOStatement|false { return parent::prepare(self::rewrite($query), $options); }
+  public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false
+  {
+    return $fetchMode === null ? parent::query(self::rewrite($query)) : parent::query(self::rewrite($query), $fetchMode, ...$fetchModeArgs);
+  }
+}
+
+$pdo = new ReceiptMysqlishPdo('sqlite::memory:');
+$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$sign = 'estado_firma fecha_envio_firma fecha_firma pdf_firmado firmante_nombre firmante_documento firmante_correo firmante_celular firmante_rol enviado_por huella_firma';
+$people = 'arrendatario cedula_arrendatario correo_arrendatario celular_arrendatario tiene_delegado delegado cedula_delegado correo_delegado celular_delegado propietario correo_propietario celular_propietario id_propietario id_arrendatario';
+$base = '_ID cct_status cct_author_id cct_created cct_modified fecha arrendador creador email_creador celular_creador id_empleado coordinador email_coordinador celular_coordinador sucursal id_ticket id_inmueble id_contrato id_inventario contrato inmueble direccion tipo_de_inmueble tipo_negocio destinacion categoria registro_fotografico observaciones luz agua gas tiene_parqueadero tipo_parqueadero parqueaderos numero_parqueadero tiene_deposito depositos ' . $people;
+$sectionCols = [];
+$obsCols = [];
+foreach (InventorySchema::sections() as $key => $section) {
+  array_push($sectionCols, $key, $section['furniture']);
+  array_push($obsCols, ReceiptReviewData::obsColumn($key), ReceiptReviewData::obsColumn($key, true));
+}
+$inventoryCols = '_ID cct_status cct_modified id_ticket id_contrato contrato inmueble direccion tipo_de_inmueble tipo_inventario categoria_inventario cantidad_pisos cantidad_habitaciones cantidad_banos tipos_espacios registro_fotografico ' . implode(' ', $sectionCols) . ' ' . $sign . ' se_envio';
+$tables = [
+  'jet_cct_tickets' => '_ID cct_modified id_ticket tema_ayuda estado estado_administrativo id_contrato contrato id_inmueble inmueble id_sucursal reportes tuvo_reporte fecha_actualizacion fecha id_revision_recibo id_acta_revision_desocupacion estado_rev_recibo estado_acta_desocupacion resultado_revision_recibo id_acta_recibo estado_acta_recibo id_arrendatario',
+  'jet_cct_contratos_arrendamiento' => '_ID cct_modified contrato estado tipo id_inmueble inmueble direccion propietario correo_propietario celular_propietario arrendatario documento_arrendatario correo_arrendatario celular_arrendatario tiene_delegado delegado documento_delegado correo_delegado celular_delegado sucursal registro_fotografico id_inventario servicios_publicos luz medidor_luz lectura_inicial_luz lectura_final_luz agua medidor_agua lectura_inicial_agua lectura_final_agua gas medidor_gas lectura_inicial_gas lectura_final_gas tiene_parqueadero tipo_parqueadero parqueaderos numero_parqueadero tiene_deposito depositos tipo_inmueble id_arrendatario id_revision_recibo id_acta_revision_desocupacion id_acta_recibo fecha_recibo',
+  'jet_cct_inventario' => $inventoryCols,
+  'jet_cct_revision_recibo' => $base . ' habitaciones banos detalle_espacios resultado_revision ' . implode(' ', $sectionCols) . ' ' . implode(' ', $obsCols),
+  'jet_cct_actas_revision_desocupacion' => $base . ' id_revision detalle_espacios ' . implode(' ', $obsCols) . ' ' . $sign,
+  'jet_cct_actas_de_recibo' => $base . ' fecha_recibo id_revision_recibo id_acta_revision es_cesion medidor_luz lectura_inicial_luz lectura_final_luz medidor_agua lectura_inicial_agua lectura_final_agua medidor_gas lectura_inicial_gas lectura_final_gas ' . $sign,
+  'jet_cct_sucursales' => '_ID nombre_contractual celular_contractual correo_contractual',
+  'jet_cct_confi_sistema' => '_ID funcion valor',
+  'jet_cct_historial_del_ticket' => '_ID cct_status cct_author_id cct_created cct_modified id_ticket fecha nombre correo celular respuesta id_revision_recibo id_acta_revision id_acta_recibo id_empleado',
+  'jet_cct_historial_del_inmueble' => '_ID cct_status cct_author_id cct_created cct_modified id_empleado id_inmueble fecha tipo_reporte observacion funcionario id_ticket',
+  'jet_cct_reportes_administrativos' => '_ID cct_status cct_author_id cct_created cct_modified id_ticket id_empleado creador fecha categoria descripcion valor transporte valor_mantenimiento valor_revision contrato id_contrato id_revision_recibo id_acta_recibo fue_pagado',
+  'jet_cct_funcionarios' => '_ID id_empleado nombre correo celular rol gestion id_cargo',
+  'jet_rel_863' => '_ID created rel_id parent_rel parent_object_id child_object_id',
+  'postmeta' => 'meta_id post_id meta_key meta_value',
+  'posts' => 'ID post_type',
+];
+foreach ($tables as $name => $columns) {
+  $cols = array_map(static fn(string $col): string => in_array($col, ['_ID', 'meta_id', 'ID'], true) ? "`{$col}` INTEGER PRIMARY KEY AUTOINCREMENT" : "`{$col}` TEXT", array_values(array_unique(explode(' ', $columns))));
+  $pdo->exec('CREATE TABLE `wp_' . $name . '` (' . implode(', ', $cols) . ')');
+}
+$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, estado_administrativo, id_contrato, contrato, id_inmueble, inmueble, id_sucursal, reportes, id_arrendatario) VALUES (950, '950', 'Recibo de inmuebles', 'Nuevo', 'Nuevo', '800', '700', '150900', '10700', '1', '0', '668')");
+$pdo->exec("INSERT INTO wp_jet_cct_contratos_arrendamiento (_ID, contrato, estado, tipo, id_inmueble, inmueble, direccion, propietario, correo_propietario, arrendatario, documento_arrendatario, correo_arrendatario, celular_arrendatario, tiene_delegado, sucursal, registro_fotografico, id_inventario, servicios_publicos, agua, medidor_agua, lectura_inicial_agua, tiene_parqueadero, tiene_deposito, tipo_inmueble, id_arrendatario) VALUES (800, '700', 'Entregado', 'Nuevo', '150900', '10700', 'Calle 10 # 5-20', 'Olga Dueña', 'olga@example.test', 'Ana Inquilina', '1047387746', 'ana@example.test', '3001234567', 'No', '1', 'https://drive.google.com/drive/folders/entrega', '40', '" . serialize(['Agua']) . "', '685157', '99', '120', 'No', 'No', 'Apartamento', '668')");
+$sala = InventorySchema::rowsToStored([['d' => 'Puerta', 'c' => '1', 'm' => 'Madera', 'e' => 'Bueno', 'o' => ''], ['d' => 'Ventana', 'c' => '2', 'm' => 'Aluminio', 'e' => 'Regular', 'o' => 'Vidrio rayado']], 'sala');
+$salaFurniture = InventorySchema::rowsToStored([['d' => 'Sofá', 'c' => '1', 'e' => 'Bueno', 'o' => '']], 'sala_muebles', false);
+$electrical = InventorySchema::rowsToStored([['d' => 'Tomas', 'c' => '6', 'm' => 'Plástico', 'e' => 'Bueno', 'o' => ''], ['d' => 'Lámpara', 'c' => '1', 'm' => 'LED', 'e' => 'Bueno', 'o' => '', 'src' => 'sala']], 'electricos');
+$balcon = InventorySchema::rowsToStored([['d' => 'Baranda', 'c' => '1', 'm' => 'Hierro', 'e' => 'Bueno', 'o' => '']], 'balcon');
+$stmt = $pdo->prepare("INSERT INTO wp_jet_cct_inventario (_ID, cct_status, id_ticket, id_contrato, contrato, inmueble, direccion, tipo_de_inmueble, tipo_inventario, categoria_inventario, cantidad_pisos, cantidad_habitaciones, sala, sala_muebles, elementos_electricos, balcon) VALUES (40, 'publish', '500', '800', '700', '10700', 'Calle 10 # 5-20', 'Apartamento', 'Nuevo', 'Amoblado', '1', '2', ?, ?, ?, ?)");
+$stmt->execute([$sala, $salaFurniture, $electrical, $balcon]);
+$pdo->exec("INSERT INTO wp_jet_cct_sucursales (_ID, nombre_contractual, celular_contractual, correo_contractual) VALUES (1, 'Coordinador Contractual', '3145965047', 'contractual@example.test')");
+$pdo->exec("INSERT INTO wp_jet_cct_funcionarios (_ID, id_empleado, nombre, correo, celular) VALUES (7, '2706', 'Funcionario QA', 'qa@example.invalid', '3001112233')");
+foreach (['salario' => '1300000', 'dias_trabajo' => '30', 'porcentaje_smlmv_entre_rec' => '1.31', 'valor_transporte' => '4000', 'acta_hasta_pronto' => 'https://example.test/hasta-pronto.png'] as $key => $value) {
+  $pdo->prepare('INSERT INTO wp_jet_cct_confi_sistema (funcion, valor) VALUES (?, ?)')->execute([$key, $value]);
+}
+$pdo->exec("INSERT INTO wp_posts (ID, post_type) VALUES (150900, 'inmuebles')");
+foreach (['recibos' => '1', 'arrendatario' => 'Ana Inquilina', 'contrato' => '700', 'id_arrendatario' => '668'] as $key => $value) {
+  $pdo->prepare('INSERT INTO wp_postmeta (post_id, meta_key, meta_value) VALUES (150900, ?, ?)')->execute([$key, $value]);
+}
+$pdo->exec("INSERT INTO wp_jet_rel_863 (rel_id, parent_object_id, child_object_id) VALUES ('863', '668', '150900')");
+
+$db = new \SCM\Core\Database($pdo, 'wp_');
+\SCM\Core\App::init($db, new \SCM\Core\Auth($db), new \SCM\Core\Csrf(SCM_APP_SECRET), new \SCM\Core\Settings($db, true));
+$_SESSION = ['scm_logged_in' => true, 'scm_user' => 'Funcionario QA', 'scm_user_id' => 7, 'scm_employee_id' => '2706', 'scm_last_activity' => time()];
+$app = new \SCM\App\SuCasaControlServiciosInmobiliarios($db);
+$call = static fn(string $method, ...$args) => (new ReflectionMethod($app, $method))->invoke($app, ...$args);
+$pdo->exec('CREATE TABLE wp_scm_delivery_signatures (id INTEGER PRIMARY KEY AUTOINCREMENT, doc TEXT, record_id INTEGER, ticket_id INTEGER, status TEXT, signer_name TEXT, signer_document TEXT, signer_email TEXT, signer_phone TEXT, signer_role TEXT, channels TEXT, payload_json TEXT, payload_hash TEXT, token_nonce TEXT, expires_at INTEGER, otp_json TEXT, delivery_json TEXT, signed_at INTEGER, signed_json TEXT, signed_pdf BLOB, pdf_hash TEXT, pdf_hmac TEXT, voided_at INTEGER, void_note TEXT, voided_by_name TEXT, created_by_id TEXT, created_by_name TEXT, created_at INTEGER, updated_at INTEGER)');
+$sent = [];
+$signService = new DeliverySignature($db, SCM_APP_SECRET, SCM_BASE_URL, static function (string $channel, string $to, array $message) use (&$sent): int {
+  $sent[] = ['channel' => $channel, 'to' => $to] + $message;
+  return 1;
+}, static fn(array $row, array $payload): string => '%PDF-falso ' . $payload['number']);
+(new ReflectionProperty($app, 'deliverySignatureServiceInstance'))->setValue($app, $signService);
+
+// 1. Espacios del inventario: los eléctricos copiados de otro espacio no se repiten; el balcón (que el CCT anterior no
+// tenía) también sale.
+$context = $call('receiptContext', 950);
+$assert((int) $context['inventory']['_ID'] === 40, 'Toma el inventario del contrato.');
+$spaces = ReceiptReviewData::spaces($context['inventory']);
+$keys = array_column($spaces, 'key');
+$assert(in_array('balcon', $keys, true) && in_array('sala', $keys, true) && in_array('elementos_electricos', $keys, true), 'Espacios con filas: ' . json_encode($keys));
+$electricalRows = $spaces[array_search('elementos_electricos', $keys, true)]['rows'];
+$assert(count($electricalRows) === 1 && $electricalRows[0]['d'] === 'Tomas', 'Sin la copia de la lámpara de la sala.');
+
+// 2. Formulario: con inventario sale la revisión con el estado final de cada elemento; amoblado: paso de muebles.
+$form = $call('renderReceiptReviewPanel', $context, 'new', 0);
+$assert(str_contains($form, 'data-receipt-review-form') && str_contains($form, 'name="espacios[sala][f][1]"') && str_contains($form, 'data-prev-step="muebles"') && str_contains($form, 'name="espacios[sala][mf][0]"') && str_contains($form, 'data-receipt-same'), 'Formulario de la revisión con estado final, muebles y «Todo igual».');
+$assert(str_contains($form, 'value="Ana Inquilina"') && str_contains($form, 'name="con_transporte"'), 'Trae al arrendatario y pide el transporte.');
+
+$reviewPost = [
+  'fecha' => '2026-12-17T10:30', 'registro_fotografico' => 'https://drive.google.com/drive/folders/recibo',
+  'tiene_parqueadero' => 'No', 'tiene_deposito' => 'No', 'tiene_delegado' => 'No',
+  'arrendatario' => 'Ana Inquilina', 'cedula_arrendatario' => '1047387746', 'correo_arrendatario' => 'ana@example.test', 'celular_arrendatario' => '3001234567',
+  'servicios_publicos' => ['Agua'], 'agua' => '685157', 'resultado_revision' => 'Requiere intervencion', 'observaciones' => '', 'con_transporte' => 'Si',
+  'espacios' => [
+    'sala' => ['f' => ['Bueno', 'Malo'], 'obs' => 'Ventana rota', 'mf' => ['Regular'], 'mobs' => 'Sofá manchado'],
+    'elementos_electricos' => ['f' => ['Bueno'], 'obs' => ''],
+    'balcon' => ['f' => ['Bueno'], 'obs' => ''],
+  ],
+];
+try {
+  $_POST = array_replace_recursive($reviewPost, ['espacios' => ['sala' => ['f' => ['Bueno', '']]]]);
+  $call('receiptReviewCreate', $context);
+  $assert(false, 'Sin el estado final de todos los elementos no se guarda.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'Falta el estado final de «Ventana»'), $error->getMessage());
+}
+
+// 3. Revisión: revisión + acta, contrato Por recibir, caso en ejecución, cobro doble (amoblado) y envío a firma.
+$_POST = $reviewPost;
+$result = $call('receiptReviewCreate', $context);
+$review = $db->getRow('SELECT * FROM wp_jet_cct_revision_recibo LIMIT 1');
+$act = $db->getRow('SELECT * FROM wp_jet_cct_actas_revision_desocupacion LIMIT 1');
+$assert($review !== null && $act !== null && $act['id_revision'] === (string) $review['_ID'], 'Crea la revisión y su acta: ' . $result['message']);
+$assert(str_contains((string) $review['sala'], 'estado_sala_final') && str_contains((string) $review['sala_muebles'], 'estado_sala_final_muebles') && $review['observaciones_encontradas_sala'] === 'Ventana rota' && $review['observaciones_encontradas_balcon'] === 'Ninguna', 'Columnas del JetForm con el estado final y lo encontrado.');
+$detail = json_decode((string) $review['detalle_espacios'], true);
+$assert(count($detail['espacios']) === 3 && $detail['espacios'][array_search('sala', array_column($detail['espacios'], 'key'), true)]['rows'][1]['f'] === 'Malo', 'Detalle completo en JSON.');
+$assert($act['observaciones_encontradas_sala'] === 'Ventana rota' && $act['observaciones_encontradas_sala_muebles'] === 'Sofá manchado' && $review['resultado_revision'] === 'Requiere intervencion' && $review['observaciones'] === 'Ninguna', 'El acta lleva lo encontrado.');
+$contract = $db->getRow('SELECT * FROM wp_jet_cct_contratos_arrendamiento WHERE _ID = 800');
+$ticket = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 950');
+$assert($contract['estado'] === 'Por recibir' && $contract['id_revision_recibo'] === (string) $review['_ID'] && $contract['registro_fotografico'] === 'https://drive.google.com/drive/folders/recibo', 'Contrato Por recibir con la revisión.');
+$assert($ticket['estado'] === 'En proceso' && $ticket['estado_administrativo'] === 'En ejecucion' && $ticket['id_revision_recibo'] === (string) $review['_ID'] && $ticket['id_acta_revision_desocupacion'] === (string) $act['_ID'] && $ticket['resultado_revision_recibo'] === 'Requiere intervencion' && $ticket['reportes'] === '1', 'Caso en ejecución con la revisión y un reporte.');
+$report = $db->getRow("SELECT * FROM wp_jet_cct_reportes_administrativos WHERE categoria = 'Revision antes de la desocupacion'");
+$fee = \SCM\Modules\Inventory\InventoryBilling::fee(['salario' => '1300000', 'dias_trabajo' => '30', 'porcentaje_smlmv_entre_rec' => '1.31']);
+$assert($report !== null && (int) $report['valor'] === $fee * 2 + 8000 && (int) $report['transporte'] === 8000 && str_contains($report['descripcion'], 'Cobro doble: amoblado') && $report['id_revision_recibo'] === (string) $review['_ID'], 'Reporte de la revisión, doble por amoblado: ' . json_encode($report));
+$reviewActRow = $db->getRow('SELECT * FROM wp_jet_cct_actas_revision_desocupacion LIMIT 1');
+$assert($reviewActRow['estado_firma'] === DeliverySignature::SENT && count($sent) === 2 && $sent[0]['doc_label'] === 'Acta de revisión antes de la desocupación No. ' . $act['_ID'] && str_contains($result['message'], 'Enviado a firma: le llega a Ana Inquilina'), 'El acta de la revisión se envía a firma al arrendatario: ' . $result['message']);
+$assert(str_contains((string) $db->getVar("SELECT respuesta FROM wp_jet_cct_historial_del_ticket WHERE id_revision_recibo = ?", [(string) $review['_ID']]), 'revisión antes de la desocupación #' . $review['_ID']) && (int) $db->getVar("SELECT COUNT(*) FROM wp_jet_cct_historial_del_inmueble WHERE tipo_reporte = 'Revision de recibo'") === 1, 'Historial del caso y del inmueble.');
+try {
+  $_POST = $reviewPost;
+  $call('receiptReviewCreate', $call('receiptContext', 950));
+  $assert(false, 'Solo una revisión por caso.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'ya tiene la revisión'), $error->getMessage());
+}
+
+// 4. Vistas: informe con estado inicial y final; acta con lo encontrado; firma con la aceptación del recibo.
+$view = new ReceiptPublicView();
+$reviewHtml = $view->review($review);
+$assert(str_contains($reviewHtml, 'Estado final') && str_contains($reviewHtml, 'Ventana rota') && str_contains($reviewHtml, 'Baranda') && str_contains($reviewHtml, 'Ver inventario inicial') && str_contains($reviewHtml, 'Requiere intervencion'), 'Informe de la revisión.');
+$actHtml = $view->reviewAct($reviewActRow);
+$assert(str_contains($actHtml, 'Sofá manchado') && str_contains($actHtml, 'Ver revisión antes de la desocupación') && str_contains($actHtml, 'Quien entrega (arrendatario)'), 'Acta de la revisión con lo encontrado, la revisión y quien entrega.');
+$assert(DeliverySignature::consent('acta_revision') === DeliverySignature::CONSENT_RECEIPT && DeliverySignature::consent('acta') === DeliverySignature::CONSENT && DeliverySignature::DOCS['acta_recibo']['process'] === 'recibo', 'La aceptación del recibo habla de quien entrega el inmueble.');
+$doc = $signService->document($signService->current('acta_revision', (int) $act['_ID']), $signService->payloadOf($signService->current('acta_revision', (int) $act['_ID'])));
+$assert(str_contains($doc, 'ACTA DE REVISIÓN ANTES DE LA DESOCUPACIÓN #' . $act['_ID']) && str_contains($doc, 'Ventana rota'), 'Página de firma del acta de la revisión en la hoja.');
+
+// 5. Acta de recibo: sale con la revisión; cierra el caso como Recibido, contrato Recibido/Ex, inmueble sin arrendatario.
+$context = $call('receiptContext', 950);
+$actForm = $call('renderReceiptActPanel', $context, 'new', 0);
+$assert(str_contains($actForm, 'data-receipt-act-form') && str_contains($actForm, 'name="fecha_recibo"') && str_contains($actForm, 'name="lectura_final_agua"') && str_contains($actForm, 'value="120"'), 'Formulario del acta con la hora y las lecturas.');
+$_POST = [
+  'fecha_recibo' => '2026-12-18T15:45', 'es_cesion' => 'No', 'tiene_parqueadero' => 'No', 'tiene_deposito' => 'No', 'tiene_delegado' => 'No',
+  'arrendatario' => 'Ana Inquilina', 'cedula_arrendatario' => '1047387746', 'correo_arrendatario' => 'ana@example.test', 'celular_arrendatario' => '3001234567',
+  'servicios_publicos' => ['Agua'], 'agua' => '685157', 'medidor_agua' => '99', 'lectura_inicial_agua' => '120', 'lectura_final_agua' => '', 'con_transporte' => 'No',
+];
+try {
+  $call('receiptActCreate', $context);
+  $assert(false, 'Sin la lectura final no se guarda.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'lectura final de agua'), $error->getMessage());
+}
+$_POST['lectura_final_agua'] = '187';
+$sent = [];
+$actResult = $call('receiptActCreate', $context);
+$receipt = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_recibo LIMIT 1');
+$assert($receipt['fecha_recibo'] === (string) \SCM\Modules\DeliveryAct\DeliveryDate::parse('2026-12-18T15:45') && $receipt['id_revision_recibo'] === (string) $review['_ID'] && $receipt['id_acta_revision'] === (string) $act['_ID'] && $receipt['es_cesion'] === 'No', 'Acta con hora de recibo y sus vínculos: ' . $actResult['message']);
+$ticket = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 950');
+$contract = $db->getRow('SELECT * FROM wp_jet_cct_contratos_arrendamiento WHERE _ID = 800');
+$assert($ticket['estado'] === 'Cerrado' && $ticket['estado_administrativo'] === 'Recibido' && $ticket['id_acta_recibo'] === (string) $receipt['_ID'] && $ticket['reportes'] === '2', 'Caso cerrado como Recibido con el segundo reporte.');
+$assert($contract['estado'] === 'Recibido' && $contract['tipo'] === 'Ex' && $contract['lectura_final_agua'] === '187' && $contract['fecha_recibo'] === $receipt['fecha_recibo'], 'Contrato Recibido/Ex con la lectura final.');
+$meta = static fn(string $key) => $db->getVar('SELECT meta_value FROM wp_postmeta WHERE post_id = 150900 AND meta_key = ? ORDER BY meta_id DESC LIMIT 1', [$key]);
+$assert($meta('recibos') === '2' && $meta('arrendatario') === '' && $meta('contrato') === '' && $meta('id_acta_recibo') === (string) $receipt['_ID'], 'Ficha del inmueble: suma el recibo y queda sin arrendatario.');
+$assert((int) $db->getVar('SELECT COUNT(*) FROM wp_jet_rel_863') === 0, 'Se desconecta la relación del arrendatario con el inmueble.');
+$receiptReport = $db->getRow("SELECT * FROM wp_jet_cct_reportes_administrativos WHERE categoria = 'Recibo'");
+$assert($receiptReport !== null && (int) $receiptReport['valor'] === $fee * 2 && $receiptReport['id_acta_recibo'] === (string) $receipt['_ID'], 'Reporte del recibo, doble y sin transporte.');
+$assert(DeliverySignature::SENT === $db->getVar('SELECT estado_firma FROM wp_jet_cct_actas_de_recibo LIMIT 1') && $sent !== [] && $sent[0]['doc_label'] === 'Acta de recibo No. ' . $receipt['_ID'], 'El acta de recibo se envía a firma.');
+$receiptHtml = $view->act($receipt);
+$assert(str_contains($receiptHtml, 'Lectura final') && str_contains($receiptHtml, '187') && str_contains($receiptHtml, 'Ver acta de revisión antes de la desocupación') && str_contains($receiptHtml, 'Fecha y hora de recibo'), 'Vista del acta de recibo.');
+
+// 6. Máximo 2 reportes por caso y enlaces firmados de las vistas.
+$assert((int) $db->getVar('SELECT COUNT(*) FROM wp_jet_cct_reportes_administrativos') === 2, 'Solo dos reportes en el caso.');
+$link = ReceiptLinks::signed(ReceiptLinks::ACT, 5);
+parse_str((string) parse_url($link, PHP_URL_QUERY), $query);
+$assert(str_starts_with($link, 'https://panel.test/acta-recibo.php?numero=5&') && ReceiptLinks::valid(ReceiptLinks::ACT, 5, (int) $query['expires'], (string) $query['sig']) && !ReceiptLinks::valid(ReceiptLinks::REVIEW, 5, (int) $query['expires'], (string) $query['sig']), 'Enlaces firmados por documento.');
+$assert(str_contains(HistoryLinkMap::url(HistoryLinkMap::idButtons()['id_acta_recibo'], '5'), '/acta-recibo.php?numero=5&expires='), 'El historial abre las vistas nativas del recibo.');
+
+// Para tests/receipt-form-check.cjs: el HTML de los dos formularios.
+if (getenv('RECEIPT_EMIT_FORMS') === '1') {
+  ob_start();
+  echo json_encode(['review' => $form, 'act' => $actForm], JSON_UNESCAPED_UNICODE);
+  exit;
+}
+echo "receipt-check: OK\n";

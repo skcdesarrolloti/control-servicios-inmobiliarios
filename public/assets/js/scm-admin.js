@@ -3899,7 +3899,91 @@
       draftPrefix: "acta-entrega-draft",
       extras: bindDeliveryActForm,
     },
+    // Recibo (docs/recibo-inmueble-nativo.md): revisión antes de la desocupación (con su acta) y acta de recibo.
+    recibo_revision: {
+      label: "Revisión antes de la desocupación",
+      lower: "revisión antes de la desocupación",
+      actionKey: "revision_recibo",
+      action: "scm_revision_recibo",
+      formSelector: "[data-receipt-review-form]",
+      editAttr: "data-receipt-review-edit-btn",
+      deleteAttr: "data-receipt-review-delete",
+      cancelAttr: "data-receipt-review-list",
+      newAttr: "data-receipt-review-new",
+      editFormAttr: "data-receipt-review-edit",
+      versionAttr: "data-receipt-review-version",
+      draftPrefix: "revision-recibo-draft",
+      wizard: true,
+      extras: bindReceiptForm,
+    },
+    acta_recibo: {
+      label: "Acta de recibo",
+      lower: "acta de recibo",
+      actionKey: "acta_recibo",
+      action: "scm_acta_recibo",
+      formSelector: "[data-receipt-act-form]",
+      editAttr: "data-receipt-act-edit-btn",
+      deleteAttr: "data-receipt-act-delete",
+      cancelAttr: "data-receipt-act-list",
+      newAttr: "data-receipt-act-new",
+      editFormAttr: "data-receipt-act-edit",
+      versionAttr: "data-receipt-act-version",
+      draftPrefix: "acta-recibo-draft",
+      extras: bindReceiptForm,
+    },
   };
+
+  // Recibo: bloques que dependen de una respuesta o de un servicio marcado (data-delivery-when="campo=valor"),
+  // «Todo igual al inventario» en cada espacio, dictado en las observaciones y, al crear el acta de recibo, confirmación
+  // (cierra el caso como Recibido).
+  function bindReceiptForm(form, helpers) {
+    function sync() {
+      form.querySelectorAll("[data-delivery-when]").forEach(function (block) {
+        var rule = String(block.getAttribute("data-delivery-when") || "").split("=");
+        var on = Array.from(form.querySelectorAll('[name="' + rule[0] + '"], [name="' + rule[0] + '[]"]')).some(function (input) {
+          return input.checked && input.value === rule[1];
+        });
+        block.hidden = !on;
+      });
+    }
+    form.addEventListener("change", sync);
+    sync();
+    form.addEventListener("click", function (event) {
+      var same = event.target.closest("[data-receipt-same]");
+      if (!same) return;
+      event.preventDefault();
+      same.closest("fieldset").querySelectorAll("tbody tr").forEach(function (row) {
+        var initial = row.querySelector("[data-receipt-initial]");
+        var select = row.querySelector("select");
+        if (!initial || !select) return;
+        var value = initial.getAttribute("data-receipt-initial") || "";
+        if (Array.from(select.options).some(function (option) { return option.value === value; })) select.value = value;
+      });
+      if (helpers && typeof helpers.scheduleSave === "function") helpers.scheduleSave();
+    });
+    if (typeof bindObservationDictation === "function") bindObservationDictation(form, helpers);
+    if (!form.hasAttribute("data-receipt-act-form")) return;
+    form.addEventListener("submit", function (event) {
+      if (form.hasAttribute("data-receipt-act-edit") || form._scmReceiptConfirmed) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      var proceed = function () {
+        form._scmReceiptConfirmed = true;
+        if (typeof form.requestSubmit === "function") form.requestSubmit();
+        else form.dispatchEvent(new Event("submit", { cancelable: true }));
+        form._scmReceiptConfirmed = false;
+      };
+      var text = "El caso se cerrará como Recibido y el contrato quedará Recibido. Si no es cesión, el inmueble queda sin el arrendatario.";
+      if (window.Swal && typeof window.Swal.fire === "function") {
+        window.Swal.fire({ icon: "question", title: "¿Guardar el acta de recibo?", text: text, showCancelButton: true, confirmButtonText: "Guardar y recibir", cancelButtonText: "Cancelar" }).then(function (result) {
+          if (result && result.isConfirmed) proceed();
+        });
+      } else if (window.confirm(text + " ¿Continuar?")) {
+        // Fuera del evento: requestSubmit() durante el mismo submit se ignora.
+        setTimeout(proceed, 0);
+      }
+    }, true);
+  }
 
   // Acta de entrega: bloques que dependen de una respuesta (parqueadero, depósito, delegado, servicios y acuerdos),
   // campos obligatorios visibles y confirmación antes de crearla (cierra el caso como Entregado).
@@ -11218,8 +11302,36 @@
             );
           }
         }
-        if (!isPublicPqr && (cotizacionUrl || cotizacionId)) {
-          if (canUseDashboardAction("quote_manage")) {
+        // Recibo: con inventario en el contrato, la revisión antes de la desocupación; con la revisión, el acta de recibo.
+        // Con el caso cerrado siguen disponibles para enviarlas a firma.
+        if (!isPublicPqr && isReciboCase(btn)) {
+          var receiptReviewId = String(btn.dataset.idRevisionRecibo || "").trim();
+          var receiptActId = String(btn.dataset.idActaRecibo || "").trim();
+          var receiptHasInventory = String(btn.dataset.contratoInventario || "").trim() || String(btn.dataset.idInventarioCaso || "").trim();
+          var receiptOpen = statusBucket !== "cerrados" || receiptReviewId || receiptActId;
+          if (receiptOpen && (receiptHasInventory || receiptReviewId) && canUseDashboardAction("delivery_review_manage")) {
+            complementaryActionButtons.push(
+              '<button type="button" class="scm-case-work-btn" data-scm-open-receipt-review><span class="material-symbols-outlined scm-btn-icon">fact_check</span><div class="scm-btn-text"><span class="scm-btn-label">' +
+                (receiptReviewId ? "Gestionar revisión antes de la desocupación" : "Revisión antes de la desocupación") +
+                '</span><span class="scm-btn-sub">' +
+                (receiptReviewId ? "Revisión #" + escHtml(receiptReviewId) + " · ver, editar o enviar su acta a firma" : "Compara el inmueble con el inventario") +
+                "</span></div></button>",
+            );
+          }
+          if (receiptOpen && receiptReviewId && canUseDashboardAction("inventory_manage")) {
+            var receiptActSign = String(btn.dataset.actaReciboFirma || "");
+            complementaryActionButtons.push(
+              '<button type="button" class="scm-case-work-btn" data-scm-open-receipt-act><span class="material-symbols-outlined scm-btn-icon">assignment_turned_in</span><div class="scm-btn-text"><span class="scm-btn-label">' +
+                (receiptActId ? "Gestionar acta de recibo" : "Crear acta de recibo") +
+                '</span><span class="scm-btn-sub">' +
+                (receiptActId
+                  ? "Acta #" + escHtml(receiptActId) + " · " + (receiptActSign === "firmado" ? "firmada" : receiptActSign === "enviado" ? "enviada a firma" : "editar o enviar a firma")
+                  : "Recibo del inmueble · cierra el caso") +
+                "</span></div></button>",
+            );
+          }
+        }
+        if (!isPublicPqr && (cotizacionUrl || cotizacionId)) {          if (canUseDashboardAction("quote_manage")) {
             quoteActionButtons.push(
               '<button type="button" class="scm-case-work-btn" data-scm-view-case-cotizaciones data-ticket-pk="' +
                 escHtml(calendarTicketPk || "") +
@@ -12311,6 +12423,22 @@
         .forEach(function (actBtn) {
           actBtn.addEventListener("click", function () {
             openDamageReviewEditor(modal, btn, "acta");
+          });
+        });
+
+      modal
+        .querySelectorAll("[data-scm-open-receipt-review]")
+        .forEach(function (reviewBtn) {
+          reviewBtn.addEventListener("click", function () {
+            openDamageReviewEditor(modal, btn, "recibo_revision");
+          });
+        });
+
+      modal
+        .querySelectorAll("[data-scm-open-receipt-act]")
+        .forEach(function (actBtn) {
+          actBtn.addEventListener("click", function () {
+            openDamageReviewEditor(modal, btn, "acta_recibo");
           });
         });
 

@@ -13,6 +13,9 @@ declare(strict_types=1);
 // - Actas de entrega hechas con el formulario anterior de WordPress (antes del acta nativa, ACTA_NATIVA_DESDE): ese
 //   formulario las enviaba al crearlas. Las creadas en el panel se envían a firma desde el panel.
 //
+// - Actas de revisión antes de la desocupación y actas de recibo del formulario anterior de WordPress (antes del recibo
+//   nativo, RECIBO_NATIVO_DESDE): se firmaban en eSignatures. Ver docs/recibo-inmueble-nativo.md.
+//
 // Quedan como "Firmado (proceso anterior)": no tienen PDF firmado ni certificado en el panel, y no se editan ni eliminan.
 // Ver docs/firma-inventario-acta-entrega.md.
 
@@ -23,6 +26,7 @@ use SCM\Core\App;
 use SCM\Modules\DeliverySignature\DeliverySignature;
 
 const ACTA_NATIVA_DESDE = '2026-12-13 00:00:00';
+const RECIBO_NATIVO_DESDE = '2026-12-18 00:00:00';
 
 $db = App::db();
 $pdo = $db->pdo();
@@ -32,20 +36,26 @@ $signatures->ensureSchema();
 $sig = $signatures->table();
 $inventories = $db->table('jet_cct_inventario');
 $acts = $db->table('jet_cct_actas_de_entrega');
+$reviewActs = $db->table('jet_cct_actas_revision_desocupacion');
+$receiptActs = $db->table('jet_cct_actas_de_recibo');
 $unsigned = "COALESCE(t.`estado_firma`, '') = '' AND NOT EXISTS (SELECT 1 FROM `{$sig}` s WHERE s.`doc` = ? AND s.`record_id` = t.`_ID` AND s.`status` IN ('pendiente', 'firmado'))";
 
 $targets = [
   'inventario' => [$inventories, $pdo->prepare("SELECT t.`_ID` FROM `{$inventories}` t WHERE t.`cct_status` = 'publish' AND COALESCE(t.`tipo_inventario`, '') <> 'Anterior' AND t.`se_envio` = 'Si' AND {$unsigned} ORDER BY t.`_ID`")],
   'acta' => [$acts, $pdo->prepare("SELECT t.`_ID` FROM `{$acts}` t WHERE t.`cct_status` = 'publish' AND t.`cct_created` < ? AND {$unsigned} ORDER BY t.`_ID`")],
+  'acta_revision' => [$reviewActs, $pdo->prepare("SELECT t.`_ID` FROM `{$reviewActs}` t WHERE t.`cct_status` = 'publish' AND t.`cct_created` < ? AND {$unsigned} ORDER BY t.`_ID`")],
+  'acta_recibo' => [$receiptActs, $pdo->prepare("SELECT t.`_ID` FROM `{$receiptActs}` t WHERE t.`cct_status` = 'publish' AND t.`cct_created` < ? AND {$unsigned} ORDER BY t.`_ID`")],
 ];
 $targets['inventario'][1]->execute(['inventario']);
 $targets['acta'][1]->execute([ACTA_NATIVA_DESDE, 'acta']);
+$targets['acta_revision'][1]->execute([RECIBO_NATIVO_DESDE, 'acta_revision']);
+$targets['acta_recibo'][1]->execute([RECIBO_NATIVO_DESDE, 'acta_recibo']);
 
 $found = [];
 foreach ($targets as $doc => [$table, $statement]) {
   $found[$doc] = array_map('intval', $statement->fetchAll(PDO::FETCH_COLUMN));
   $ids = $found[$doc];
-  echo ($doc === 'acta' ? 'Actas de entrega' : 'Inventarios') . ' a marcar como firmados: ' . count($ids)
+  echo (['acta' => 'Actas de entrega', 'acta_revision' => 'Actas de revisión antes de la desocupación', 'acta_recibo' => 'Actas de recibo'][$doc] ?? 'Inventarios') . ' a marcar como firmados: ' . count($ids)
     . ($ids !== [] ? ' (#' . min($ids) . ' a #' . max($ids) . ')' : '') . "\n";
 }
 $skipped = (int) $pdo->query("SELECT COUNT(*) FROM `{$inventories}` WHERE `cct_status` = 'publish' AND `tipo_inventario` = 'Anterior'")->fetchColumn();
@@ -73,5 +83,5 @@ try {
 }
 $log = SCM_STORAGE_PATH . '/data/firmas-anteriores-' . date('Ymd-His') . '.json';
 @file_put_contents($log, json_encode(['fecha' => $now, 'estado_firma' => DeliverySignature::SIGNED] + $found, JSON_PRETTY_PRINT));
-echo 'Listo: ' . count($found['inventario']) . ' inventarios y ' . count($found['acta']) . " actas quedaron como firmados (proceso anterior).\n";
+echo 'Listo: ' . count($found['inventario']) . ' inventarios, ' . count($found['acta']) . ' actas de entrega, ' . count($found['acta_revision']) . ' actas de revisión y ' . count($found['acta_recibo']) . " actas de recibo quedaron como firmados (proceso anterior).\n";
 echo "Lista de lo marcado: {$log}\n";

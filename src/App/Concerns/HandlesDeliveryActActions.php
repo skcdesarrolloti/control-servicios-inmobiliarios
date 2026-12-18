@@ -410,19 +410,7 @@ trait HandlesDeliveryActActions
    */
   private function deliveryActSendToSign(array $act, array $ticket): string
   {
-    try {
-      $receiver = DeliverySignature::receiver($act);
-      $receiver = DeliverySignature::receiverFromInput([
-        'firmante_nombre' => $receiver['nombre'], 'firmante_documento' => $receiver['documento'], 'firmante_correo' => $receiver['correo'],
-        'firmante_celular' => $receiver['celular'], 'firmante_rol' => $receiver['rol'],
-      ]);
-      return $this->deliverySignatureSend('acta', $act, $ticket, $receiver, ['email', 'whatsapp'])['message'];
-    } catch (\DomainException $error) {
-      return 'No se envió a firma: ' . $error->getMessage() . ' Envíala desde «Enviar a firma».';
-    } catch (\Throwable $error) {
-      error_log('[acta-entrega] envío a firma #' . ($act['_ID'] ?? '') . ': ' . $error->getMessage());
-      return 'No se pudo enviar a firma. Envíala desde «Enviar a firma».';
-    }
+    return $this->deliverySignatureAutoSend('acta', $act, $ticket);
   }
 
   /** @param array<string,mixed> $context @return array<string,mixed> */

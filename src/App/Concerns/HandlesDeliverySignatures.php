@@ -208,6 +208,29 @@ trait HandlesDeliverySignatures
     return ['message' => ($result['resent'] ? 'Reenviado' : 'Enviado') . ' a firma: le llega a ' . $receiver['nombre'] . ' por ' . implode(' y ', array_map(static fn(string $c): string => $c === 'email' ? 'correo' : 'WhatsApp', $sentBy)) . '. Te avisamos cuando lo firme.'];
   }
 
+  /**
+   * Envío a firma al crear el documento (acta de entrega, actas del recibo): a quien firma (el delegado si tiene, si no el
+   * arrendatario), por correo y WhatsApp. Si no se puede, el documento queda guardado y se envía desde «Enviar a firma».
+   * Devuelve el mensaje para el funcionario. @param array<string,mixed> $row @param array<string,mixed> $ticket
+   */
+  private function deliverySignatureAutoSend(string $doc, array $row, array $ticket): string
+  {
+    $feminine = $doc !== 'inventario';
+    try {
+      $receiver = DeliverySignature::receiver($row);
+      $receiver = DeliverySignature::receiverFromInput([
+        'firmante_nombre' => $receiver['nombre'], 'firmante_documento' => $receiver['documento'], 'firmante_correo' => $receiver['correo'],
+        'firmante_celular' => $receiver['celular'], 'firmante_rol' => $receiver['rol'],
+      ]);
+      return $this->deliverySignatureSend($doc, $row, $ticket, $receiver, ['email', 'whatsapp'])['message'];
+    } catch (\DomainException $error) {
+      return 'No se envió a firma: ' . $error->getMessage() . ' Envía' . ($feminine ? 'la' : 'lo') . ' desde «Enviar a firma».';
+    } catch (\Throwable $error) {
+      error_log('[firma-entrega] envío a firma ' . $doc . ' #' . ($row['_ID'] ?? '') . ': ' . $error->getMessage());
+      return 'No se pudo enviar a firma. Envía' . ($feminine ? 'la' : 'lo') . ' desde «Enviar a firma».';
+    }
+  }
+
   /** Anula el envío pendiente (pide confirmación con motivo en el panel). @param array<string,mixed> $row @param array<string,mixed> $ticket @return array{message:string} */
   private function deliverySignatureVoid(string $doc, array $row, array $ticket): array
   {

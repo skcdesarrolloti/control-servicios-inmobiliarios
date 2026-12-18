@@ -1291,12 +1291,12 @@ trait HandlesInventoryActions
   {
     $this->verifyCsrf();
     // La revisión antes de la ocupación solo dicta observaciones (texto, sin filas): basta su permiso.
-    $review = (string) ($_POST['target'] ?? '') === 'revision';
+    $review = in_array((string) ($_POST['target'] ?? ''), ['revision', 'recibo'], true);
     if ($review ? !$this->canUseDashboardAction('delivery_review_manage') : !$this->canUseDashboardAction('inventory_manage')) {
       $this->jsonFail($review ? 'No tienes permiso para gestionar revisiones antes de la ocupación.' : 'No tienes permiso para gestionar inventarios.');
     }
     $caseTicket = (int) ($_POST['case_ticket'] ?? 0);
-    if (!($review ? $this->canAccessDeliveryReview($caseTicket) : $this->canAccessInventoryCase($caseTicket))) {
+    if (!($review ? ($this->canAccessDeliveryReview($caseTicket) || $this->canAccessReceipt($caseTicket)) : $this->canAccessInventoryCase($caseTicket))) {
       http_response_code(403);
       $this->jsonFail('No tienes permiso para este caso.');
     }
