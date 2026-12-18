@@ -806,6 +806,51 @@
         showPdf(promissoryPdf, { title: "Pagaré " + promissoryPdf.getAttribute("data-number") + " firmado", back: "Volver al liquidador", action: "scm_owner_credit_promissory_pdf", data: pdfRequest, filename: "pagare-" + promissoryPdf.getAttribute("data-number") + "-firmado.pdf" });
         return;
       }
+      // Otro correo o celular para firmar (p. ej. el propietario está en otro país): se edita dentro de la sección,
+      // se guarda en el crédito y, si ya está aprobado, se le reenvía el enlace solo a esa persona.
+      var contactButton = promissoryBox && target.closest("[data-owner-credit-promissory-contact]");
+      if (contactButton) {
+        var oldBar = promissoryBox.querySelector("[data-owner-credit-promissory-contact-bar]");
+        if (oldBar) oldBar.remove();
+        var approved = !!promissoryBox.querySelector("[data-owner-credit-promissory-send]");
+        var inputClass = "!sp-block !sp-box-border !sp-w-full !sp-h-9 !sp-px-3 !sp-border !sp-border-solid !sp-border-slate-300 !sp-rounded-lg !sp-bg-white !sp-text-service-navy !sp-text-xs !sp-font-sans";
+        var contactBar = document.createElement("div");
+        contactBar.setAttribute("data-owner-credit-promissory-contact-bar", "");
+        contactBar.className = "!sp-mt-3 !sp-p-3 !sp-rounded-lg !sp-bg-blue-50 !sp-border !sp-border-solid !sp-border-blue-200 !sp-text-[11px]";
+        contactBar.innerHTML = '<p class="!sp-m-0 !sp-mb-2 !sp-font-semibold !sp-text-service-navy">Contacto para firmar de ' + escapeHtml(contactButton.getAttribute("data-name")) + '</p>' +
+          '<div class="!sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-2 !sp-gap-3">' +
+          '<label class="!sp-block"><span class="!sp-block !sp-font-semibold !sp-mb-1">Correo</span><input type="email" class="' + inputClass + '" name="promissory_contact_email" maxlength="190" value="' + escapeHtml(contactButton.getAttribute("data-email")) + '"></label>' +
+          '<label class="!sp-block"><span class="!sp-block !sp-font-semibold !sp-mb-1">Celular (WhatsApp)</span><input type="tel" class="' + inputClass + '" name="promissory_contact_phone" maxlength="25" placeholder="Otro país: +1 305 555 1234" value="' + escapeHtml(contactButton.getAttribute("data-phone")) + '"></label></div>' +
+          '<p class="!sp-m-0 !sp-mt-2 !sp-text-service-muted">Solo cambia el contacto de este crédito (no el del contrato). Si el celular es de otro país, escríbelo con "+" y el indicativo.' + (approved ? ' Al guardar se le reenvía el enlace para firmar; el enlace anterior deja de servir.' : ' Al aprobar, el enlace se envía a este contacto.') + '</p>' +
+          '<div class="!sp-flex !sp-justify-end !sp-gap-2 !sp-mt-2"><button type="button" class="' + UI.secondary + '" data-owner-credit-promissory-contact-cancel>Cancelar</button><button type="button" class="' + UI.secondary + '" data-owner-credit-promissory-contact-save>' + (approved ? "Guardar y reenviar enlace" : "Guardar contacto") + '</button></div>';
+        contactButton.closest("li").insertAdjacentElement("afterend", contactBar);
+        contactBar.querySelector("[data-owner-credit-promissory-contact-cancel]").addEventListener("click", function () { contactBar.remove(); });
+        contactBar.querySelector("[data-owner-credit-promissory-contact-save]").addEventListener("click", function () {
+          var contactData = new FormData();
+          contactData.set("credit_id", form.getAttribute("data-credit-id"));
+          contactData.set("owner_key", contactButton.getAttribute("data-owner-credit-promissory-contact"));
+          contactData.set("email", contactBar.querySelector('[name="promissory_contact_email"]').value.trim());
+          contactData.set("phone", contactBar.querySelector('[name="promissory_contact_phone"]').value.trim());
+          var checked = promissoryBox.querySelectorAll('[name="promissory_channels[]"]:checked');
+          if (checked.length) checked.forEach(function (input) { contactData.append("channels[]", input.value); });
+          else { contactData.append("channels[]", "email"); contactData.append("channels[]", "whatsapp"); }
+          promissoryAction(promissoryBox, "scm_owner_credit_promissory_contact", contactData, form.getAttribute("data-credit-id"));
+        });
+        contactBar.querySelector('[name="promissory_contact_email"]').focus();
+        return;
+      }
+      // Cuenta para el giro del crédito: se guarda sola, sin aprobar, y recarga el liquidador.
+      var disbursementSave = form && target.closest("[data-owner-credit-disbursement-save]");
+      if (disbursementSave) {
+        var disbursementBox = disbursementSave.closest("[data-owner-credit-disbursement]");
+        var disbursementData = new FormData();
+        disbursementData.set("credit_id", form.getAttribute("data-credit-id"));
+        disbursementBox.querySelectorAll('[name^="disb_"]').forEach(function (input) { disbursementData.set(input.name, input.value); });
+        // Al recargar, el liquidador abre la etapa en curso: se vuelve a la solicitud para ver el resultado.
+        promissoryAction(disbursementBox, "scm_owner_credit_disbursement", disbursementData, form.getAttribute("data-credit-id"), "data-owner-credit-disbursement-status")
+          .then(function () { goToStage("solicitud"); });
+        return;
+      }
       var voidPromissory = promissoryBox && target.closest("[data-owner-credit-promissory-void]");
       if (voidPromissory) {
         // Anular un pagaré pide el motivo dentro de la sección (queda en el historial del crédito).
@@ -886,7 +931,8 @@
       if (newCredit && event.target.name === "purpose") syncPreapproval(newCredit);
       var form = event.target.closest && event.target.closest("[data-owner-credit-form][data-credit-id]");
       // El pagaré y el abono no recalculan el liquidador.
-      if (!form || ["note", "owner_key", "main_contract_id", "promissory_signers[]", "promissory_channels[]", "promissory_void_note", "reference_rate"].indexOf(event.target.name) >= 0) return;
+      // La cuenta del giro y el contacto para firmar tampoco.
+      if (!form || /^(disb_|promissory_contact_)/.test(event.target.name || "") || ["note", "owner_key", "main_contract_id", "promissory_signers[]", "promissory_channels[]", "promissory_void_note", "reference_rate"].indexOf(event.target.name) >= 0) return;
       if (event.target.name === "rate" || event.target.name === "rate_discount") syncFinalRate(form);
       if (event.target.name === "gross") scaleDeductions(form);
       window.clearTimeout(simulateTimer);
@@ -925,6 +971,7 @@
         return;
       }
       // Selects y fecha fin recalculan al cambiar (algunos navegadores no emiten "input" en fechas).
+      if (form && /^disb_/.test(event.target.name || "")) return;
       if (form && (event.target.tagName === "SELECT" || event.target.type === "date")) simulate(form);
     });
     root.addEventListener("focusout", function (event) {

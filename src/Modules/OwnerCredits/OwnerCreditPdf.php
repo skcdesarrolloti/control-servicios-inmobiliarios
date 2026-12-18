@@ -173,6 +173,8 @@ final class OwnerCreditPdf
         'Plazo solicitado' => (int) $credit['requested_term'] > 0 ? (int) $credit['requested_term'] . ' meses' : '',
         'Destinación' => (string) $credit['purpose'],
       ] + ($simulation ? [] : [
+        'Cuenta para el giro' => is_array($work['disbursement'] ?? null) ? OwnerCreditService::disbursementLabel($work['disbursement']) : 'Sin registrar',
+      ]) + ($simulation ? [] : [
         // La desocupación es análisis interno del analista: no va en la simulación que ve el propietario.
         'Probabilidad de desocupación' => (string) $ev['vacancy'] . (isset($ev['vacancy_signal']) ? ($ev['vacancy_signal']['level'] === $ev['vacancy'] ? ' · ' . $ev['vacancy_signal']['reason'] : ' (elegida por el analista; el sistema sugería ' . $ev['vacancy_signal']['reason'] . ')') : ''),
       ] + (($ev['vacancy_signal']['alerts'] ?? []) !== [] ? ['Avisos de desocupación' => implode(' ', $ev['vacancy_signal']['alerts'])] : []))) . '</section>'

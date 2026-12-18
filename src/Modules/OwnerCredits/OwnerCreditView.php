@@ -148,6 +148,7 @@ final class OwnerCreditView
       'Aprobó' => (string) $credit['decided_by_name'],
       'Fecha de aprobación' => $date((int) $credit['decided_at']),
       'Respuesta enviada' => $date((int) ($credit['response_sent_at'] ?? 0)),
+      'Cuenta para el giro' => ($account = OwnerCreditService::disbursementAccount($credit)) !== null ? OwnerCreditService::disbursementLabel($account) : 'Sin registrar',
     ];
     $rows = '';
     foreach ($pairs as $label => $value) {
@@ -272,6 +273,7 @@ final class OwnerCreditView
       . $field('¿Tiene créditos vigentes?', $yesNo('has_credits', (bool) $analyst['has_credits'], '¿Tiene créditos vigentes?'))
       . $field('Otras obligaciones mensuales', $money('other_obligations', (float) ($analyst['other_obligations'] ?? 0)))
       . '</div>' . self::vacancyNote($ev) . '</section>'
+      . '<div class="lg:!sp-col-span-2">' . self::disbursementSection($work, $canDecide) . '</div>'
       . '</div>')
 
       // 2. Estudio: ingreso y condiciones a la izquierda; a la derecha, las condiciones del crédito siempre a la vista,
@@ -723,7 +725,7 @@ final class OwnerCreditView
     foreach ($work['other_credits'] as $row) {
       $others .= '<li class="' . $item . ' !sp-flex !sp-flex-wrap !sp-items-center !sp-gap-2"><b>#' . (int) $row['id'] . '</b> Contrato ' . self::e($row['contract_code']) . ' ' . self::status((string) $row['status']) . ' <span class="!sp-text-service-muted">' . self::money((float) ($row['approved_amount'] ?? 0) ?: (float) $row['requested_amount']) . ' · ' . date('d/m/Y', (int) $row['created_at']) . '</span>' . self::creditProgress($row) . '</li>';
     }
-    $labels = ['solicitado' => 'Solicitud registrada', 'reabierto' => 'Solicitud reabierta', 'aprobado' => 'Aprobado', 'rechazado' => 'Rechazado', 'pagado' => 'Marcado como pagado', 'anulado' => 'Anulado', 'fecha_fin' => 'Fecha fin del contrato corregida', 'beneficiario' => 'Beneficiario cambiado', 'contrato_principal' => 'Contrato principal cambiado', 'pagare_firmantes' => 'Firmantes del pagaré', 'pagare_enviado' => 'Pagaré enviado para firmar', 'pagare_anulado' => 'Pagaré anulado', 'respuesta_enviada' => 'Respuesta enviada'];
+    $labels = ['solicitado' => 'Solicitud registrada', 'reabierto' => 'Solicitud reabierta', 'aprobado' => 'Aprobado', 'rechazado' => 'Rechazado', 'pagado' => 'Marcado como pagado', 'anulado' => 'Anulado', 'fecha_fin' => 'Fecha fin del contrato corregida', 'beneficiario' => 'Beneficiario cambiado', 'contrato_principal' => 'Contrato principal cambiado', 'pagare_firmantes' => 'Firmantes del pagaré', 'pagare_enviado' => 'Pagaré enviado para firmar', 'pagare_anulado' => 'Pagaré anulado', 'pagare_contacto' => 'Contacto para firmar cambiado', 'cuenta_giro' => 'Cuenta para el giro', 'respuesta_enviada' => 'Respuesta enviada'];
     $events = '';
     foreach ($work['events'] as $event) {
       $detail = trim((string) ($event['details']['nota'] ?? $event['details']['motivo'] ?? ''));
@@ -900,10 +902,12 @@ final class OwnerCreditView
         : '';
       // El PDF firmado se ve en el visor del mismo popup.
       $links = ($owner['status'] === 'firmado' ? '<button type="button" class="!sp-p-0 !sp-border-0 !sp-bg-transparent !sp-text-[10px] !sp-font-semibold !sp-text-service-blue !sp-cursor-pointer" data-owner-credit-promissory-pdf="' . (int) $owner['promissory_id'] . '" data-number="' . self::e($owner['number']) . '">Ver pagaré firmado</button>' : '')
+        // Otro correo o celular (p. ej. está en otro país): se guarda en el crédito y se le reenvía el enlace solo a él.
+        . ($editable && $owner['required'] && $owner['status'] !== 'firmado' ? '<button type="button" class="!sp-p-0 !sp-border-0 !sp-bg-transparent !sp-text-[10px] !sp-font-semibold !sp-text-service-blue !sp-cursor-pointer !sp-whitespace-nowrap" data-owner-credit-promissory-contact="' . self::e($owner['key']) . '" data-name="' . self::e($owner['name']) . '" data-email="' . self::e($owner['email']) . '" data-phone="' . self::e($owner['phone']) . '">Cambiar correo o celular</button>' : '')
         . ($owner['promissory_id'] > 0 && $canManage ? '<button type="button" class="!sp-p-0 !sp-border-0 !sp-bg-transparent !sp-text-[10px] !sp-font-semibold !sp-text-red-700 !sp-cursor-pointer" data-owner-credit-promissory-void="' . (int) $owner['promissory_id'] . '">Anular</button>' : '');
       $rows .= '<li class="!sp-flex !sp-gap-2.5 !sp-items-start !sp-py-2 !sp-border-t-0 !sp-border-x-0 !sp-border-b !sp-border-solid !sp-border-slate-100 last:!sp-border-b-0 !sp-text-[11px]">' . $check
         . '<span class="!sp-min-w-0 !sp-flex-1"><b class="!sp-block !sp-text-service-navy">' . self::e($owner['name']) . ($owner['required'] ? '' : ' <span class="!sp-font-normal !sp-text-service-muted">· no firma este crédito</span>') . '</b>'
-        . '<span class="!sp-block !sp-text-service-muted">' . (trim((string) $owner['document']) !== '' ? 'C.C. ' . self::e($owner['document']) : 'Sin documento registrado') . ' · ' . self::e(implode(' · ', array_filter([(string) $owner['email'], (string) $owner['phone']])) ?: 'sin contacto') . '</span>'
+        . '<span class="!sp-block !sp-text-service-muted">' . (trim((string) $owner['document']) !== '' ? 'C.C. ' . self::e($owner['document']) : 'Sin documento registrado') . ' · ' . self::e(implode(' · ', array_filter([(string) $owner['email'], (string) $owner['phone']])) ?: 'sin contacto') . (!empty($owner['contact_changed']) ? ' <span class="!sp-text-service-blue">(contacto para este crédito)</span>' : '') . '</span>'
         . ($owner['required'] ? $status : '') . '</span>'
         . '<span class="!sp-flex !sp-flex-col !sp-items-end !sp-gap-1">' . $links . '</span></li>';
     }
@@ -938,6 +942,45 @@ final class OwnerCreditView
         : '<p class="' . self::NOTE . ' !sp-mt-2">En Configuración el pagaré no es obligatorio para enviar la respuesta; falta el de ' . self::e(implode(', ', $state['missing'])) . '.</p>') : '')
       . $send
       . '<p class="!sp-m-0 !sp-mt-2 !sp-text-[11px]" data-owner-credit-promissory-status role="status" aria-live="polite"></p></section>';
+  }
+
+  private const BANKS = ['Bancolombia', 'Banco de Bogotá', 'Davivienda', 'BBVA', 'Banco de Occidente', 'Banco Popular', 'Banco AV Villas', 'Banco Caja Social', 'Scotiabank Colpatria', 'Banco Agrario', 'Banco Itaú', 'Banco GNB Sudameris', 'Banco Falabella', 'Banco Pichincha', 'Bancoomeva', 'Banco Finandina', 'Banco Serfinanza', 'Lulo Bank', 'Nu', 'Nequi', 'Daviplata'];
+
+  /**
+   * Cuenta a la que se gira el crédito: la registra el analista en la solicitud y se puede corregir hasta enviar la
+   * respuesta. Va en el documento del crédito, la carta de aprobación y el plan de pagos.
+   */
+  private static function disbursementSection(array $work, bool $canDecide): string
+  {
+    $ui = UI::class;
+    $credit = $work['credit'];
+    $saved = OwnerCreditService::disbursementAccount($credit);
+    $editable = $canDecide && OwnerCreditService::signersEditable($credit);
+    $account = $saved ?? ['bank' => '', 'type' => 'ahorros', 'number' => '', 'holder' => (string) $credit['owner_name'], 'holder_document' => (string) ($credit['owner_document'] ?? '')];
+    $field = static fn(string $label, string $control): string => '<label class="!sp-block"><span class="' . $ui::LABEL . '">' . self::e($label) . '</span>' . $control . '</label>';
+    $input = static fn(string $name, string $value, string $attrs = ''): string => '<input class="' . ($editable ? UI::field('!sp-bg-white') : $ui::INPUT . ' ' . self::READONLY) . '" name="disb_' . $name . '" value="' . self::e($value) . '"' . $attrs . ($editable ? '' : ' readonly') . '>';
+    $types = '';
+    foreach (OwnerCreditService::ACCOUNT_TYPES as $key => $label) $types .= '<option value="' . $key . '"' . ($key === $account['type'] ? ' selected' : '') . '>' . self::e($label) . '</option>';
+    $banks = '';
+    foreach (self::BANKS as $bank) $banks .= '<option value="' . self::e($bank) . '">';
+    $state = $saved !== null
+      ? '<span class="!sp-text-[10px] !sp-font-semibold !sp-text-emerald-700">Registrada</span>'
+      : '<span class="!sp-text-[10px] !sp-font-semibold !sp-text-amber-800">Sin registrar</span>';
+    return '<section class="' . self::SECTION . '" data-owner-credit-disbursement><div class="!sp-flex !sp-items-center !sp-justify-between !sp-gap-2 !sp-mb-1"><h4 class="' . self::H4 . ' !sp-mb-0">' . self::icon('cash') . 'Cuenta para el giro del crédito</h4>' . $state . '</div>'
+      . self::guide('giro', [
+        'Para qué' => 'Es la cuenta a la que se transfiere el dinero aprobado. Queda en el documento del crédito, en la carta de aprobación y en el plan de pagos que recibe el propietario.',
+        'Titular' => 'Se sugiere el beneficiario del crédito. Si el propietario pide girar a otra persona, escribe su nombre y documento tal como aparecen en el banco.',
+        'Cuándo' => 'Se puede registrar o corregir hasta enviar la respuesta. Si la escribes antes de aprobar, se guarda también al aprobar.',
+      ])
+      . '<div class="!sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-2 lg:!sp-grid-cols-5 !sp-gap-4">'
+      . $field('Banco', $input('bank', $account['bank'], ' list="scm-owner-credit-banks" maxlength="120" placeholder="Ej. Bancolombia" autocomplete="off"') . '<datalist id="scm-owner-credit-banks">' . $banks . '</datalist>')
+      . $field('Tipo de cuenta', '<select class="' . ($editable ? UI::field('!sp-bg-white') : $ui::INPUT . ' ' . self::READONLY) . '" name="disb_type"' . ($editable ? '' : ' disabled') . '>' . $types . '</select>')
+      . $field('Número de cuenta', $input('number', $account['number'], ' inputmode="numeric" maxlength="30" placeholder="Solo números"'))
+      . $field('Titular de la cuenta', $input('holder', $account['holder'], ' maxlength="190"'))
+      . $field('Documento del titular', $input('holder_document', $account['holder_document'], ' maxlength="20"'))
+      . '</div>'
+      . ($editable ? '<div class="!sp-flex !sp-flex-wrap !sp-items-center !sp-justify-end !sp-gap-3 !sp-mt-3"><button type="button" class="' . $ui::NAVY . '" data-owner-credit-disbursement-save>' . $ui::icon('check', '!sp-w-3.5 !sp-h-3.5 !sp-text-service-yellow') . 'Guardar cuenta</button></div>' : '')
+      . '<p class="!sp-m-0 !sp-mt-2 !sp-text-[11px]" data-owner-credit-disbursement-status role="status" aria-live="polite"></p></section>';
   }
 
   /** Aprobar exige justificación solo cuando incumple alguna política. */

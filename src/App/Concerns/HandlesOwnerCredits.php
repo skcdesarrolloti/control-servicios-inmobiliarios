@@ -35,7 +35,7 @@ trait HandlesOwnerCredits
   private function ownerCreditInput(): array
   {
     $input = [];
-    foreach (['contract_end', 'gross', 'ded_comision', 'ded_garantia', 'ded_poliza_servicios', 'ded_otros', 'requested_amount', 'requested_term', 'purpose', 'vacancy', 'amount', 'term', 'rate', 'rate_discount', 'disbursed_at', 'siniestro', 'has_credits', 'other_obligations', 'note'] as $key) {
+    foreach (['contract_end', 'gross', 'ded_comision', 'ded_garantia', 'ded_poliza_servicios', 'ded_otros', 'requested_amount', 'requested_term', 'purpose', 'vacancy', 'amount', 'term', 'rate', 'rate_discount', 'disbursed_at', 'siniestro', 'has_credits', 'other_obligations', 'note', 'disb_bank', 'disb_type', 'disb_number', 'disb_holder', 'disb_holder_document'] as $key) {
       if (isset($_POST[$key])) $input[$key] = trim(sanitize_textarea_field(wp_unslash((string) $_POST[$key])));
     }
     return $input;
@@ -290,6 +290,42 @@ trait HandlesOwnerCredits
       $this->jsonOk(['credit_id' => (int) ($_POST['credit_id'] ?? 0), 'message' => $message]);
     } catch (\Throwable $error) {
       $this->ownerCreditFail($error, 'No se pudo enviar el pagaré.');
+    }
+  }
+
+  /**
+   * Cambia el correo y el celular con que firma una persona el pagaré de este crédito (p. ej. está en otro país) y,
+   * si el crédito ya está aprobado, le reenvía el enlace solo a ella.
+   */
+  public function ajax_handler_owner_credit_promissory_contact(): void
+  {
+    $this->verifyCsrf();
+    $this->requireDashboardAction('owner_credit_decide', 'Tu cargo no tiene permiso para cambiar el contacto del pagaré.');
+    try {
+      $id = (int) ($_POST['credit_id'] ?? 0);
+      $channels = array_map(static fn($channel): string => sanitize_key((string) $channel), (array) wp_unslash($_POST['channels'] ?? []));
+      $result = $this->ownerCreditService()->setPromissoryContact($id, sanitize_key((string) ($_POST['owner_key'] ?? '')), sanitize_email(wp_unslash((string) ($_POST['email'] ?? ''))), sanitize_text_field(wp_unslash((string) ($_POST['phone'] ?? ''))), $channels, $this->ticketCompletionActor());
+      $message = 'Contacto para firmar actualizado.';
+      if ($result['resent']) $message .= $result['sent'] !== [] ? ' Enlace reenviado a ' . implode('; ', $result['sent']) . '.' : '';
+      else $message .= ' Al aprobar, el enlace se envía a este contacto.';
+      if ($result['errors'] !== []) $message .= ' ' . implode(' ', $result['errors']);
+      $this->jsonOk(['credit_id' => $id, 'message' => $message]);
+    } catch (\Throwable $error) {
+      $this->ownerCreditFail($error, 'No se pudo cambiar el contacto para firmar.');
+    }
+  }
+
+  /** Cuenta a la que se gira el crédito (banco, tipo, número y titular); va en la carta de aprobación y el plan de pagos. */
+  public function ajax_handler_owner_credit_disbursement(): void
+  {
+    $this->verifyCsrf();
+    $this->requireDashboardAction('owner_credit_decide', 'Tu cargo no tiene permiso para registrar la cuenta del giro.');
+    try {
+      $id = (int) ($_POST['credit_id'] ?? 0);
+      $account = $this->ownerCreditService()->setDisbursementAccount($id, $this->ownerCreditInput(), $this->ticketCompletionActor());
+      $this->jsonOk(['credit_id' => $id, 'message' => $account === null ? 'Cuenta para el giro quitada.' : 'Cuenta para el giro guardada.']);
+    } catch (\Throwable $error) {
+      $this->ownerCreditFail($error, 'No se pudo guardar la cuenta para el giro.');
     }
   }
 

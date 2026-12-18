@@ -131,10 +131,10 @@ final class OwnerCreditService
    */
   public function promissoryState(array $credit): array
   {
-    $owners = array_map(function (array $owner) use ($credit): array {
+    $owners = self::withSignContacts($credit, array_map(function (array $owner) use ($credit): array {
       if (trim((string) $owner['document']) === '') $owner['document'] = $this->ownerDocument($owner, $this->contractById((int) $credit['contract_id']) ?? []);
       return $owner;
-    }, $this->contractOwners((int) $credit['contract_id']));
+    }, $this->contractOwners((int) $credit['contract_id'])));
     $keys = array_column($owners, 'key');
     $mode = self::mode($credit);
     $contactMissing = [];
@@ -166,10 +166,10 @@ final class OwnerCreditService
    */
   private function repairOwners(array $credit, ?array $owners = null): array
   {
-    $owners ??= array_map(function (array $owner) use ($credit): array {
+    $owners ??= self::withSignContacts($credit, array_map(function (array $owner) use ($credit): array {
       if (trim((string) $owner['document']) === '') $owner['document'] = $this->ownerDocument($owner, $this->contractById((int) $credit['contract_id']) ?? []);
       return $owner;
-    }, $this->contractOwners((int) $credit['contract_id']));
+    }, $this->contractOwners((int) $credit['contract_id'])));
     $stored = json_decode((string) ($credit['evaluation_json'] ?? ''), true);
     $frozen = !in_array((string) $credit['status'], ['pendiente', 'simulacion'], true) && is_array($stored) ? array_column((array) ($stored['share']['owners'] ?? []), 'key') : [];
     $kept = $frozen !== [] ? array_values(array_filter($owners, static fn(array $owner): bool => in_array($owner['key'], $frozen, true))) : [];
@@ -245,7 +245,7 @@ final class OwnerCreditService
    * @param list<string> $channels email|whatsapp
    * @return array{sent:list<string>,signed:list<string>,errors:list<string>}
    */
-  public function sendPromissory(int $id, array $channels, array $actor): array
+  public function sendPromissory(int $id, array $channels, array $actor, string $onlyKey = ''): array
   {
     $credit = $this->find($id);
     if ($credit === null) throw new \DomainException('El crédito ya no existe.');
@@ -255,7 +255,7 @@ final class OwnerCreditService
     // Reparaciones: el pagaré se envía a todos a la vez; si a alguno le falta documento o contacto, no se envía.
     if ($state['contact_missing'] !== []) throw new \DomainException('Falta el documento o el contacto (correo o celular) de ' . implode(', ', $state['contact_missing']) . '. Complétalo en el mandato o en la hoja de cierre antes de enviar el pagaré: en los créditos del inmueble firman todos los copropietarios.');
     foreach ($state['owners'] as $owner) {
-      if (!$owner['required']) continue;
+      if (!$owner['required'] || ($onlyKey !== '' && (string) $owner['key'] !== $onlyKey)) continue;
       if ($owner['status'] === 'firmado') { $result['signed'][] = (string) $owner['name']; continue; }
       try {
         $sent = $this->promissory()->send($owner, $id, $channels, $actor, !empty($this->config()['whatsapp_unified_templates']));
@@ -296,6 +296,134 @@ final class OwnerCreditService
     $row = $this->promissory()->void($promissoryId, $note, $actor);
     if ((int) $row['credit_id'] > 0) $this->event((int) $row['credit_id'], 'pagare_anulado', $actor, ['nota' => 'Pagaré ' . OwnerCreditPromissoryService::number($promissoryId) . ' de ' . $row['owner_name'] . ' anulado: ' . $note]);
     return $row;
+  }
+
+  /**
+   * Correo y celular con que firma cada persona en este crédito (p. ej. está en otro país y no tiene el contacto del
+   * contrato a la mano). Solo vive en el crédito: no cambia el mandato ni la hoja de cierre.
+   * @param list<array<string,mixed>> $owners @return list<array<string,mixed>>
+   */
+  private static function withSignContacts(array $credit, array $owners): array
+  {
+    $contacts = json_decode((string) ($credit['promissory_contacts'] ?? ''), true);
+    if (!is_array($contacts) || $contacts === []) return $owners;
+    foreach ($owners as $index => $owner) {
+      $contact = $contacts[(string) $owner['key']] ?? null;
+      if (!is_array($contact)) continue;
+      $owners[$index]['email'] = (string) ($contact['email'] ?? '');
+      $owners[$index]['phone'] = (string) ($contact['phone'] ?? '');
+      $owners[$index]['contact_changed'] = true;
+    }
+    return $owners;
+  }
+
+  /**
+   * Cambia el correo y el celular a los que se envía el enlace para firmar el pagaré de una persona y, si el crédito ya
+   * está aprobado, se lo reenvía solo a ella. Si es el beneficiario, los avisos y la respuesta del crédito también van ahí.
+   * El celular de otro país se escribe con su indicativo (+1 305…); sin "+" se toma como celular de Colombia.
+   * @param list<string> $channels email|whatsapp
+   * @return array{sent:list<string>,signed:list<string>,errors:list<string>,resent:bool}
+   */
+  public function setPromissoryContact(int $id, string $key, string $email, string $phone, array $channels, array $actor): array
+  {
+    $credit = $this->find($id);
+    if ($credit === null) throw new \DomainException('El crédito ya no existe.');
+    if (!self::signersEditable($credit)) throw new \DomainException('El contacto para firmar se cambia antes de enviar la respuesta del crédito.');
+    $owner = null;
+    foreach ($this->promissoryState($credit)['owners'] as $row) if ((string) $row['key'] === $key) $owner = $row;
+    if ($owner === null) throw new \DomainException('Esa persona no es propietaria del contrato principal.');
+    if ($owner['status'] === 'firmado') throw new \DomainException((string) $owner['name'] . ' ya firmó el pagaré: no hace falta cambiar su contacto.');
+    $email = strtolower(trim($email));
+    $phoneInput = trim($phone);
+    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new \DomainException('El correo no es válido.');
+    $phone = $phoneInput === '' ? '' : \SCM\Modules\TicketCompletion\CompletionPolicy::phone($phoneInput);
+    if ($phoneInput !== '' && $phone === '') throw new \DomainException('El celular no es válido. Si es de otro país, escríbelo con el indicativo, por ejemplo +1 305 555 1234.');
+    if ($email === '' && $phone === '') throw new \DomainException('Escribe el correo, el celular o ambos.');
+    $contacts = json_decode((string) ($credit['promissory_contacts'] ?? ''), true);
+    $contacts = is_array($contacts) ? $contacts : [];
+    $contacts[$key] = ['email' => mb_substr($email, 0, 190), 'phone' => $phone, 'at' => time(), 'by' => (string) ($actor['name'] ?? '')];
+    $data = ['promissory_contacts' => json_encode($contacts, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'updated_at' => time()];
+    // Si es el beneficiario, la respuesta y los demás avisos del crédito también le llegan al contacto nuevo.
+    if (ContractCoOwners::sameDocument((string) $owner['document'], (string) ($credit['owner_document'] ?? '')) || ((string) $owner['owner_id'] !== '' && (string) $owner['owner_id'] === (string) $credit['owner_id'])) {
+      $data += ['owner_email' => mb_substr($email, 0, 190), 'owner_phone' => mb_substr($phone, 0, 40)];
+    }
+    $this->db->update($this->table(), $this->schema->filterTableData($this->table(), $data), ['id' => $id]);
+    $describe = static fn(string $mail, string $cel): string => implode(' · ', array_filter([$mail, $cel])) ?: 'sin contacto';
+    $this->event($id, 'pagare_contacto', $actor, ['nota' => 'Contacto para firmar de ' . $owner['name'] . ': ' . $describe((string) $owner['email'], (string) $owner['phone']) . ' → ' . $describe($email, $phone) . '.']);
+    $result = ['sent' => [], 'signed' => [], 'errors' => [], 'resent' => false];
+    if ($credit['status'] === 'aprobado' && $owner['required']) {
+      $result = $this->sendPromissory($id, $channels, $actor, $key) + ['resent' => true];
+    }
+    return $result;
+  }
+
+  /** Tipos de cuenta para el giro del crédito. */
+  public const ACCOUNT_TYPES = ['ahorros' => 'Ahorros', 'corriente' => 'Corriente', 'deposito' => 'Depósito electrónico (Nequi, Daviplata…)'];
+
+  /**
+   * Cuenta a la que se gira el crédito, como la registró el analista: banco, tipo, número, titular y su documento.
+   * @return array{bank:string,type:string,number:string,holder:string,holder_document:string}|null
+   */
+  public static function disbursementAccount(array $credit): ?array
+  {
+    $account = json_decode((string) ($credit['disbursement_json'] ?? ''), true);
+    if (!is_array($account) || trim((string) ($account['number'] ?? '')) === '') return null;
+    return ['bank' => (string) ($account['bank'] ?? ''), 'type' => (string) ($account['type'] ?? ''), 'number' => (string) $account['number'], 'holder' => (string) ($account['holder'] ?? ''), 'holder_document' => (string) ($account['holder_document'] ?? '')];
+  }
+
+  /** "Ahorros No. 123 de Bancolombia, a nombre de Ana Pérez (C.C. 123)". */
+  public static function disbursementLabel(array $account): string
+  {
+    $type = $account['type'] === 'deposito' ? 'depósito electrónico' : mb_strtolower(self::ACCOUNT_TYPES[$account['type']] ?? '');
+    return trim('Cuenta ' . ($type !== '' ? $type . ' ' : '') . 'No. ' . $account['number'] . ' de ' . $account['bank'] . ', a nombre de ' . $account['holder'] . ($account['holder_document'] !== '' ? ' (identificación ' . $account['holder_document'] . ')' : ''));
+  }
+
+  /**
+   * Cuenta escrita en el formulario (campos disb_*). Todo vacío = sin cuenta; si se escribe algo, debe estar completa.
+   * @param array<string,mixed> $input @return array<string,string>|null
+   */
+  public static function disbursementFromInput(array $input): ?array
+  {
+    $clean = static fn(string $key): string => trim(preg_replace('/\s+/u', ' ', (string) ($input['disb_' . $key] ?? '')) ?? '');
+    $account = ['bank' => $clean('bank'), 'type' => $clean('type'), 'number' => preg_replace('/[\s.]+/', '', $clean('number')) ?? '', 'holder' => $clean('holder'), 'holder_document' => preg_replace('/[\s.,]+/', '', $clean('holder_document')) ?? ''];
+    // El titular viene sugerido con el beneficiario: sin banco ni número no hay cuenta.
+    if ($account['bank'] === '' && $account['number'] === '') return null;
+    if ($account['bank'] === '') throw new \DomainException('Escribe el banco de la cuenta para el giro.');
+    if (!isset(self::ACCOUNT_TYPES[$account['type']])) throw new \DomainException('Elige el tipo de cuenta para el giro.');
+    if (preg_match('/^[0-9-]{4,30}$/D', $account['number']) !== 1) throw new \DomainException('El número de la cuenta para el giro solo lleva dígitos (y guiones), mínimo 4.');
+    if ($account['holder'] === '') throw new \DomainException('Escribe a nombre de quién está la cuenta para el giro.');
+    if (preg_match('/^[0-9A-Za-z-]{4,20}$/D', $account['holder_document']) !== 1) throw new \DomainException('Escribe el documento del titular de la cuenta para el giro.');
+    return ['bank' => mb_substr($account['bank'], 0, 120), 'type' => $account['type'], 'number' => $account['number'], 'holder' => mb_substr($account['holder'], 0, 190), 'holder_document' => $account['holder_document']];
+  }
+
+  /**
+   * Guarda (o quita, con todo vacío) la cuenta a la que se gira el crédito. Se puede corregir hasta enviar la respuesta,
+   * porque va en la carta de aprobación y en el plan de pagos.
+   * @param array<string,mixed> $input campos disb_*
+   */
+  public function setDisbursementAccount(int $id, array $input, array $actor): ?array
+  {
+    $this->ensureSchema();
+    $credit = $this->find($id);
+    if ($credit === null) throw new \DomainException('El crédito ya no existe.');
+    if (!self::signersEditable($credit)) throw new \DomainException('La cuenta para el giro se puede cambiar hasta enviar la respuesta del crédito.');
+    $account = self::disbursementFromInput($input);
+    $before = self::disbursementAccount($credit);
+    if ($account === $before) return $account;
+    $this->db->update($this->table(), $this->schema->filterTableData($this->table(), ['disbursement_json' => $account === null ? null : json_encode($account + ['at' => time(), 'by' => (string) ($actor['name'] ?? '')], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'updated_at' => time()]), ['id' => $id]);
+    $this->event($id, 'cuenta_giro', $actor, ['nota' => $account === null ? 'Se quitó la cuenta para el giro.' : 'Giro a: ' . self::disbursementLabel($account) . '.']);
+    return $account;
+  }
+
+  /** Cuenta en pantalla si está completa; si no, la guardada. Nunca falla: el recálculo no depende de ella. */
+  private function screenAccount(array $credit, array $input): ?array
+  {
+    if (!array_key_exists('disb_bank', $input)) return self::disbursementAccount($credit);
+    try {
+      return self::disbursementFromInput($input);
+    } catch (\DomainException) {
+      return self::disbursementAccount($credit);
+    }
   }
 
   /** @return array<string,mixed> */
@@ -380,6 +508,16 @@ final class OwnerCreditService
     if (!$this->schema->columnExists($this->table(), 'response_sent_at')) {
       $this->db->pdo()->exec("ALTER TABLE `{$this->table()}` ADD COLUMN response_sent_at BIGINT NULL");
       $this->db->pdo()->exec("ALTER TABLE `{$this->table()}` ADD COLUMN response_json MEDIUMTEXT NULL");
+      $this->schema = new SchemaInspector($this->db);
+    }
+    // Cuenta a la que se gira el crédito (banco, tipo, número, titular), registrada por el analista.
+    if (!$this->schema->columnExists($this->table(), 'disbursement_json')) {
+      $this->db->pdo()->exec("ALTER TABLE `{$this->table()}` ADD COLUMN disbursement_json TEXT NULL");
+      $this->schema = new SchemaInspector($this->db);
+    }
+    // Correo y celular con que firma cada persona el pagaré de este crédito, cuando no son los del contrato.
+    if (!$this->schema->columnExists($this->table(), 'promissory_contacts')) {
+      $this->db->pdo()->exec("ALTER TABLE `{$this->table()}` ADD COLUMN promissory_contacts TEXT NULL");
       $this->schema = new SchemaInspector($this->db);
     }
   }
@@ -1036,6 +1174,8 @@ final class OwnerCreditService
       'conditions' => ['amount' => $amount, 'term' => $term, 'rate' => $rate, 'base_rate' => $baseRate, 'rate_discount' => $discount, 'payment' => $payment, 'total_interest' => array_sum(array_column($schedule, 'interes'))],
       'schedule' => $schedule,
       'disbursed_ts' => $disbursedTs,
+      // Cuenta del giro: la que está en pantalla (documento del crédito) o la guardada.
+      'disbursement' => $this->screenAccount($credit, $input),
       'first_payment_ts' => $firstPaymentTs,
       'last_payment_ts' => $term > 0 ? self::installmentTs($firstPaymentTs, $term) : 0,
       'sources' => $sources,
@@ -1102,6 +1242,9 @@ final class OwnerCreditService
       }
       // El pagaré ya no se exige para aprobar: se firma después, en la etapa "Firma de documentos".
       $now = time();
+      // La cuenta para el giro escrita en la solicitud se guarda con la decisión (si no se guardó antes).
+      $account = array_key_exists('disb_bank', $input) ? self::disbursementFromInput($input) : self::disbursementAccount($locked);
+      $accountChanged = array_key_exists('disb_bank', $input) && $account !== self::disbursementAccount($locked);
       $data = [
         'status' => $decision,
         'purpose' => $purpose !== '' ? mb_substr($purpose, 0, 120) : (string) $locked['purpose'],
@@ -1122,6 +1265,7 @@ final class OwnerCreditService
         'decided_at' => $now,
         'updated_at' => $now,
       ];
+      if ($accountChanged) $data['disbursement_json'] = $account === null ? null : json_encode($account + ['at' => $now, 'by' => (string) ($actor['name'] ?? '')], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
       if ($decision === 'aprobado') {
         $data += [
           'approved_amount' => round($conditions['amount'], 2), 'approved_term' => $conditions['term'],
@@ -1131,6 +1275,7 @@ final class OwnerCreditService
       }
       $this->db->update($this->table(), $this->schema->filterTableData($this->table(), $data), ['id' => $id]);
       if ($decision === 'aprobado') $this->saveSources($id, (int) $locked['contract_id'], $work['sources']);
+      if ($accountChanged) $this->event($id, 'cuenta_giro', $actor, ['nota' => $account === null ? 'Se quitó la cuenta para el giro.' : 'Giro a: ' . self::disbursementLabel($account) . '.']);
       $this->event($id, $decision, $actor, ['nota' => $note, 'condiciones' => $decision === 'aprobado' ? $conditions : null, 'incumple' => array_values(array_map(static fn(array $p): string => $p['label'], array_filter($work['policies'], static fn(array $p): bool => !$p['ok']))), 'ajustes' => array_map(static fn(array $item): string => $item['label'] . ': ' . $item['detail'], $work['adjustments'])]);
       $pdo->commit();
     } catch (\Throwable $error) {

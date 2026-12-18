@@ -121,6 +121,8 @@ final class AuthenticatedActionRouter
       'scm_owner_credit_prepayment' => 'ajax_handler_owner_credit_prepayment',
       'scm_owner_credit_promissory_signers' => 'ajax_handler_owner_credit_promissory_signers',
       'scm_owner_credit_promissory_send' => 'ajax_handler_owner_credit_promissory_send',
+      'scm_owner_credit_promissory_contact' => 'ajax_handler_owner_credit_promissory_contact',
+      'scm_owner_credit_disbursement' => 'ajax_handler_owner_credit_disbursement',
       'scm_owner_credit_promissory_void' => 'ajax_handler_owner_credit_promissory_void',
       'scm_owner_credit_promissory_pdf' => 'ajax_handler_owner_credit_promissory_pdf',
       'scm_owner_credit_response_send' => 'ajax_handler_owner_credit_response_send',

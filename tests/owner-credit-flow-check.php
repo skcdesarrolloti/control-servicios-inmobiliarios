@@ -526,7 +526,20 @@ try {
 } catch (DomainException $error) {
   $check(str_contains($error->getMessage(), 'después de aprobar'), 'the promissory note is sent after approving, not while the request is pending');
 }
-$approval = $pagareService->decide($pagareCredit, 'aprobado', ['note' => 'Aprobación antes de firmar el pagaré.'], $actor);
+// Cuenta para el giro: incompleta no se guarda; completa se guarda con la decisión y queda en el historial.
+try {
+  $pagareService->setDisbursementAccount($pagareCredit, ['disb_bank' => 'Bancolombia', 'disb_type' => 'ahorros', 'disb_number' => '', 'disb_holder' => 'Segunda Dueña', 'disb_holder_document' => '22233344'], $actor);
+  $check(false, 'an incomplete disbursement account is rejected');
+} catch (DomainException $error) {
+  $check(str_contains($error->getMessage(), 'número de la cuenta'), 'an incomplete disbursement account is rejected');
+}
+$check($pagareService->setDisbursementAccount($pagareCredit, ['disb_bank' => '', 'disb_number' => '', 'disb_holder' => 'Segunda Dueña', 'disb_holder_document' => '22233344'], $actor) === null, 'the suggested holder alone is not an account');
+$pendingView = (new \SCM\Modules\OwnerCredits\OwnerCreditView())->workspace($pagareService->workspace($pagareCredit), true, true);
+$check(str_contains($pendingView, 'data-owner-credit-disbursement') && str_contains($pendingView, 'name="disb_bank"') && str_contains($pendingView, 'data-owner-credit-disbursement-save') && str_contains($pendingView, 'value="Segunda Dueña"'), 'the request stage has the disbursement account, with the beneficiary suggested as holder');
+$approval = $pagareService->decide($pagareCredit, 'aprobado', ['note' => 'Aprobación antes de firmar el pagaré.', 'disb_bank' => 'Bancolombia', 'disb_type' => 'ahorros', 'disb_number' => '123 456 789', 'disb_holder' => 'Segunda Dueña', 'disb_holder_document' => '22.233.344'], $actor);
+$account = OwnerCreditService::disbursementAccount($pagareService->find($pagareCredit));
+$check($account !== null && $account['number'] === '123456789' && $account['holder_document'] === '22233344' && (int) $db->getVar("SELECT COUNT(*) FROM wp_scm_owner_credit_events WHERE credit_id = ? AND action = 'cuenta_giro'", [$pagareCredit]) === 1, 'the disbursement account typed in the request is saved with the approval and traced');
+$check(str_contains(\SCM\Modules\OwnerCredits\OwnerCreditPdf::html($pagareService->workspace($pagareCredit), 'QA'), 'Cuenta ahorros No. 123456789 de Bancolombia, a nombre de Segunda Dueña'), 'the credit document shows the disbursement account');
 $invitation = array_values(array_filter($sentMessages, static fn(array $m): bool => $m['event'] === 'invitation'))[0] ?? null;
 $check($approval['credit']['status'] === 'aprobado' && $approval['next']['promissory'] !== [] && $approval['next']['response'] === null && $invitation !== null && $invitation['to'] === 'segunda@example.invalid' && str_contains($invitation['url'], 'credito-pagare.php?id='), 'approving without the signed note sends the signing link and waits for the signature');
 $check(str_contains((string) $invitation['html'], 'fue aprobada') && $pagareService->workspace($pagareCredit)['stage'] === 'firma', 'the invitation says the credit was approved and the credit waits in the signing stage');
@@ -536,6 +549,30 @@ try {
 } catch (DomainException $error) {
   $check(str_contains($error->getMessage(), 'Falta el pagaré firmado de Segunda Dueña'), 'the response is not sent before the signature');
 }
+// El propietario está en otro país: se cambia su correo y celular para este crédito y se le reenvía el enlace solo a él.
+try {
+  $pagareService->setPromissoryContact($pagareCredit, 'mandato_2', 'no-es-correo', '', ['email'], $actor);
+  $check(false, 'an invalid email is rejected');
+} catch (DomainException) {
+  $check(true, 'an invalid email for signing is rejected');
+}
+try {
+  $pagareService->setPromissoryContact($pagareCredit, 'mandato_2', '', '305 555', ['whatsapp'], $actor);
+  $check(false, 'an invalid phone is rejected');
+} catch (DomainException $error) {
+  $check(str_contains($error->getMessage(), 'indicativo'), 'an invalid phone asks for the country code');
+}
+$beforeContact = count($sentMessages);
+$contactResult = $pagareService->setPromissoryContact($pagareCredit, 'mandato_2', 'Segunda.Exterior@Example.test', '+1 305 555 1234', ['email', 'whatsapp'], $actor);
+$resent = array_values(array_filter(array_slice($sentMessages, $beforeContact), static fn(array $m): bool => $m['event'] === 'invitation'));
+$check($contactResult['resent'] && count($resent) === 2 && $resent[0]['to'] === 'segunda.exterior@example.test' && $resent[1]['to'] === '+13055551234', 'changing the signing contact resends the link to the new email and the foreign WhatsApp');
+$contactState = $pagareService->promissoryState($pagareService->find($pagareCredit));
+$changed = array_values(array_filter($contactState['owners'], static fn(array $o): bool => $o['key'] === 'mandato_2'))[0];
+$check($changed['email'] === 'segunda.exterior@example.test' && !empty($changed['contact_changed']) && $pagareService->find($pagareCredit)['owner_email'] === 'segunda.exterior@example.test' && (int) $db->getVar("SELECT COUNT(*) FROM wp_scm_owner_credit_events WHERE credit_id = ? AND action = 'pagare_contacto'", [$pagareCredit]) === 1, 'the new contact stays on the credit (beneficiary notices too) and the change is traced');
+$contactView = (new \SCM\Modules\OwnerCredits\OwnerCreditView())->workspace($pagareService->workspace($pagareCredit), true, true);
+$check(str_contains($contactView, 'data-owner-credit-promissory-contact="mandato_2"') && str_contains($contactView, 'contacto para este crédito'), 'the signing stage offers to change the email or phone of whoever has not signed');
+// El enlace anterior dejó de servir: se firma con el reenviado.
+$invitation = $resent[0];
 parse_str((string) parse_url($invitation['url'], PHP_URL_QUERY), $query);
 $pid = (int) $query['id'];
 $token = (string) $query['token'];
@@ -577,6 +614,7 @@ $check($pagareService->workspace($pagareCredit)['stage'] === 'completo' && (int)
 $letter = $responsePdfs[0]['html'];
 $check(str_contains($letter, 'Notificación de aprobación de crédito') && str_contains($letter, 'Segunda Dueña') && str_contains($letter, '$800.000') && str_contains($letter, 'como mínimo, dos meses antes de su vencimiento') && str_contains($letter, 'Analista QA') && str_contains($letter, 'SKC SuCasa Inmobiliaria'), 'the approval letter follows the model with the approved conditions and who approved');
 $check(str_contains($letter, 'quedará sujeta a estudio y aprobación') && !str_contains($letter, 'solamente podrá mantenerse una obligación activa'), 'the letter allows new requests subject to study instead of a single active credit');
+$check(str_contains($letter, 'Cuenta para el giro') && str_contains($letter, 'Cuenta ahorros No. 123456789 de Bancolombia') && str_contains($responsePdfs[1]['html'], 'Cuenta ahorros No. 123456789'), 'the approval letter and the payment plan show where the credit is disbursed');
 $plan = $responsePdfs[1]['html'];
 $check(str_contains($plan, 'Condiciones del crédito y plan de pagos') && str_contains($plan, 'Total a pagar') && str_contains($plan, 'Plan de pagos') && substr_count($plan, '<tr><td>') === 6 && str_contains($plan, 'Realizado por') && !str_contains($plan, 'Estado de cuenta') && !str_contains($plan, 'sucursal'), 'the payment plan carries every condition, the full amortization table and closes with "Realizado por"');
 $check($promissory->sign($pid, $token, $signInput, '10.0.0.1', 'QA')['status'] === 'firmado' && (int) $db->getVar("SELECT COUNT(*) FROM wp_scm_owner_credit_events WHERE credit_id = ? AND action = 'respuesta_enviada'", [$pagareCredit]) === 1, 'signing twice does nothing');

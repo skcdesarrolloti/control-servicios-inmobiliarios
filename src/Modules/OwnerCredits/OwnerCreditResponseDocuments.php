@@ -50,7 +50,10 @@ final class OwnerCreditResponseDocuments
       'Fecha de primera cuota' => self::shortDate((int) ($credit['first_payment_ts'] ?? 0)),
       'Fecha de última cuota' => self::shortDate($last),
       'Inmueble vinculado' => implode(' · ', array_filter([(string) $credit['property'] !== '' ? 'Inmueble ' . $credit['property'] : '', trim((string) $credit['address']), 'Contrato #' . $credit['contract_code']])),
-    ];
+    ] + (($account = OwnerCreditService::disbursementAccount($credit)) !== null ? [
+      // A dónde se gira el valor aprobado, como lo registró el analista.
+      'Cuenta para el giro' => OwnerCreditService::disbursementLabel($account),
+    ] : []);
   }
 
   /**
