@@ -19,7 +19,8 @@ Guarda en el mismo CCT `revision_entrega`, así que las revisiones antiguas se v
 - **Desde WordPress**: `https://<panel>/puente-funcionario.php?accion=revision_entrega&ticket_pk=<_ID del caso>`.
 - **Informe**: `revision-entrega.php?numero=ID`. Con sesión del panel abre directo; sin sesión exige el enlace firmado
   (`expires` + `sig`, 180 días) que va en los correos. Botón Imprimir con `@media print` compacto, sin sucursal y con
-  "Realizado por" al final. El registro fotográfico (carpeta de Drive) es un botón que abre la carpeta en Google Drive en otra pestaña, con una nota que lo avisa: Drive no deja mostrar dentro de otra página las carpetas que no son públicas (salía un recuadro vacío). Al imprimir se ve la dirección. Es la excepción a la regla de previsualizar en la misma página; las fotos subidas al panel sí se ven en la página.
+  "Realizado por" al final. Se ve como hoja tipo documento, igual que el inventario, el acta de entrega y el acta de
+  satisfacción (`SCM\Support\DocumentSheet`, estilos `ticket-completion-document.css` + `delivery-signature.css`). El registro fotográfico (carpeta de Drive) es un botón que abre la carpeta en Google Drive en otra pestaña, con una nota que lo avisa: Drive no deja mostrar dentro de otra página las carpetas que no son públicas (salía un recuadro vacío). Al imprimir se ve la dirección. Es la excepción a la regla de previsualizar en la misma página; las fotos subidas al panel sí se ven en la página.
 
 Los enlaces de la app (historial del caso, línea de tiempo de Entrega, documentación del contrato) ya apuntan a la vista nativa.
 

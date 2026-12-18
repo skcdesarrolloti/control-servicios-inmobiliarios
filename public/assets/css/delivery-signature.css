@@ -17,6 +17,10 @@
 .scm-delivery-doc .scm-inv-note,
 .scm-delivery-doc .scm-inv-text { color: #444; font-size: 14px; }
 
+/* Revisión antes de la ocupación: cada piso (o «Exteriores») separado del anterior. */
+.scm-delivery-doc h3.scm-delivery-public-subtitle { margin: 24px 0 10px; color: #181818; font-size: 15px; }
+.scm-delivery-doc .scm-delivery-public-cards + h3.scm-delivery-public-subtitle { padding-top: 14px; border-top: 1px solid #ddd; }
+
 /* Datos (etiqueta | valor) como tabla con bordes. */
 .scm-delivery-doc .scm-corrective-public-grid { display: block; margin: 0; border: 0; border-top: 1px solid #aaa; }
 .scm-delivery-doc .scm-corrective-public-grid + .scm-corrective-public-grid { border-top: 0; }
@@ -79,6 +83,8 @@
 }
 
 @media print {
+  .scm-delivery-doc h3.scm-delivery-public-subtitle { margin: 12px 0 6px; font-size: 11px; }
+  .scm-delivery-doc .scm-delivery-public-cards + h3.scm-delivery-public-subtitle { padding-top: 8px; }
   .scm-acta-print,
   .scm-delivery-sign { display: none !important; }
   .scm-delivery-doc .scm-corrective-public-card { margin: 16px 0; padding: 0; }

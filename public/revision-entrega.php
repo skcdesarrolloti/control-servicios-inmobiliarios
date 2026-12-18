@@ -15,7 +15,7 @@ header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
 // El registro fotográfico se muestra dentro de la página con la vista embebida de la carpeta de Drive.
-header("Content-Security-Policy: default-src 'none'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; frame-src https://drive.google.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; frame-src https://drive.google.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
 header('X-Robots-Tag: noindex, nofollow');
 
 $escape = static fn(mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -46,6 +46,13 @@ try {
   error_log('[revision-entrega-publica] Error revisión #' . $reviewId . ': ' . $error->getMessage());
 }
 
+// Hoja tipo documento, como el inventario, el acta de entrega y el acta de satisfacción (SCM\Support\DocumentSheet).
+$content = (int) ($result['status'] ?? 500) === 200
+  ? '<div class="scm-acta scm-acta-print"><button type="button" class="scm-acta-button scm-acta-secondary" data-scm-print>Imprimir</button></div>'
+    . \SCM\Support\DocumentSheet::render('Revisión antes de la ocupación #' . $reviewId, '', '', (string) ($result['content'] ?? ''))
+  : '<main class="scm-acta scm-acta-document">' . (string) ($result['content'] ?? '') . '</main>';
+$version = $escape(SCM_VERSION);
+
 session_write_close();
 ?>
 <!doctype html>
@@ -53,20 +60,18 @@ session_write_close();
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title><?= $escape((string) ($result['title'] ?? 'Revisión antes de la ocupación')) ?> · SuCasa</title>
+  <title><?= $escape((string) ($result['title'] ?? 'Revisión antes de la ocupación')) ?> · SKC SuCasa Inmobiliaria</title>
   <link rel="icon" href="<?= $escape(system_image('portal_favicon_url', SCM_DEFAULT_PORTAL_FAVICON_URL)) ?>" sizes="32x32">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="assets/css/corrective-review-public.css?v=<?= $escape(SCM_VERSION) ?>">
-  <link rel="stylesheet" href="assets/css/preventive-review.css?v=<?= $escape(SCM_VERSION) ?>">
-  <link rel="stylesheet" href="assets/css/delivery-review.css?v=<?= $escape(SCM_VERSION) ?>">
-  <script src="assets/js/corrective-review-public.js?v=<?= $escape(SCM_VERSION) ?>" defer></script>
-  <script src="assets/js/delivery-review-public.js?v=<?= $escape(SCM_VERSION) ?>" defer></script>
+  <link rel="stylesheet" href="assets/css/corrective-review-public.css?v=<?= $version ?>">
+  <link rel="stylesheet" href="assets/css/preventive-review.css?v=<?= $version ?>">
+  <link rel="stylesheet" href="assets/css/delivery-review.css?v=<?= $version ?>">
+  <link rel="stylesheet" href="assets/css/ticket-completion.css?v=<?= $version ?>">
+  <link rel="stylesheet" href="assets/css/ticket-completion-document.css?v=<?= $version ?>">
+  <link rel="stylesheet" href="assets/css/delivery-signature.css?v=<?= $version ?>">
+  <script src="assets/js/corrective-review-public.js?v=<?= $version ?>" defer></script>
+  <script src="assets/js/delivery-review-public.js?v=<?= $version ?>" defer></script>
 </head>
-<body class="scm-corrective-public-page scm-delivery-public-page">
-  <main class="scm-corrective-public-shell">
-    <?= (new DeliveryReviewPublicView(App::db()))->headerHtml() ?>
-    <?= (string) ($result['content'] ?? '') ?>
-  </main>
-</body>
+<body class="scm-acta-page scm-delivery-signature-page"><?= $content ?></body>
 </html>

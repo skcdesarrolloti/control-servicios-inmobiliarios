@@ -12,6 +12,7 @@ use SCM\Modules\OwnerCredits\OwnerCreditPromissoryVerification;
 use SCM\Modules\TicketCompletion\CompletionDelivery;
 use SCM\Modules\TicketCompletion\CompletionPolicy;
 use SCM\Support\EmailQueue;
+use SCM\Support\DocumentSheet;
 use SCM\Support\EmailTemplate;
 use SCM\Support\HtmlPdfRenderer;
 use SCM\Support\InternalNotificationRecipients;
@@ -503,22 +504,10 @@ final class DeliverySignature
     return self::sheet($doc, $recordId, $state, $dateLine, $content . ($signed ? $this->certificate($row, $this->payloadOf($row)) : ''), $signed ? (string) $row['payload_hash'] : '');
   }
 
-  /**
-   * Hoja tipo documento, como el acta de satisfacción y la revisión de servicios públicos (ticket-completion-document.css
-   * y delivery-signature.css): logo, título, estado, el contenido con tablas y el pie con la huella. $dateLine: HTML.
-   */
+  /** Hoja tipo documento (SCM\Support\DocumentSheet) con el título del inventario o del acta. */
   private static function sheet(string $doc, int $recordId, string $state, string $dateLine, string $body, string $fingerprint): string
   {
-    $logo = function_exists('system_image') ? (string) \system_image('portal_logo_url', defined('SCM_DEFAULT_PORTAL_LOGO_URL') ? (string) SCM_DEFAULT_PORTAL_LOGO_URL : '') : '';
-    $title = ($doc === 'acta' ? 'Acta de entrega' : 'Inventario del inmueble') . ' #' . $recordId;
-    return '<article class="scm-acta-receipt scm-delivery-doc">'
-      . '<header class="scm-acta-receipt-head">' . ($logo !== '' ? '<span class="scm-acta-logo"><img src="' . self::e($logo) . '" alt="SKC SuCasa Inmobiliaria"></span>' : '')
-      . '<p class="scm-acta-company">SKC SuCasa Inmobiliaria</p><h1>' . self::e(mb_strtoupper($title, 'UTF-8')) . '</h1>'
-      . ($state !== '' ? '<p class="scm-acta-receipt-state">' . self::e($state) . '</p>' : '') . '</header>'
-      . ($dateLine !== '' ? '<p class="scm-acta-receipt-date">' . $dateLine . '</p>' : '')
-      . $body
-      . '<footer class="scm-acta-receipt-footer"><p>SKC SuCasa Inmobiliaria · NIT 900623242-4</p>'
-      . ($fingerprint !== '' ? '<p class="scm-acta-fingerprint">Huella del documento (SHA-256): ' . self::e($fingerprint) . '</p>' : '') . '</footer></article>';
+    return DocumentSheet::render(($doc === 'acta' ? 'Acta de entrega' : 'Inventario del inmueble') . ' #' . $recordId, $state, $dateLine, $body, $fingerprint);
   }
 
   /** Certificado de la firma electrónica con su pista de auditoría (solo firmado). @param array<string,mixed> $row @param array<string,mixed> $payload */
