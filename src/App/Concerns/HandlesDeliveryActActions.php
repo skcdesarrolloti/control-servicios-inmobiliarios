@@ -374,6 +374,8 @@ trait HandlesDeliveryActActions
 
     $pdo = $this->db->pdo();
     $notes = '';
+    // El cobro va en el mensaje para quien registra, no en el aviso interno.
+    $charge = '';
     try {
       $pdo->beginTransaction();
       $insert = $schema->filterTableData($table, $data);
@@ -388,7 +390,7 @@ trait HandlesDeliveryActActions
       $this->deliveryActSyncContract($schema, $contractId, $actId, $columns, true);
       $this->deliveryActSyncInventory($schema, (int) ($inventory['_ID'] ?? 0), $columns['fecha_entrega']);
       $this->deliveryActDelivered($schema, $context, $actId, $row, $actor, $employeeId, $postId, $meta, $now);
-      $notes .= $this->deliveryActCreateReport($schema, $actId, $row, $this->deliveryActAmounts($context, $input['with_transport']), $ticket, $actor, $employeeId, $now, $nowSql);
+      $notes .= $charge = $this->deliveryActCreateReport($schema, $actId, $row, $this->deliveryActAmounts($context, $input['with_transport']), $ticket, $actor, $employeeId, $now, $nowSql);
       if ($contract) {
         try {
           $notes .= ClubPphPoints::award($this->db, $schema, $contract, $input['delivery'], $employeeId, (string) $ticketId, $postId > 0 ? (string) $postId : '');
@@ -414,7 +416,7 @@ trait HandlesDeliveryActActions
       throw new \DomainException('No fue posible guardar el acta de entrega.');
     }
     $saved = $this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$actId]) ?: $row;
-    $this->deliveryActNotify('acta_entrega_creada', $actId, $saved, $ticket, $actor, $notes);
+    $this->deliveryActNotify('acta_entrega_creada', $actId, $saved, $ticket, $actor, trim(str_replace($charge, '', $notes)));
     $this->deliveryActOwnerEmail($actId, $saved, $ticket, $branch);
     return ['message' => 'Acta de entrega #' . $actId . ' guardada. El caso quedó cerrado como Entregado.' . $notes . ' ' . $this->deliveryActSendToSign($saved, $ticket), 'review_id' => (string) $actId];
   }

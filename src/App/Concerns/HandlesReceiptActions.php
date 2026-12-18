@@ -558,6 +558,7 @@ trait HandlesReceiptActions
     $detail = ReceiptReviewData::encode($input['detail']);
     $pdo = $this->db->pdo();
     $notes = '';
+    $charge = ''; // El cobro va en el mensaje para quien registra, no en el aviso interno.
     try {
       $pdo->beginTransaction();
       $reviewRow = $schema->filterTableData($reviews, $base + $input['columns'] + $inventoryCounts + ReceiptReviewData::reviewColumns($input['detail']) + ['detalle_espacios' => $detail]);
@@ -568,7 +569,7 @@ trait HandlesReceiptActions
       $actId = (int) $this->db->lastInsertId();
       $this->receiptReviewApply($schema, $context, $reviewId, $actId, $input['columns'], $now, $nowSql);
       $this->receiptHistory($schema, $context, $actor, $employeeId, $now, 'Se ha elaborado la revisión antes de la desocupación #' . $reviewId . ' (acta #' . $actId . ') de acuerdo al proceso de recibo. Procederemos a realizar el acta de recibo al revisar y confirmar que todos los detalles dentro del inmueble estén correctamente.', ['id_revision_recibo' => (string) $reviewId, 'id_acta_revision' => (string) $actId], 'Revision de recibo', 'Se ha realizado una revisión antes de la desocupación a su inmueble.');
-      $notes .= $this->receiptReport($schema, $context, self::$receiptReviewReportCategory, 'Se realiza la revision antes de la desocupacion para verificar el estado actual del inmueble frente al inventario inicial.', ['id_revision_recibo' => (string) $reviewId], $base, $input['with_transport'], $actor, $employeeId, $now, $nowSql);
+      $notes .= $charge = $this->receiptReport($schema, $context, self::$receiptReviewReportCategory, 'Se realiza la revision antes de la desocupacion para verificar el estado actual del inmueble frente al inventario inicial.', ['id_revision_recibo' => (string) $reviewId], $base, $input['with_transport'], $actor, $employeeId, $now, $nowSql);
       $pdo->commit();
     } catch (\Throwable $error) {
       if ($pdo->inTransaction()) $pdo->rollBack();
@@ -578,7 +579,7 @@ trait HandlesReceiptActions
     }
     $saved = $this->db->getRow("SELECT * FROM `{$reviews}` WHERE `_ID` = ? LIMIT 1", [$reviewId]) ?: $reviewRow;
     $savedAct = $this->db->getRow("SELECT * FROM `{$acts}` WHERE `_ID` = ? LIMIT 1", [$actId]) ?: $actRow + ['_ID' => $actId];
-    $this->receiptNotify('revision_recibo_creada', $saved, $ticket, $actor, 'registró la revisión antes de la desocupación #' . $reviewId, $notes, [
+    $this->receiptNotify('revision_recibo_creada', $saved, $ticket, $actor, 'registró la revisión antes de la desocupación #' . $reviewId, trim(str_replace($charge, '', $notes)), [
       ['url' => ReceiptLinks::signed(ReceiptLinks::REVIEW, $reviewId), 'label' => 'Ver revisión'], ['url' => ReceiptLinks::signed(ReceiptLinks::REVIEW_ACT, $actId), 'label' => 'Ver acta de la revisión'],
     ], 'Revisión antes de la desocupación del contrato #' . trim((string) ($saved['contrato'] ?? '')));
     $this->receiptOwnerEmail('revision', $saved, $ticket, ['url' => ReceiptLinks::signed(ReceiptLinks::REVIEW, $reviewId), 'label' => 'Consultar informe de inspección']);
@@ -788,6 +789,7 @@ trait HandlesReceiptActions
     $postId = (int) $this->correctiveReviewDigits($base['id_inmueble']);
     $pdo = $this->db->pdo();
     $notes = '';
+    $charge = ''; // El cobro va en el mensaje para quien registra, no en el aviso interno.
     try {
       $pdo->beginTransaction();
       $insert = $schema->filterTableData($table, $base + $input['columns'] + $links);
@@ -796,7 +798,7 @@ trait HandlesReceiptActions
       $this->receiptActApply($schema, $context, $actId, $input['columns'], $now, $nowSql, true);
       if ($this->receiptReceived($schema, $context, $actId, $input['columns'], $input['cession'], $postId, $now)) $notes .= ' El inmueble quedó Por publicar en el panel comercial.';
       $this->receiptHistory($schema, $context, $actor, $employeeId, $now, 'Se ha elaborado el acta de recibo #' . $actId . ' del inmueble de acuerdo al proceso de recibo. Se recibió el inmueble del arrendatario y se cerró el caso como inmueble recibido.', ['id_acta_recibo' => (string) $actId], 'Recibido', 'Su inmueble ha sido recibido del ex-arrendatario.');
-      $notes .= $this->receiptReport($schema, $context, self::$receiptActReportCategory, 'Se recibe el inmueble por parte del arrendatario y con el visto bueno del propietario.', ['id_acta_recibo' => (string) $actId], $base, $input['with_transport'], $actor, $employeeId, $now, $nowSql);
+      $notes .= $charge = $this->receiptReport($schema, $context, self::$receiptActReportCategory, 'Se recibe el inmueble por parte del arrendatario y con el visto bueno del propietario.', ['id_acta_recibo' => (string) $actId], $base, $input['with_transport'], $actor, $employeeId, $now, $nowSql);
       $pdo->commit();
     } catch (\Throwable $error) {
       if ($pdo->inTransaction()) $pdo->rollBack();
@@ -806,7 +808,7 @@ trait HandlesReceiptActions
     }
     $saved = $this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$actId]) ?: $insert + ['_ID' => $actId];
     $buttons = [['url' => ReceiptLinks::signed(ReceiptLinks::ACT, $actId), 'label' => 'Ver acta de recibo'], ['url' => ReceiptLinks::signed(ReceiptLinks::REVIEW, (int) $review['_ID']), 'label' => 'Ver revisión']];
-    $this->receiptNotify('acta_recibo_creada', $saved, $ticket, $actor, 'registró el acta de recibo #' . $actId . ': el inmueble fue recibido', $notes, $buttons, 'Inmueble #' . trim((string) ($saved['inmueble'] ?? '')) . ' recibido del contrato #' . trim((string) ($saved['contrato'] ?? '')));
+    $this->receiptNotify('acta_recibo_creada', $saved, $ticket, $actor, 'registró el acta de recibo #' . $actId . ': el inmueble fue recibido', trim(str_replace($charge, '', $notes)), $buttons, 'Inmueble #' . trim((string) ($saved['inmueble'] ?? '')) . ' recibido del contrato #' . trim((string) ($saved['contrato'] ?? '')));
     $this->receiptOwnerEmail('recibo', $saved, $ticket, ['url' => ReceiptLinks::signed(ReceiptLinks::REVIEW, (int) $review['_ID']), 'label' => 'Ver revisión antes de la desocupación']);
     $this->receiptTenantEmail($saved, $ticket);
     return ['message' => 'Acta de recibo #' . $actId . ' guardada. El caso quedó cerrado como Recibido.' . $notes . ' ' . $this->deliverySignatureAutoSend('acta_recibo', $saved, $ticket), 'review_id' => (string) $actId];

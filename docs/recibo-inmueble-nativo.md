@@ -132,7 +132,8 @@ acta de la revisión) **abren en otra pestaña**, para no perder el documento qu
   publicar, donde se publica de nuevo (como republicación) o se le cambia el estado. Uno vendido, desistido, vetado o
   No publicar no cambia. Vale para el acta de recibo y para el recibo con la aseguradora.
 - **Avisos internos** (*Acta de recibo registrada* y, en la entrega, *Acta de entrega registrada*): cada funcionario
-  configurado recibe el correo y, si tiene celular, un WhatsApp con la plantilla de avisos generales
+  configurado recibe el correo y, si tiene celular, un WhatsApp (sin el cobro: ese solo va en el mensaje de quien
+  registra) con la plantilla de avisos generales
   (`scm_notificacion_general_v1`: nombre, mensaje y firma `Nombre - Cargo - Cel.`), en la cola compartida
   (`HandlesInternalWhatsAppAlerts`). Sin funcionarios configurados en Notificaciones internas no sale ningún aviso.
 

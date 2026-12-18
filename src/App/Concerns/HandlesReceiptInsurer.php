@@ -199,6 +199,7 @@ trait HandlesReceiptInsurer
     $postId = (int) $this->correctiveReviewDigits($base['id_inmueble']);
     $pdo = $this->db->pdo();
     $note = '';
+    $toPublish = false;
     try {
       $pdo->beginTransaction();
       $insert = $schema->filterTableData($table, $base + $columns + $links);
@@ -231,7 +232,7 @@ trait HandlesReceiptInsurer
     }
     $saved = $this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$actId]) ?: $insert + ['_ID' => $actId];
     $actButton = ['url' => ReceiptLinks::signed(ReceiptLinks::ACT, $actId), 'label' => 'Ver acta de recibo'];
-    $this->receiptNotify('acta_recibo_creada', $saved, $ticket, $actor, 'registró el recibo con la aseguradora ' . $insurer . ' (acta manual #' . $actId . '): el inmueble fue recibido', trim($note), [$actButton], 'Inmueble #' . trim((string) ($saved['inmueble'] ?? '')) . ' recibido con la aseguradora del contrato #' . trim((string) ($saved['contrato'] ?? '')));
+    $this->receiptNotify('acta_recibo_creada', $saved, $ticket, $actor, 'registró el recibo con la aseguradora ' . $insurer . ' (acta manual #' . $actId . '): el inmueble fue recibido', $toPublish ? 'El inmueble quedó Por publicar en el panel comercial.' : '', [$actButton], 'Inmueble #' . trim((string) ($saved['inmueble'] ?? '')) . ' recibido con la aseguradora del contrato #' . trim((string) ($saved['contrato'] ?? '')));
     $this->receiptOwnerEmail('recibo', $saved, $ticket, $actButton);
     $this->receiptTenantEmail($saved, $ticket);
     return ['message' => 'Recibo con la aseguradora registrado (acta de recibo #' . $actId . '). El caso quedó cerrado como Recibido.' . $note, 'review_id' => (string) $actId];
