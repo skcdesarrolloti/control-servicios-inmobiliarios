@@ -37,10 +37,10 @@ final class DeliverySignature
    * acta de revisión antes de la desocupación y acta de recibo, docs/recibo-inmueble-nativo.md).
    */
   public const DOCS = [
-    'inventario' => ['label' => 'Inventario', 'title' => 'Inventario del inmueble', 'table' => 'jet_cct_inventario', 'article' => 'el inventario', 'subject' => 'del inventario', 'history' => 'id_inventario', 'process' => 'entrega'],
-    'acta' => ['label' => 'Acta de entrega', 'title' => 'Acta de entrega', 'table' => 'jet_cct_actas_de_entrega', 'article' => 'el acta de entrega', 'subject' => 'del acta de entrega', 'history' => 'id_acta_entrega', 'process' => 'entrega'],
-    'acta_revision' => ['label' => 'Acta de revisión antes de la desocupación', 'title' => 'Acta de revisión antes de la desocupación', 'table' => 'jet_cct_actas_revision_desocupacion', 'article' => 'el acta de revisión antes de la desocupación', 'subject' => 'del acta de revisión antes de la desocupación', 'history' => 'id_acta_revision', 'process' => 'recibo'],
-    'acta_recibo' => ['label' => 'Acta de recibo', 'title' => 'Acta de recibo', 'table' => 'jet_cct_actas_de_recibo', 'article' => 'el acta de recibo', 'subject' => 'del acta de recibo', 'history' => 'id_acta_recibo', 'process' => 'recibo'],
+    'inventario' => ['label' => 'Inventario', 'title' => 'Inventario del inmueble', 'table' => 'jet_cct_inventario', 'article' => 'el inventario', 'subject' => 'del inventario', 'history' => 'id_inventario', 'process' => 'entrega', 'feminine' => false, 'sent_event' => 'inventario_enviado_firma', 'signed_event' => 'inventario_firmado'],
+    'acta' => ['label' => 'Acta de entrega', 'title' => 'Acta de entrega', 'table' => 'jet_cct_actas_de_entrega', 'article' => 'el acta de entrega', 'subject' => 'del acta de entrega', 'history' => 'id_acta_entrega', 'process' => 'entrega', 'feminine' => true, 'sent_event' => 'acta_entrega_enviada_firma', 'signed_event' => 'acta_entrega_firmada'],
+    'acta_revision' => ['label' => 'Acta de revisión antes de la desocupación', 'title' => 'Acta de revisión antes de la desocupación', 'table' => 'jet_cct_actas_revision_desocupacion', 'article' => 'el acta de revisión antes de la desocupación', 'subject' => 'del acta de revisión antes de la desocupación', 'history' => 'id_acta_revision', 'process' => 'recibo', 'feminine' => true, 'sent_event' => 'acta_revision_enviada_firma', 'signed_event' => 'acta_revision_firmada'],
+    'acta_recibo' => ['label' => 'Acta de recibo', 'title' => 'Acta de recibo', 'table' => 'jet_cct_actas_de_recibo', 'article' => 'el acta de recibo', 'subject' => 'del acta de recibo', 'history' => 'id_acta_recibo', 'process' => 'recibo', 'feminine' => true, 'sent_event' => 'acta_recibo_enviada_firma', 'signed_event' => 'acta_recibo_firmada'],
   ];
   /** Plantillas de WhatsApp (Utilidad, es_CO) aprobadas en Meta: docs/crear-plantilla-whatsapp-firma-entrega.md. */
   public const WHATSAPP_INVITATION_TEMPLATE = 'scm_entrega_firma_v1';
@@ -339,7 +339,54 @@ final class DeliverySignature
       ]) > 0;
     }
     $this->mergeDelivery((int) $row['id'], 'invitation', $queued);
+    $this->notifySent($row, (bool) $id['resent'], $queued);
     return ['id' => (int) $row['id'], 'queued' => $queued, 'resent' => (bool) $id['resent']];
+  }
+
+  /**
+   * Aviso a los funcionarios de Notificaciones internas › «… enviado(a) a firma» de ese documento (sent_event): a quién se
+   * envió, por qué medio y si fue un reenvío. Un fallo aquí no deshace el envío.
+   * @param array<string,mixed> $row @param array<string,bool> $queued
+   */
+  private function notifySent(array $row, bool $resent, array $queued): void
+  {
+    try {
+      $doc = (string) $row['doc'];
+      $event = (string) (self::DOCS[$doc]['sent_event'] ?? '');
+      if ($event === '') return;
+      $recipients = [];
+      foreach (InternalNotificationRecipients::contactsForAction($this->db, $event) as $contact) {
+        $email = strtolower(trim((string) ($contact['email'] ?? '')));
+        if (filter_var($email, FILTER_VALIDATE_EMAIL)) $recipients[$email] = trim((string) ($contact['name'] ?? ''));
+      }
+      if ($recipients === []) return;
+      $payload = $this->payloadOf($row);
+      $recordId = (int) $row['record_id'];
+      $label = self::label($doc, $recordId);
+      $property = trim((string) ($payload['record']['inmueble'] ?? ''));
+      $contract = trim((string) ($payload['record']['contrato'] ?? ''));
+      $ticket = (string) ($payload['ticket']['label'] ?? '');
+      $sender = trim((string) ($payload['sender']['name'] ?? '')) ?: 'Un funcionario';
+      $sentBy = array_keys(array_filter($queued));
+      $by = $sentBy !== [] ? ' por ' . implode(' y ', array_map(static fn(string $c): string => $c === 'email' ? 'correo' : 'WhatsApp', $sentBy)) : '';
+      $sent = (self::DOCS[$doc]['feminine'] ?? false) ? ($resent ? 'reenviada' : 'enviada') : ($resent ? 'reenviado' : 'enviado');
+      $subject = $label . ' ' . $sent . ' a firma' . ($contract !== '' ? ' - contrato #' . $contract : '');
+      $queue = new EmailQueue($this->db);
+      foreach ($recipients as $email => $name) {
+        $content = '<p style="margin:0 0 16px;font-weight:600;">Apreciado(a) ' . EmailTemplate::e($name !== '' ? $name : 'Usuario') . ':</p>'
+          . '<p style="margin:0 0 14px;line-height:1.65;"><b>' . EmailTemplate::e($sender) . '</b> ' . ($resent ? 'reenvió' : 'envió') . ' ' . EmailTemplate::e(self::DOCS[$doc]['article'] . ' No. ' . $recordId) . ($property !== '' ? ' del inmueble <b>' . EmailTemplate::e($property) . '</b>' : '')
+          . ' a firma de <b>' . EmailTemplate::e((string) $row['signer_name']) . '</b> (' . EmailTemplate::e(mb_strtolower((string) $row['signer_role'])) . ', documento ' . EmailTemplate::e((string) $row['signer_document']) . ')' . EmailTemplate::e($by) . '.'
+          . ($resent ? ' El enlace anterior dejó de servir.' : '') . '</p>'
+          . '<p style="margin:0 0 14px;line-height:1.65;">Aún no está firmado: el aviso de la firma llega por aparte' . ($ticket !== '' ? '. Caso #' . EmailTemplate::e($ticket) : '') . '.</p>';
+        $queue->enqueue($email, $subject, EmailTemplate::render($subject, $content, ['buttons' => [['url' => $this->staffUrl((int) $row['id']), 'label' => 'Ver documento enviado']]]), [
+          'source_module' => self::DOCS[$doc]['process'] === 'recibo' ? 'recibo' : (['acta' => 'acta_entrega'][$doc] ?? 'inventario'), 'internal_action' => $event, 'internal_cc' => array_keys($recipients), 'destination_name' => $name,
+          'dedupe_key' => $event . ':' . (int) $row['id'] . ':' . $email,
+          'meta' => ['event' => $event, 'documento' => $doc, 'id' => $recordId, 'id_ticket' => $ticket],
+        ]);
+      }
+    } catch (\Throwable $error) {
+      error_log('[firma-entrega] aviso interno del envío #' . (int) ($row['id'] ?? 0) . ': ' . $error->getMessage());
+    }
   }
 
   /** @return array<string,mixed> */
@@ -635,8 +682,8 @@ final class DeliverySignature
       }
       $this->mergeDelivery((int) $row['id'], 'signed', $queued);
       $recipients = [];
-      // Notificaciones internas › Entregas o › Recibos: documento firmado.
-      $event = (self::DOCS[$doc]['process'] ?? 'entrega') === 'recibo' ? 'recibo_documento_firmado' : 'entrega_documento_firmado';
+      // Notificaciones internas › Entregas o › Recibos: «… firmado(a)» de ese documento (signed_event).
+      $event = (string) self::DOCS[$doc]['signed_event'];
       foreach (InternalNotificationRecipients::contactsForAction($this->db, $event) as $contact) {
         $email = strtolower(trim((string) ($contact['email'] ?? '')));
         if (filter_var($email, FILTER_VALIDATE_EMAIL)) $recipients[$email] = trim((string) ($contact['name'] ?? ''));
@@ -646,7 +693,7 @@ final class DeliverySignature
       if (filter_var($senderEmail, FILTER_VALIDATE_EMAIL)) $recipients[$senderEmail] ??= (string) ($payload['sender']['name'] ?? '');
       if ($recipients === []) return;
       $signature = json_decode((string) $row['signed_json'], true) ?: [];
-      $subject = $label . ' firmado' . (trim((string) ($payload['record']['contrato'] ?? '')) !== '' ? ' - contrato #' . trim((string) $payload['record']['contrato']) : '');
+      $subject = $label . ((self::DOCS[$doc]['feminine'] ?? false) ? ' firmada' : ' firmado') . (trim((string) ($payload['record']['contrato'] ?? '')) !== '' ? ' - contrato #' . trim((string) $payload['record']['contrato']) : '');
       $queue = new EmailQueue($this->db);
       foreach ($recipients as $email => $name) {
         $content = '<p style="margin:0 0 16px;font-weight:600;">Apreciado(a) ' . EmailTemplate::e($name !== '' ? $name : 'Usuario') . ':</p>'

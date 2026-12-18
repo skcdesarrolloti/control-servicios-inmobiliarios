@@ -37,6 +37,38 @@ un fallo no marca el evento como procesado. Las claves de deduplicación usan
 el registro fuente y la generación de la gestión. Una configuración vacía no
 acumula avisos históricos para enviarlos al seleccionar funcionarios después.
 
+## Entregas, recibos y créditos: un aviso por documento y momento
+
+Los grupos **Entregas de inmuebles** y **Recibos de inmuebles** están en el orden del
+proceso (1 · revisión, 2 · inventario o revisión, 3 · enviado a firma, 4 · firmado, …) y
+cada documento tiene su aviso propio de **enviado a firma** y de **firmado**
+(`DeliverySignature::DOCS[*]['sent_event'|'signed_event']`):
+
+| Documento | Enviado a firma | Firmado |
+| --- | --- | --- |
+| Inventario | `inventario_enviado_firma` | `inventario_firmado` |
+| Acta de entrega | `acta_entrega_enviada_firma` | `acta_entrega_firmada` |
+| Acta de revisión antes de la desocupación | `acta_revision_enviada_firma` | `acta_revision_firmada` |
+| Acta de recibo | `acta_recibo_enviada_firma` | `acta_recibo_firmada` |
+
+«Registrado» (crear la revisión, el inventario o el acta) es otro aviso: guardar el
+inventario no lo envía a firma; el acta de entrega, la revisión antes de la desocupación
+(con su acta) y el acta de recibo sí se envían solas al guardarlas, y ese envío sale en
+«… enviada a firma». El reenvío o cambio de firmante también avisa. Los casos de recibo
+(automático y desde el panel) quedaron al inicio de Recibos.
+
+En **Créditos a propietarios**, las listas por tipo (inmueble, reparaciones, libre
+inversión) reciben solo la solicitud y la decisión. Los documentos finales (carta de
+aprobación, pagarés firmados y plan de pagos, adjuntos) van a
+`credito_propietario_documentos` para los tres tipos. «Pagaré firmado» trae el PDF adjunto.
+
+Los eventos combinados anteriores (`entrega_documento_firmado`, `recibo_documento_firmado`)
+ya no existen. Mientras no se guarde Notificaciones internas, los eventos nuevos heredan sus
+funcionarios (`InternalNotificationRecipients::LEGACY_FALLBACKS`): los firmados, de la lista
+combinada; los documentos del crédito, de la unión de las tres listas y la del pagaré. Al
+guardar quedan escritos (aunque vacíos) y dejan de heredar. Los «enviado a firma» son nuevos
+y arrancan vacíos. Prueba: `tests/internal-notification-split-check.php`.
+
 Validación: `tests/internal-admin-connected-events-check.php` cubre los siete
 eventos, privacidad, CC, historial real, borradores, duplicados, fallos y reintentos
 con tablas temporales y proveedor inerte. `tests/internal-admin-events-calendar-check.cjs`

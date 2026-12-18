@@ -414,8 +414,18 @@ final class OwnerCreditPromissoryService
       $copies = InternalNotificationRecipients::emailsForAction($this->db, 'credito_propietario_pagare_firmado');
       if ($copies === []) return;
       $title = 'Pagaré No. ' . self::number((int) $row['id']) . ' firmado por ' . $row['owner_name'];
-      $details = $row['owner_name'] . ' (documento ' . $row['owner_document'] . ') firmó el pagaré en blanco y la carta de instrucciones' . ((int) $row['credit_id'] > 0 ? ', enviados con el crédito #' . (int) $row['credit_id'] : '') . '. Sus créditos aprobados ya pueden enviar la respuesta con los documentos.';
+      // El PDF firmado va adjunto: quien archiva o contabiliza el pagaré no necesita abrir el panel.
+      $attachments = [];
+      try {
+        $filename = 'pagare-' . self::number((int) $row['id']) . '-firmado.pdf';
+        $stored = OwnerCreditService::storeResponseFile($this->pdf($row), $filename);
+        $attachments[] = ['path' => $stored['path'], 'name' => $filename];
+      } catch (\Throwable $error) {
+        error_log('[owner-credit-promissory] adjunto del aviso interno: ' . $error->getMessage());
+      }
+      $details = $row['owner_name'] . ' (documento ' . $row['owner_document'] . ') firmó el pagaré en blanco y la carta de instrucciones' . ((int) $row['credit_id'] > 0 ? ', enviados con el crédito #' . (int) $row['credit_id'] : '') . '.' . ($attachments !== [] ? ' Va adjunto el PDF firmado.' : '') . ' Sus créditos aprobados ya pueden enviar la respuesta con los documentos.';
       (new EmailQueue($this->db))->enqueue($copies, $title, EmailTemplate::render($title, '<p>' . EmailTemplate::e($details) . '</p>', ['buttons' => [['url' => $this->staffUrl((int) $row['id']), 'label' => 'Ver pagaré firmado']]]), [
+        'payload' => $attachments !== [] ? ['attachments' => $attachments] : [],
         'source_module' => 'credito_propietario_pagare_firmado', 'internal_action' => 'credito_propietario_pagare_firmado', 'internal_cc' => $copies,
         'dedupe_key' => 'internal-admin:credito_propietario_pagare_firmado:' . (int) $row['id'], 'meta' => ['event' => 'credito_propietario_pagare_firmado'],
       ]);

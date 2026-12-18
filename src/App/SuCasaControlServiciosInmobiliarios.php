@@ -650,16 +650,6 @@ final class SuCasaControlServiciosInmobiliarios
             'description' => 'Recordatorios programados cuando se reporta que el arrendatario no realizará la salida.',
             'channel' => 'Email interno en cola',
           ],
-          'contrato_recibo_automatico' => [
-            'label' => 'Caso automático de recibo · 15 días',
-            'description' => 'Avisos internos al crear el recibo antes de la fecha fin del contrato.',
-            'channel' => 'Email interno en cola',
-          ],
-          'contrato_recibo_manual' => [
-            'label' => 'Caso de recibo creado desde el panel',
-            'description' => 'Cuando un funcionario crea un caso con tema Recibo de inmuebles desde Crear nuevo caso o desde Contratos. Incluye el aviso previo de revisión antes de la desocupación del inmueble.',
-            'channel' => 'Email interno en cola',
-          ],
           'hoja_cierre_creada' => [
             'label' => 'Hoja de cierre creada',
             'description' => 'Cuando un funcionario crea la hoja de cierre de negocio de un mandato, para la revisión de servicios públicos. Reemplaza los correos fijos del formulario de WordPress.',
@@ -721,24 +711,29 @@ final class SuCasaControlServiciosInmobiliarios
         'label' => 'Créditos a propietarios',
         'items' => [
           'credito_propietario_solicitado' => [
-            'label' => 'Créditos de inmueble',
-            'description' => 'Créditos de servicios públicos o cuotas de administración, registrados en el panel o por Guardian: la solicitud, la aprobación o el rechazo y la respuesta con los documentos adjuntos. También recibe los de las otras dos listas de créditos mientras no tengan funcionarios. El WhatsApp se activa en la configuración de créditos.',
+            'label' => '1 · Solicitud y decisión · créditos de inmueble',
+            'description' => 'Créditos de servicios públicos o cuotas de administración: avisa cuando se registra la solicitud (en el panel o por Guardian) y cuando se aprueba o se rechaza. No lleva los documentos finales: esos van en «Documentos del crédito aprobado». También recibe las solicitudes de las otras dos listas mientras no tengan funcionarios. El WhatsApp se activa en la configuración de créditos.',
             'channel' => 'Email y WhatsApp en cola',
           ],
           'credito_propietario_cotizacion' => [
-            'label' => 'Créditos de reparaciones y mantenimiento',
-            'description' => 'Créditos de reparaciones y mantenimiento, los que nacen de una cotización con financiación Sí y los registrados en el panel o por Guardian: la solicitud, la aprobación o el rechazo y la respuesta con los documentos adjuntos. El WhatsApp se activa en la configuración de créditos.',
+            'label' => '1 · Solicitud y decisión · reparaciones y mantenimiento',
+            'description' => 'Créditos de reparaciones y mantenimiento (los que nacen de una cotización con financiación Sí y los registrados en el panel o por Guardian): avisa cuando se registra la solicitud y cuando se aprueba o se rechaza. No lleva los documentos finales. El WhatsApp se activa en la configuración de créditos.',
             'channel' => 'Email y WhatsApp en cola',
           ],
           'credito_propietario_libre_inversion' => [
-            'label' => 'Créditos de libre inversión',
-            'description' => 'Créditos de libre inversión, registrados en el panel o por Guardian: la solicitud, la aprobación o el rechazo y la respuesta con los documentos adjuntos. El WhatsApp se activa en la configuración de créditos.',
+            'label' => '1 · Solicitud y decisión · libre inversión',
+            'description' => 'Créditos de libre inversión (registrados en el panel o por Guardian): avisa cuando se registra la solicitud y cuando se aprueba o se rechaza. No lleva los documentos finales. El WhatsApp se activa en la configuración de créditos.',
             'channel' => 'Email y WhatsApp en cola',
           ],
           'credito_propietario_pagare_firmado' => [
-            'label' => 'Pagaré firmado',
-            'description' => 'Cuando un propietario firma desde su enlace el pagaré en blanco y la carta de instrucciones. Se firma una sola vez por persona; con la firma, sus créditos aprobados envían la respuesta.',
+            'label' => '2 · Pagaré firmado',
+            'description' => 'Cuando un propietario firma desde su enlace el pagaré en blanco y la carta de instrucciones (una sola vez por persona). El correo trae adjunto el PDF del pagaré firmado.',
             'channel' => 'Email interno en cola',
+          ],
+          'credito_propietario_documentos' => [
+            'label' => '3 · Documentos del crédito aprobado',
+            'description' => 'Cuando se le envía (o reenvía) al propietario la respuesta del crédito aprobado: el correo trae adjuntos la carta de aprobación, los pagarés firmados y las condiciones con el plan de pagos. Sale para los tres tipos de crédito. Para quien deba archivar o contabilizar los documentos (por ejemplo, contabilidad). Con el WhatsApp a funcionarios activo, también los recibe por WhatsApp.',
+            'channel' => 'Email con adjuntos y WhatsApp en cola',
           ],
         ],
       ],
@@ -803,81 +798,121 @@ final class SuCasaControlServiciosInmobiliarios
         ],
       ],
       'entregas' => [
-        'label' => 'Entregas de inmuebles',
+        'label' => 'Entregas de inmuebles (en el orden del proceso)',
         'items' => [
           'revision_entrega_creada' => [
-            'label' => 'Revisión antes de la ocupación registrada',
-            'description' => 'Cuando se registra la revisión antes de la ocupación de un caso de entrega desde el panel (reemplaza el formulario de WordPress). También se avisa a quien la registró.',
+            'label' => '1 · Revisión antes de la ocupación registrada',
+            'description' => 'Cuando se registra la revisión antes de la ocupación de un caso de entrega desde el panel. También se avisa a quien la registró. No se envía a firma.',
             'channel' => 'Email interno en cola',
           ],
           'revision_entrega_actualizada' => [
-            'label' => 'Revisión antes de la ocupación editada',
-            'description' => 'Cuando se edita una revisión antes de la ocupación ya registrada. Solo reciben aviso los funcionarios seleccionados aquí.',
+            'label' => '1 · Revisión antes de la ocupación editada',
+            'description' => 'Cuando se edita una revisión antes de la ocupación ya registrada.',
             'channel' => 'Email interno en cola',
           ],
           'revision_entrega_eliminada' => [
-            'label' => 'Revisión antes de la ocupación eliminada',
-            'description' => 'Cuando se elimina la revisión antes de la ocupación de un caso de entrega. Se conserva en la papelera y se desvincula del caso, el contrato y el inventario.',
+            'label' => '1 · Revisión antes de la ocupación eliminada',
+            'description' => 'Cuando se elimina la revisión antes de la ocupación. Se conserva en la papelera y se desvincula del caso, el contrato y el inventario.',
             'channel' => 'Email interno en cola',
           ],
           'inventario_creado' => [
-            'label' => 'Inventario registrado',
-            'description' => 'Cuando se registra un inventario desde un caso de entrega (o el inventario anterior desde un caso de recibo). Incluye el cobro administrativo generado, si lo hubo.',
+            'label' => '2 · Inventario registrado',
+            'description' => 'Cuando se guarda un inventario desde un caso de entrega (o el inventario anterior desde un caso de recibo). Incluye el cobro administrativo, si lo hubo. Guardarlo no lo envía a firma: eso es «Inventario enviado a firma».',
             'channel' => 'Email interno en cola',
           ],
           'inventario_actualizado' => [
-            'label' => 'Inventario editado',
+            'label' => '2 · Inventario editado',
             'description' => 'Cuando se edita un inventario ya registrado, desde el caso o desde Proceso de entrega.',
             'channel' => 'Email interno en cola',
           ],
           'inventario_eliminado' => [
-            'label' => 'Inventario eliminado',
+            'label' => '2 · Inventario eliminado',
             'description' => 'Cuando se elimina un inventario y, si no estaba exportado ni pagado, su reporte administrativo.',
             'channel' => 'Email interno en cola',
           ],
+          'inventario_enviado_firma' => [
+            'label' => '3 · Inventario enviado a firma',
+            'description' => 'Cuando un funcionario envía o reenvía el inventario a quien recibe el inmueble (botones «Enviar a firma» y «Reenviar o cambiar firmante»). Dice a quién se envió y por qué medio. Todavía no está firmado.',
+            'channel' => 'Email interno en cola',
+          ],
+          'inventario_firmado' => [
+            'label' => '4 · Inventario firmado',
+            'description' => 'Cuando quien recibe el inmueble firma el inventario desde su enlace. El correo trae el botón al PDF firmado. Quien lo envió a firma también recibe el aviso.',
+            'channel' => 'Email interno en cola',
+          ],
           'acta_entrega_creada' => [
-            'label' => 'Acta de entrega registrada (inmueble entregado)',
-            'description' => 'Cuando se registra el acta de entrega desde el caso: el caso se cierra como Entregado, el inmueble queda Arrendado y se genera el cobro de la entrega. Cada funcionario recibe el correo y, si tiene celular, un WhatsApp (plantilla de avisos generales). Reemplaza las copias fijas del formulario de WordPress.',
+            'label' => '5 · Acta de entrega registrada (inmueble entregado)',
+            'description' => 'Cuando se registra el acta de entrega: el caso se cierra como Entregado, el inmueble queda Arrendado y se genera el cobro de la entrega. Cada funcionario recibe el correo y, si tiene celular, un WhatsApp. Al guardarla se envía sola a firma: ese envío avisa en «Acta de entrega enviada a firma».',
             'channel' => 'Correo y WhatsApp en cola',
           ],
           'acta_entrega_actualizada' => [
-            'label' => 'Acta de entrega editada',
+            'label' => '5 · Acta de entrega editada',
             'description' => 'Cuando se edita un acta de entrega ya registrada.',
             'channel' => 'Email interno en cola',
           ],
-          'entrega_documento_firmado' => [
-            'label' => 'Inventario o acta de entrega firmado',
-            'description' => 'Cuando quien recibe el inmueble firma desde su enlace el inventario o el acta de entrega. El correo trae el PDF firmado. Quien lo envió a firma también recibe el aviso.',
+          'acta_entrega_enviada_firma' => [
+            'label' => '6 · Acta de entrega enviada a firma',
+            'description' => 'Cuando el acta de entrega sale a firma de quien recibe el inmueble: sola al registrarla, o al reenviarla o cambiar el firmante. Dice a quién se envió y por qué medio. Todavía no está firmada.',
+            'channel' => 'Email interno en cola',
+          ],
+          'acta_entrega_firmada' => [
+            'label' => '7 · Acta de entrega firmada',
+            'description' => 'Cuando quien recibe el inmueble firma el acta de entrega desde su enlace. El correo trae el botón al PDF firmado. Quien la envió a firma también recibe el aviso.',
             'channel' => 'Email interno en cola',
           ],
         ],
       ],
       'recibos' => [
-        'label' => 'Recibos de inmuebles',
+        'label' => 'Recibos de inmuebles (en el orden del proceso)',
         'items' => [
+          'contrato_recibo_automatico' => [
+            'label' => '1 · Caso de recibo automático · 15 días',
+            'description' => 'Cuando el sistema crea el caso de recibo antes de la fecha fin del contrato, con el aviso previo de la revisión antes de la desocupación.',
+            'channel' => 'Email interno en cola',
+          ],
+          'contrato_recibo_manual' => [
+            'label' => '1 · Caso de recibo creado desde el panel',
+            'description' => 'Cuando un funcionario crea un caso con tema Recibo de inmuebles desde Crear nuevo caso o desde Contratos, con el aviso previo de la revisión antes de la desocupación.',
+            'channel' => 'Email interno en cola',
+          ],
           'revision_recibo_creada' => [
-            'label' => 'Revisión antes de la desocupación registrada',
-            'description' => 'Cuando se registra la revisión antes de la desocupación de un caso de recibo desde el panel (con su acta, que se envía a firma al arrendatario). Incluye el cobro administrativo generado. Reemplaza los correos fijos del formulario de WordPress.',
+            'label' => '2 · Revisión antes de la desocupación registrada',
+            'description' => 'Cuando se guarda la revisión antes de la desocupación (con su cobro administrativo). Al guardarla se crea su acta de revisión y se envía sola a firma al arrendatario: ese envío avisa en «Acta de revisión enviada a firma».',
             'channel' => 'Email interno en cola',
           ],
           'revision_recibo_actualizada' => [
-            'label' => 'Revisión antes de la desocupación editada',
+            'label' => '2 · Revisión antes de la desocupación editada',
             'description' => 'Cuando se edita una revisión antes de la desocupación ya registrada.',
             'channel' => 'Email interno en cola',
           ],
+          'acta_revision_enviada_firma' => [
+            'label' => '3 · Acta de revisión enviada a firma',
+            'description' => 'Cuando el acta de la revisión antes de la desocupación sale a firma del arrendatario (o su delegado): sola al registrar la revisión, o al reenviarla o cambiar el firmante. Dice a quién se envió y por qué medio. Todavía no está firmada.',
+            'channel' => 'Email interno en cola',
+          ],
+          'acta_revision_firmada' => [
+            'label' => '4 · Acta de revisión firmada',
+            'description' => 'Cuando el arrendatario (o su delegado) firma el acta de la revisión antes de la desocupación desde su enlace. Quien la envió a firma también recibe el aviso.',
+            'channel' => 'Email interno en cola',
+          ],
           'acta_recibo_creada' => [
-            'label' => 'Acta de recibo registrada (inmueble recibido)',
-            'description' => 'Cuando se registra el acta de recibo (o el recibo con la aseguradora): el caso se cierra como Recibido, el contrato queda Recibido, el inmueble queda Por publicar en el panel comercial y se genera el cobro del recibo. Cada funcionario recibe el correo y, si tiene celular, un WhatsApp (plantilla de avisos generales). Reemplaza las copias fijas del formulario de WordPress.',
+            'label' => '5 · Acta de recibo registrada (inmueble recibido)',
+            'description' => 'Cuando se registra el acta de recibo (o el recibo con la aseguradora): el caso se cierra como Recibido, el contrato queda Recibido, el inmueble queda Por publicar en el panel comercial y se genera el cobro del recibo. Cada funcionario recibe el correo y, si tiene celular, un WhatsApp. Al guardarla se envía sola a firma: ese envío avisa en «Acta de recibo enviada a firma».',
             'channel' => 'Correo y WhatsApp en cola',
           ],
           'acta_recibo_actualizada' => [
-            'label' => 'Acta de recibo editada',
+            'label' => '5 · Acta de recibo editada',
             'description' => 'Cuando se edita un acta de recibo ya registrada.',
             'channel' => 'Email interno en cola',
           ],
-          'recibo_documento_firmado' => [
-            'label' => 'Acta de revisión o de recibo firmada',
-            'description' => 'Cuando el arrendatario (o su delegado) firma desde su enlace el acta de la revisión antes de la desocupación o el acta de recibo. Quien la envió a firma también recibe el aviso.',
+          'acta_recibo_enviada_firma' => [
+            'label' => '6 · Acta de recibo enviada a firma',
+            'description' => 'Cuando el acta de recibo sale a firma del arrendatario (o su delegado): sola al registrarla, o al reenviarla o cambiar el firmante. Dice a quién se envió y por qué medio. Todavía no está firmada.',
+            'channel' => 'Email interno en cola',
+          ],
+          'acta_recibo_firmada' => [
+            'label' => '7 · Acta de recibo firmada',
+            'description' => 'Cuando el arrendatario (o su delegado) firma el acta de recibo desde su enlace. Quien la envió a firma también recibe el aviso.',
             'channel' => 'Email interno en cola',
           ],
         ],
@@ -919,7 +954,7 @@ final class SuCasaControlServiciosInmobiliarios
   private function internalNotificationSettingsConfig(): array
   {
     $raw = \SCM\Core\App::settings()->get('internal_admin_notifications', []);
-    return $this->sanitizeInternalNotificationSettings(is_array($raw) ? $raw : []);
+    return $this->sanitizeInternalNotificationSettings(\SCM\Support\InternalNotificationRecipients::withLegacyFallbacks(is_array($raw) ? $raw : []));
   }
 
   /** @param array<mixed> $raw @return array<string,array<int,string>> */

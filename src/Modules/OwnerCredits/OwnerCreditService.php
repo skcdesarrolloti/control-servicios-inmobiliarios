@@ -76,6 +76,8 @@ final class OwnerCreditService
   public const EVENT_REQUESTED = 'credito_propietario_solicitado';
   public const EVENT_REPAIR_REQUESTED = 'credito_propietario_cotizacion';
   public const EVENT_FREE_REQUESTED = 'credito_propietario_libre_inversion';
+  /** Documentos finales del crédito aprobado (carta, pagarés firmados y plan de pagos), para los tres tipos de crédito. */
+  public const EVENT_DOCUMENTS = 'credito_propietario_documentos';
   public const STAGES = ['solicitud' => 'Solicitud', 'estudio' => 'Estudio', 'firma' => 'Firma de documentos', 'respuesta' => 'Respuesta'];
   /** Plantillas de WhatsApp de la respuesta, con el PDF en el encabezado: una por documento, o una sola con todos unidos. */
   public const RESPONSE_TEMPLATES = [
@@ -1335,7 +1337,8 @@ final class OwnerCreditService
   /**
    * Respuesta de un crédito aprobado con sus documentos firmados: correo con la carta de aprobación, el pagaré firmado
    * y las condiciones con el plan de pagos adjuntos, y un WhatsApp por documento (la plantilla con encabezado de documento solo lleva un
-   * PDF). Los mismos documentos van a los funcionarios de la lista del crédito (creditEvent). Se puede reenviar.
+   * PDF). Los mismos documentos van a los funcionarios de Notificaciones internas › «Documentos del crédito aprobado»
+   * (EVENT_DOCUMENTS), sea cual sea el tipo de crédito. Se puede reenviar.
    * @return array{email:int,whatsapp:int,internal:int,internal_whatsapp:int,documents:list<string>}
    */
   public function sendResponse(int $id, array $actor): array
@@ -1400,7 +1403,7 @@ final class OwnerCreditService
           foreach ($whatsappDocuments as $index => $document) $queued['whatsapp'] += $this->responseWhatsapp((string) $recipient['phone'], $name, $document, $params($document, $name ?: 'Propietario'), 'owner-credit-response-wa:' . $id . ':' . $now . ':' . $index . $suffix, $id);
         }
       }
-      $staffEvent = $this->creditEvent($credit);
+      $staffEvent = self::EVENT_DOCUMENTS;
       $copies = InternalNotificationRecipients::emailsForAction($this->db, $staffEvent);
       if ($copies !== []) {
         $url = self::panelUrl($id);
@@ -1472,7 +1475,7 @@ final class OwnerCreditService
   }
 
   /** Guarda el PDF con nombre aleatorio: la ruta se adjunta al correo y el enlace firmado va al WhatsApp. @return array{path:string,url:string} */
-  private static function storeResponseFile(string $bytes, string $filename): array
+  public static function storeResponseFile(string $bytes, string $filename): array
   {
     $dir = (string) SCM_UPLOAD_PATH;
     if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) throw new \DomainException('No se pudo preparar la carpeta de los documentos del crédito.');
@@ -2712,7 +2715,8 @@ final class OwnerCreditService
   }
 
   /**
-   * Lista de "Notificaciones internas" del crédito según su destinación: recibe la solicitud, la decisión y la respuesta.
+   * Lista de "Notificaciones internas" del crédito según su destinación: recibe la solicitud y la decisión (los
+   * documentos finales van a EVENT_DOCUMENTS).
    * Si esa lista aún no tiene funcionarios va a la de inmueble, para que ningún crédito se quede sin aviso.
    */
   private function creditEvent(array $credit): string

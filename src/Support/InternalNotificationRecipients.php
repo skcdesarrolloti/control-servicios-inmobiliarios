@@ -12,6 +12,41 @@ final class InternalNotificationRecipients
 {
   public const SETTINGS_KEY = 'internal_admin_notifications';
 
+  /**
+   * Eventos que salieron de dividir uno anterior: mientras la configuración no se guarde con el evento nuevo, reciben a
+   * los funcionarios del anterior (o de la unión de varios), para que nadie deje de recibir lo que ya le llegaba. Al
+   * guardar Notificaciones internas el evento nuevo queda escrito (aunque sea vacío) y deja de heredar.
+   */
+  public const LEGACY_FALLBACKS = [
+    'inventario_firmado' => ['entrega_documento_firmado'],
+    'acta_entrega_firmada' => ['entrega_documento_firmado'],
+    'acta_revision_firmada' => ['recibo_documento_firmado'],
+    'acta_recibo_firmada' => ['recibo_documento_firmado'],
+    'credito_propietario_documentos' => ['credito_propietario_solicitado', 'credito_propietario_cotizacion', 'credito_propietario_libre_inversion', 'credito_propietario_pagare_firmado'],
+  ];
+
+  /**
+   * Configuración con los eventos nuevos que aún no se han guardado llenos desde sus eventos anteriores.
+   * @param array<mixed> $settings @return array<mixed>
+   */
+  public static function withLegacyFallbacks(array $settings): array
+  {
+    foreach (self::LEGACY_FALLBACKS as $action => $legacyActions) {
+      if (array_key_exists($action, $settings)) {
+        continue;
+      }
+      $ids = [];
+      foreach ($legacyActions as $legacy) {
+        foreach ((array) ($settings[$legacy] ?? []) as $id) {
+          $id = (string) ((int) $id);
+          if ($id !== '0') $ids[$id] = $id;
+        }
+      }
+      if ($ids !== []) $settings[$action] = array_values($ids);
+    }
+    return $settings;
+  }
+
   /** @return int[] */
   public static function idsForAction(Database $db, string $action): array
   {
@@ -21,7 +56,7 @@ final class InternalNotificationRecipients
     }
 
     $raw = self::settings($db)->get(self::SETTINGS_KEY, []);
-    $settings = is_array($raw) ? $raw : [];
+    $settings = self::withLegacyFallbacks(is_array($raw) ? $raw : []);
     $ids = [];
     foreach ((array) ($settings[$actionKey] ?? []) as $id) {
       $id = (int) $id;
