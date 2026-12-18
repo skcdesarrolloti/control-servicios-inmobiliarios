@@ -485,4 +485,32 @@ $publicSheet = $signService->publicSheet('acta', $actId, '<p>Contenido del acta<
 $assert(str_contains($publicSheet, 'class="scm-acta-receipt scm-delivery-doc"') && str_contains($publicSheet, 'ACTA DE ENTREGA #' . $actId) && str_contains($publicSheet, 'Firmado electrónicamente por') && str_contains($publicSheet, 'PISTA DE AUDITORÍA') && str_contains($publicSheet, 'Contenido del acta'), 'La vista pública del acta firmada sale en la hoja con su certificado.');
 $plainSheet = $signService->publicSheet('inventario', 999, '<p>x</p>');
 $assert(str_contains($plainSheet, 'INVENTARIO DEL INMUEBLE #999') && !str_contains($plainSheet, 'scm-acta-receipt-state') && !str_contains($plainSheet, 'PISTA DE AUDITORÍA'), 'Sin envío a firma: la hoja sin estado ni certificado.');
+
+// Firma el delegado escrito al enviar: queda como delegado del documento y del contrato que apunta a él (antes de la copia).
+$base = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega WHERE _ID = ?', [$actId]);
+$clone = ['_ID' => 7001, 'estado_firma' => '', 'firmante_nombre' => '', 'firmante_rol' => '', 'tiene_delegado' => 'Si', 'delegado' => 'Armando Viejo', 'cedula_delegado' => '111', 'correo_delegado' => 'viejo@example.test', 'celular_delegado' => '3000000000', 'id_contrato' => '796'] + $base;
+$db->insert('wp_jet_cct_actas_de_entrega', $clone);
+$pdo->exec("UPDATE wp_jet_cct_contratos_arrendamiento SET id_acta_entrega = '7001' WHERE _ID = 796");
+$_POST = ['firmante_nombre' => 'Carlos Nuevo', 'firmante_documento' => '1004281924', 'firmante_correo' => 'carlos@example.test', 'firmante_celular' => '3003501106', 'firmante_rol' => DeliverySignature::ROLE_DELEGATE, 'canales' => ['email']];
+$call('deliverySignatureSend', 'acta', $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega WHERE _ID = 7001'), $ticketRow);
+$cloneRow = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega WHERE _ID = 7001');
+$contractRow = $db->getRow('SELECT * FROM wp_jet_cct_contratos_arrendamiento WHERE _ID = 796');
+$assert($cloneRow['delegado'] === 'Carlos Nuevo' && $cloneRow['cedula_delegado'] === '1004281924' && $cloneRow['correo_delegado'] === 'carlos@example.test' && $cloneRow['celular_delegado'] === '3003501106' && $cloneRow['tiene_delegado'] === 'Si', 'El delegado escrito al reenviar queda en el acta.');
+$assert($contractRow['delegado'] === 'Carlos Nuevo' && $contractRow['documento_delegado'] === '1004281924' && $contractRow['celular_delegado'] === '3003501106', 'Y en el contrato que apunta a esa acta.');
+$assert(!$call('deliverySignatureStatus', 'acta', $cloneRow)['changed'], 'La copia que se firma ya lleva el delegado nuevo (no queda como editada).');
+$assert(str_contains((string) $db->getVar("SELECT respuesta FROM wp_jet_cct_historial_del_ticket WHERE id_acta_entrega = '7001' ORDER BY _ID DESC LIMIT 1"), 'Se actualizaron los datos del delegado en el acta de entrega #7001 y en el contrato'), 'Historial del cambio de delegado.');
+// Editar el delegado del acta después de enviarla: el reenvío ofrece el delegado del acta, no el firmante anterior.
+$pdo->exec("UPDATE wp_jet_cct_actas_de_entrega SET delegado = 'Carla Editada', cedula_delegado = '222333' WHERE _ID = 7001");
+$receiver = DeliverySignature::receiver($db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega WHERE _ID = 7001'));
+$assert($receiver['nombre'] === 'Carla Editada' && $receiver['documento'] === '222333' && $receiver['rol'] === DeliverySignature::ROLE_DELEGATE, 'Tras editar el acta se ofrece el delegado del acta.');
+$pdo->exec("UPDATE wp_jet_cct_actas_de_entrega SET tiene_delegado = 'No' WHERE _ID = 7001");
+$assert(DeliverySignature::receiver($db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega WHERE _ID = 7001'))['rol'] === DeliverySignature::ROLE_TENANT, 'Si ya no tiene delegado, se ofrece el arrendatario.');
+// Si el contrato apunta a otra acta, no se toca; firmar como arrendatario no cambia el delegado.
+$pdo->exec("UPDATE wp_jet_cct_contratos_arrendamiento SET id_acta_entrega = '1' WHERE _ID = 796");
+$_POST['firmante_nombre'] = 'Otro Delegado';
+$call('deliverySignatureSend', 'acta', $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega WHERE _ID = 7001'), $ticketRow);
+$assert($db->getVar('SELECT delegado FROM wp_jet_cct_actas_de_entrega WHERE _ID = 7001') === 'Otro Delegado' && $db->getVar('SELECT delegado FROM wp_jet_cct_contratos_arrendamiento WHERE _ID = 796') === 'Carlos Nuevo', 'Contrato de otra acta: no se toca.');
+$_POST = ['firmante_nombre' => 'Pedro Pérez', 'firmante_documento' => '123456', 'firmante_correo' => 'pedro@example.test', 'firmante_rol' => DeliverySignature::ROLE_TENANT, 'canales' => ['email']];
+$call('deliverySignatureSend', 'acta', $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega WHERE _ID = 7001'), $ticketRow);
+$assert($db->getVar('SELECT delegado FROM wp_jet_cct_actas_de_entrega WHERE _ID = 7001') === 'Otro Delegado', 'Firma el arrendatario: el delegado no cambia.');
 echo "delivery-signature-check: OK\n";

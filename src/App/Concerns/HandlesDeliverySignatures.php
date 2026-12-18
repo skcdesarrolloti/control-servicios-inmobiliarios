@@ -205,11 +205,15 @@ trait HandlesDeliverySignatures
     $receiver ??= DeliverySignature::receiverFromInput($_POST);
     $channels ??= array_values(array_filter((array) ($_POST['canales'] ?? ['email']), 'is_string'));
     $actor = $this->ticketCompletionActor();
+    // Si firma el delegado, sus datos quedan en el documento (y en el contrato) antes de tomar la copia que se firma.
+    $synced = $this->deliverySignatureSyncDelegate($doc, $row, $receiver);
+    $row = $synced['record'] + $row;
     $result = $this->deliverySignatureService()->send($doc, $row, $ticket, $receiver, $channels, $actor);
-    $label = $doc === 'acta' ? 'el acta de entrega #' . $id : 'el inventario #' . $id;
+    $label = DeliverySignature::DOCS[$doc]['article'] . ' #' . $id;
     $sentBy = array_keys(array_filter($result['queued']));
     $this->deliverySignatureHistory($doc, $id, $ticket, $actor, ($result['resent'] ? 'Se reenvió ' : 'Se envió ') . $label . ' a firma a ' . $receiver['nombre'] . ' (documento ' . $receiver['documento'] . ')' . ($sentBy !== [] ? ' por ' . implode(' y ', array_map(static fn(string $c): string => $c === 'email' ? 'correo' : 'WhatsApp', $sentBy)) : '') . '.'
-      . ($filled !== [] ? ' Estaban en «No asignado» y se tomaron del contrato: ' . implode(', ', array_map(static fn(string $k): string => ['contrato' => 'contrato', 'inmueble' => 'inmueble SIMI', 'registro_fotografico' => 'registro fotográfico'][$k] ?? $k, array_keys($filled))) . '.' : ''));
+      . ($filled !== [] ? ' Estaban en «No asignado» y se tomaron del contrato: ' . implode(', ', array_map(static fn(string $k): string => ['contrato' => 'contrato', 'inmueble' => 'inmueble SIMI', 'registro_fotografico' => 'registro fotográfico'][$k] ?? $k, array_keys($filled))) . '.' : '')
+      . ($synced['record'] !== [] ? ' Se actualizaron los datos del delegado en ' . $label . ($synced['contract'] ? ' y en el contrato' : '') . '.' : ''));
     if ($sentBy === []) {
       return ['message' => 'Quedó listo para firma, pero no se pudo encolar el mensaje a ' . $receiver['nombre'] . '. Revisa su correo o celular y reenvíalo.'];
     }
@@ -249,9 +253,48 @@ trait HandlesDeliverySignatures
     if ($this->deliverySignatureService()->void($doc, $id, $note, $actor) === null) {
       throw new \DomainException('Este documento no tiene un envío a firma pendiente.');
     }
-    $label = $doc === 'acta' ? 'el acta de entrega #' . $id : 'el inventario #' . $id;
+    $label = DeliverySignature::DOCS[$doc]['article'] . ' #' . $id;
     $this->deliverySignatureHistory($doc, $id, $ticket, $actor, 'Se anuló el envío a firma de ' . $label . '. Motivo: ' . $note);
     return ['message' => 'Envío a firma anulado: el enlace de quien firma dejó de servir.'];
+  }
+
+  /** Columna del contrato que apunta a cada documento: solo se toca el contrato si este documento es el suyo. */
+  private const DELIVERY_SIGNATURE_CONTRACT_LINK = ['inventario' => 'id_inventario', 'acta' => 'id_acta_entrega', 'acta_revision' => 'id_acta_revision_desocupacion', 'acta_recibo' => 'id_acta_recibo'];
+
+  /**
+   * Firma el delegado: el nombre, documento, correo y celular escritos al enviar quedan como delegado del documento (y del
+   * contrato, si apunta a este documento), igual que si se hubiera editado. Si firma el arrendatario no se toca nada.
+   * @param array<string,mixed> $row @param array{nombre:string,documento:string,correo:string,celular:string,rol:string} $receiver
+   * @return array{record:array<string,string>,contract:bool}
+   */
+  private function deliverySignatureSyncDelegate(string $doc, array $row, array $receiver): array
+  {
+    if ($receiver['rol'] !== DeliverySignature::ROLE_DELEGATE) return ['record' => [], 'contract' => false];
+    $delegate = ['tiene_delegado' => 'Si', 'delegado' => $receiver['nombre'], 'cedula_delegado' => $receiver['documento'], 'correo_delegado' => $receiver['correo'], 'celular_delegado' => $receiver['celular']];
+    $same = true;
+    foreach ($delegate as $key => $value) $same = $same && trim((string) ($row[$key] ?? '')) === $value;
+    if ($same) return ['record' => [], 'contract' => false];
+    $id = (int) $row['_ID'];
+    $schema = new SchemaInspector($this->db);
+    $table = $this->db->table(DeliverySignature::DOCS[$doc]['table']);
+    $record = $schema->filterTableData($table, $delegate);
+    if ($record === []) return ['record' => [], 'contract' => false];
+    $this->db->update($table, $record + $schema->filterTableData($table, ['cct_modified' => date('Y-m-d H:i:s')]), ['_ID' => $id]);
+    $contract = false;
+    $contractId = (int) $this->correctiveReviewDigits($row['id_contrato'] ?? '');
+    $contracts = $this->db->table('jet_cct_contratos_arrendamiento');
+    $link = self::DELIVERY_SIGNATURE_CONTRACT_LINK[$doc] ?? '';
+    if ($contractId > 0 && $link !== '' && $schema->tableExists($contracts) && $schema->columnExists($contracts, $link)) {
+      $linked = (string) $this->db->getVar("SELECT `{$link}` FROM `{$contracts}` WHERE `_ID` = ? LIMIT 1", [$contractId]);
+      if ((int) $this->correctiveReviewDigits($linked) === $id) {
+        $update = $schema->filterTableData($contracts, ['tiene_delegado' => 'Si', 'delegado' => $receiver['nombre'], 'documento_delegado' => $receiver['documento'], 'correo_delegado' => $receiver['correo'], 'celular_delegado' => $receiver['celular'], 'cct_modified' => date('Y-m-d H:i:s')]);
+        if ($update !== []) {
+          $this->db->update($contracts, $update, ['_ID' => $contractId]);
+          $contract = true;
+        }
+      }
+    }
+    return ['record' => $record, 'contract' => $contract];
   }
 
   /** @param array<string,mixed> $ticket @param array<string,mixed> $actor */

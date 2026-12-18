@@ -11,7 +11,10 @@ eSignatures (que nunca llegó a usarse: ningún documento se envió por ahí). F
    ambos). Arriba se ven siempre los datos del arrendatario (nombre, documento, correo y celular), aunque firme el
    delegado; al cambiar «Quien firma» se llenan los del arrendatario o los del delegado del registro (y se recupera lo que
    ya se había escrito). Vale para el inventario, el acta de entrega, el acta de revisión antes de la desocupación y el
-   acta de recibo. **El acta se envía sola al crearla** (`deliveryActSendToSign`): al delegado si tiene, si no al arrendatario del
+   acta de recibo. Si firma el **delegado**, lo que se escribe (nombre, documento, correo, celular) queda como delegado
+   del documento y del contrato, si el contrato apunta a ese documento (`deliverySignatureSyncDelegate`), antes de tomar
+   la copia que se firma; queda en el historial. Si después se edita el delegado del documento, el reenvío ofrece el del
+   documento, no el firmante anterior. Si firma el arrendatario, el delegado no se toca. **El acta se envía sola al crearla** (`deliveryActSendToSign`): al delegado si tiene, si no al arrendatario del
    acta, por correo y WhatsApp, y queda en el historial. Si sus datos no sirven para firmar (p. ej. documento de menos de 4
    dígitos) el acta queda guardada igual y el mensaje dice que se envíe desde **Enviar a firma**.
 2. A quien firma le llega un **enlace personal** (`entrega-firma.php?id=…&token=…`, token HMAC, vence en 30 días). Abre el

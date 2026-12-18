@@ -125,16 +125,19 @@ final class DeliverySignature
   }
 
   /**
-   * Quien recibe y firma: el firmante guardado (si se cambió) o, si no, el delegado (cuando tiene) o el arrendatario.
+   * Quien recibe y firma. Si ya se envió: el arrendatario como se escribió al enviarlo, o el delegado del documento (sus
+   * datos se guardan en el documento al enviarlo y se pueden editar después, así que mandan los del documento; si ya no
+   * tiene delegado, el arrendatario). Si no se ha enviado: el delegado (cuando tiene) o el arrendatario.
    * @param array<string,mixed> $row @return array{nombre:string,documento:string,correo:string,celular:string,rol:string}
    */
   public static function receiver(array $row): array
   {
     $t = static fn(string $key): string => trim((string) preg_replace('/\s+/u', ' ', (string) ($row[$key] ?? '')));
-    if ($t('firmante_nombre') !== '') {
-      return ['nombre' => $t('firmante_nombre'), 'documento' => $t('firmante_documento'), 'correo' => $t('firmante_correo'), 'celular' => $t('firmante_celular'), 'rol' => $t('firmante_rol') === self::ROLE_DELEGATE ? self::ROLE_DELEGATE : self::ROLE_TENANT];
-    }
     $delegate = self::delegate($row);
+    if ($t('firmante_nombre') !== '' && $t('firmante_rol') !== self::ROLE_DELEGATE) {
+      return ['nombre' => $t('firmante_nombre'), 'documento' => $t('firmante_documento'), 'correo' => $t('firmante_correo'), 'celular' => $t('firmante_celular'), 'rol' => self::ROLE_TENANT];
+    }
+    if ($t('firmante_nombre') !== '' && $delegate['nombre'] === '') return self::tenant($row) + ['rol' => self::ROLE_TENANT];
     if ($delegate['nombre'] !== '') return $delegate + ['rol' => self::ROLE_DELEGATE];
     return self::tenant($row) + ['rol' => self::ROLE_TENANT];
   }
