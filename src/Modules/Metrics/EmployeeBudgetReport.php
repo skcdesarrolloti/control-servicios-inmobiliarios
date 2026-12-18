@@ -284,13 +284,13 @@ final class EmployeeBudgetReport
   }
 
   /**
-   * Token de este panel para la API de Reportes gerenciales (REPORTES_API_TOKEN en .env; en Reportes va en
-   * REPORTES_API_TOKENS de su config.php). Sin token, el pedido sale como antes.
+   * Token de la API de Reportes gerenciales (REPORTES_API_TOKEN en .env): es un solo token, el mismo de REPORTES_API_TOKEN
+   * en el config.php de Reportes y de reportes_token en cartera. Sin token, el pedido sale como antes.
    * @return array<int,string>
    */
   private static function apiHeaders(): array
   {
     $token = trim((string) (getenv('REPORTES_API_TOKEN') ?: ($_ENV['REPORTES_API_TOKEN'] ?? '')));
-    return $token !== '' ? ['X-Reportes-Token: ' . $token] : [];
+    return $token !== '' ? ['X-Reportes-Token: ' . $token, 'X-Reportes-Cliente: panel inmobiliario'] : [];
   }
 }
