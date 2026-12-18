@@ -206,3 +206,25 @@
 .scm-inapp p { margin: 0 0 10px; }
 .scm-inapp .scm-inapp-open { display: inline-block; margin: 2px 0 10px; padding: 10px 18px; border-radius: 6px; background: #10264a; color: #fff; font-weight: 700; text-decoration: none; }
 @media print { .scm-inapp { display: none !important; } }
+
+/* Paso a paso de la firma con código (SCM\Support\SigningSteps): 1. pedir el código, 2. escribirlo, 3. confirmar y firmar. */
+.scm-sign-guide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; counter-reset: none; }
+.scm-sign-guide li { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--acta-border); border-radius: 10px; background: #fff; color: var(--acta-muted); font-size: 13px; font-weight: 600; line-height: 1.3; }
+.scm-sign-guide li span { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--acta-surface); color: var(--acta-ink); font-weight: 700; }
+.scm-sign-guide li.is-current { border-color: var(--acta-ink); color: var(--acta-ink); box-shadow: 0 0 0 1px var(--acta-ink) inset; }
+.scm-sign-guide li.is-current span { background: var(--acta-ink); color: #fff; }
+.scm-sign-guide li.is-done { color: #166534; border-color: #bbf7d0; background: #f0fdf4; }
+.scm-sign-guide li.is-done span { background: #16a34a; color: #fff; font-size: 0; }
+.scm-sign-guide li.is-done span::after { content: "✓"; font-size: 14px; }
+.scm-sign-step[hidden], .scm-sign-link[hidden] { display: none !important; }
+.scm-acta .scm-sign-step h3 { display: flex; align-items: center; gap: 10px; margin-top: 0; }
+.scm-sign-step-number { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: var(--acta-ink); color: #fff; font-size: 15px; font-weight: 700; }
+form[data-acta-sign-form] > .scm-sign-step { border: 1px solid var(--acta-border); background: #fff; padding: 16px; margin: 16px 0; border-radius: 10px; }
+.scm-acta-record.scm-sign-step.is-done { background: var(--acta-surface); }
+.scm-acta-record.scm-sign-step.is-done .scm-sign-step-number { background: #16a34a; }
+.scm-acta .scm-sign-link { display: inline-block; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--acta-ink); font: 600 14px/1.4 system-ui, sans-serif; text-decoration: underline; cursor: pointer; }
+.scm-sign-step [data-acta-otp-status]:empty { display: none; }
+@media (max-width: 560px) {
+  .scm-sign-guide { grid-template-columns: 1fr; }
+}
+@media print { .scm-sign-guide, .scm-sign-step { display: none !important; } }

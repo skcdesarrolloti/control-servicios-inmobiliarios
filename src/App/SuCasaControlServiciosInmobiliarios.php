@@ -842,7 +842,7 @@ final class SuCasaControlServiciosInmobiliarios
           ],
           'acta_entrega_creada' => [
             'label' => '5 · Acta de entrega registrada (inmueble entregado)',
-            'description' => 'Cuando se registra el acta de entrega: el caso se cierra como Entregado, el inmueble queda Arrendado y se genera el cobro de la entrega. Cada funcionario recibe el correo y, si tiene celular, un WhatsApp. Al guardarla se envía sola a firma: ese envío avisa en «Acta de entrega enviada a firma».',
+            'description' => 'Cuando se registra el acta de entrega: el caso se cierra como Entregado, el inmueble queda Arrendado y se genera el cobro de la entrega. Cada funcionario recibe el correo y, si tiene celular, un WhatsApp. Al guardarla se envía sola a firma: ese envío avisa en «Acta de entrega enviada a firma». Además, el consultor de entrega del caso recibe siempre su aviso por correo y WhatsApp (no hace falta agregarlo aquí).',
             'channel' => 'Correo y WhatsApp en cola',
           ],
           'acta_entrega_actualizada' => [

@@ -119,6 +119,68 @@
   var codeStatus = document.querySelector("[data-acta-otp-status]");
   var channelSelect = document.querySelector("[data-acta-otp-channel]");
   var signStatus = form.querySelector("[data-acta-sign-status]");
+  var submitButton = form.querySelector('button[type="submit"]');
+  var submitLabel = submitButton ? submitButton.textContent : "";
+
+  // Paso a paso (SCM\Support\SigningSteps): el paso 2 (código) aparece al pedir el código o con «Ya tengo un código»; el
+  // paso 3 (datos y firma) al escribir los 6 dígitos. Sin JavaScript se ve todo.
+  var stepCode = form.querySelector('[data-sign-step="2"]');
+  var stepSign = form.querySelector('[data-sign-step="3"]');
+  var stepRequest = document.querySelector('[data-sign-step="1"]');
+  var haveCode = document.querySelector("[data-acta-have-code]");
+  var currentStep = 1;
+  var codeKey = form.getAttribute("data-acta-remember") ? "scm-firma-codigo:" + form.getAttribute("data-acta-remember") : "";
+  function showStep(step, scroll) {
+    if (!stepCode || !stepSign) return;
+    currentStep = Math.max(currentStep, step);
+    stepCode.hidden = currentStep < 2;
+    stepSign.hidden = currentStep < 3;
+    if (stepRequest) stepRequest.classList.toggle("is-done", currentStep >= 2);
+    if (haveCode) haveCode.hidden = currentStep >= 2;
+    document.querySelectorAll("[data-sign-guide-step]").forEach(function (item) {
+      var number = Number(item.getAttribute("data-sign-guide-step"));
+      item.classList.toggle("is-done", number < currentStep);
+      item.classList.toggle("is-current", number === currentStep);
+      if (number === currentStep) item.setAttribute("aria-current", "step"); else item.removeAttribute("aria-current");
+    });
+    var target = currentStep >= 3 ? stepSign : currentStep === 2 ? stepCode : null;
+    if (scroll && target && typeof target.scrollIntoView === "function") target.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function rememberCodeRequested() {
+    var store = rememberStore();
+    if (codeKey && store) { try { store.setItem(codeKey, String(Date.now())); } catch (error) {} }
+  }
+  function codeRecentlyRequested() {
+    var store = rememberStore();
+    if (!codeKey || !store) return false;
+    try { return Date.now() - Number(store.getItem(codeKey) || 0) < 10 * 60 * 1000; } catch (error) { return false; }
+  }
+  function codeReady() {
+    var field = form.elements.otp_code;
+    return !!field && /^\d{6}$/.test(String(field.value || "").trim());
+  }
+  if (stepCode && stepSign) {
+    // Ya se pidió un código vigente (el servidor lo dice al volver a abrir el enlace, o este equipo lo recuerda), o hubo un
+    // error al firmar sin JavaScript: se sigue desde ahí.
+    var serverError = document.querySelector(".scm-acta-notice[role=alert]");
+    var alreadySent = !!(codeStatus && String(codeStatus.textContent || "").trim()) || codeRecentlyRequested();
+    showStep(serverError ? 3 : alreadySent ? (codeReady() ? 3 : 2) : 1, false);
+    if (haveCode) {
+      haveCode.addEventListener("click", function () {
+        showStep(2, true);
+        if (form.elements.otp_code) form.elements.otp_code.focus();
+      });
+    }
+    if (form.elements.otp_code) {
+      form.elements.otp_code.addEventListener("input", function () {
+        var field = form.elements.otp_code;
+        var digits = String(field.value || "").replace(/\D/g, "").slice(0, 6);
+        if (field.value !== digits) field.value = digits;
+        if (codeReady()) showStep(3, true);
+      });
+    }
+  }
+
   var feedbackDialog = null;
   var feedbackTitle = null;
   var feedbackMessage = null;
@@ -244,6 +306,8 @@
       try {
         var result = await request(data);
         if (codeStatus) codeStatus.textContent = result.message;
+        rememberCodeRequested();
+        showStep(2, true);
         if (form.elements.otp_code) form.elements.otp_code.focus();
       } catch (error) {
         var text = error.name === "AbortError"
@@ -252,6 +316,8 @@
         if (codeStatus) {
           codeStatus.textContent = text;
         }
+        // Si el código ya se había enviado (o no se confirmó el envío), puede que ya le haya llegado: se muestra el paso 2.
+        if (/^Ya te enviamos un código/.test(text) || error.name === "AbortError") showStep(2, false);
         showFeedback({
           title: /^Ya te enviamos un código/.test(text) ? "Código ya enviado" : "No se pudo enviar el código",
           message: text,
@@ -361,7 +427,7 @@
       busy = false;
       if (button) {
         button.disabled = false;
-        button.textContent = "Firmar acta y cerrar caso";
+        button.textContent = submitLabel || "Firmar";
       }
       if (codeButton) codeButton.disabled = false;
       form.removeAttribute("aria-busy");

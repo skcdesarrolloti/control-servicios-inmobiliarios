@@ -513,4 +513,13 @@ $assert($db->getVar('SELECT delegado FROM wp_jet_cct_actas_de_entrega WHERE _ID 
 $_POST = ['firmante_nombre' => 'Pedro Pérez', 'firmante_documento' => '123456', 'firmante_correo' => 'pedro@example.test', 'firmante_rol' => DeliverySignature::ROLE_TENANT, 'canales' => ['email']];
 $call('deliverySignatureSend', 'acta', $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega WHERE _ID = 7001'), $ticketRow);
 $assert($db->getVar('SELECT delegado FROM wp_jet_cct_actas_de_entrega WHERE _ID = 7001') === 'Otro Delegado', 'Firma el arrendatario: el delegado no cambia.');
+
+// Aviso al consultor de entrega del caso: correo y WhatsApp con el inmueble, el arrendatario y el enlace del acta.
+$consultantTicket = ['_ID' => 900, 'consultor_entrega' => 'Mónica Acuña', 'consultor_entrega_correo' => 'Monica@Example.test', 'consultor_entrega_celular' => '310 754 5514'];
+$staffActor = ['name' => 'Funcionario QA', 'email' => 'qa@example.test', 'phone' => '3000000001', 'cargo' => 'Coordinador'];
+$notice = $call('deliveryActConsultantMessage', $actId, $actRow, $consultantTicket, $staffActor);
+$assert(is_array($notice) && $notice['email'] === 'monica@example.test' && $notice['phone'] === '310 754 5514' && str_contains($notice['subject'], 'Inmueble #' . $actRow['inmueble'] . ' entregado') && str_contains($notice['html'], 'Eres el consultor de entrega') && str_contains($notice['html'], 'Ver acta de entrega') && str_contains($notice['whatsapp'], 'ya fue entregado al arrendatario ' . $actRow['arrendatario']) && str_contains($notice['whatsapp'], 'acta-entrega.php') && !str_contains($notice['whatsapp'], "\n"), 'Aviso al consultor con el inmueble, el arrendatario y el enlace del acta.');
+$assert($call('deliveryActConsultantMessage', $actId, $actRow, ['consultor_entrega' => 'Mónica', 'consultor_entrega_correo' => 'qa@example.test'], $staffActor) === null, 'Si el consultor registró el acta, no se le avisa.');
+$assert($call('deliveryActConsultantMessage', $actId, $actRow, ['consultor_entrega' => '', 'consultor_entrega_correo' => 'x@example.test'], $staffActor) === null && $call('deliveryActConsultantMessage', $actId, $actRow, ['consultor_entrega' => 'Sin datos', 'consultor_entrega_correo' => 'no-es-correo', 'consultor_entrega_celular' => '123'], $staffActor) === null, 'Sin consultor o sin correo ni celular válidos, no hay aviso.');
+$assert($call('deliveryActConsultantNotice', $actId, $actRow, ['consultor_entrega' => 'Mónica', 'consultor_entrega_correo' => 'qa@example.test'], $staffActor) === ['email' => 0, 'whatsapp' => 0], 'Sin aviso no se encola nada.');
 echo "delivery-signature-check: OK\n";

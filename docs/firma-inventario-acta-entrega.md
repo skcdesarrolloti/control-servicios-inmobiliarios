@@ -32,7 +32,10 @@ eSignatures (que nunca llegó a usarse: ningún documento se envió por ahí). F
    ya se envió (y hasta qué hora vale) y el nombre y el documento escritos quedan guardados en su teléfono
    (`data-acta-remember`, se borran al firmar). El aviso y el texto del código salen de `SCM\Support\InAppBrowser` (estilos
    `.scm-inapp` en `ticket-completion.css`), que también usa el acta de satisfacción (`ticket-acta.php`).
-3. Pide un **código de 6 dígitos** al contacto guardado (correo, o WhatsApp con la plantilla de código del acta de
+3. La firma va **paso a paso** (`SCM\Support\SigningSteps`, igual en el acta de satisfacción y el pagaré): 1. pide el
+   código, 2. lo escribe, 3. confirma sus datos y firma. Cada paso aparece cuando termina el anterior: el código al
+   pedirlo (o con «Ya tengo un código», si lo pidió en otro equipo) y la firma al escribir los 6 dígitos; al volver a
+   abrir el enlace con un código vigente sigue en el paso 2. Sin JavaScript se ve todo. Pide un **código de 6 dígitos** al contacto guardado (correo, o WhatsApp con la plantilla de código del acta de
    satisfacción). Vence en 10 minutos; máximo 5 solicitudes y 5 intentos fallidos por hora. Solo se guarda su HMAC.
 4. Escribe su **nombre** exactamente como aparece, su **número de documento** (debe coincidir; se ignoran puntos, espacios
    y el tipo "CC") y acepta expresamente.
@@ -165,7 +168,11 @@ Al crear (en una transacción), como hacía el JetForm y sus hooks:
   `mes_preventiva` (+1 año) desde la fecha de entrega.
 
 Después se encolan el aviso interno **Acta de entrega registrada** (Notificaciones internas › Entregas) y el correo al
-propietario (inmueble entregado, con revisión, inventario, registro fotográfico y portal). Editar el acta actualiza el
+propietario (inmueble entregado, con revisión, inventario, registro fotográfico y portal). También se avisa al
+**consultor de entrega del caso** (`consultor_entrega`, con su correo y celular del caso) por correo y WhatsApp (plantilla
+de avisos generales `scm_notificacion_general_v1`): el inmueble que cerró ya se entregó, con el arrendatario, la fecha y el
+enlace del acta (`deliveryActConsultantNotice`). No se le avisa si él mismo registró el acta, ni se le repite el correo si
+ya está configurado en **Acta de entrega registrada**. Editar el acta actualiza el
 contrato y los meses, avisa con **Acta de entrega editada** y, si ya estaba enviada a firma, marca que hay que reenviarla.
 El hook `entregar-inmueble` ya no existe y no se portó.
 

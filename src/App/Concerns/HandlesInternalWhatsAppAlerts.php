@@ -39,12 +39,7 @@ trait HandlesInternalWhatsAppAlerts
     try {
       $ids = array_map('strval', $this->internalNotificationRecipientsForAction($event));
       if ($ids === []) return 0;
-      $queue = (new SharedNotificationsBridge($this->db))->queue();
-      if ($queue === null) return 0;
       $selected = array_fill_keys($ids, true);
-      $clean = static fn(string $value, int $max): string => mb_substr(trim((string) preg_replace('/\s+/u', ' ', $value)), 0, $max, 'UTF-8');
-      $text = $clean($message, 900);
-      $signature = $clean(self::internalWhatsAppSignature($actor), 200);
       $phones = [];
       $queued = 0;
       foreach ($this->internalNotificationFuncionarioOptions() as $staff) {
@@ -52,21 +47,36 @@ trait HandlesInternalWhatsAppAlerts
         $phone = CompletionPolicy::phone((string) ($staff['phone'] ?? ''));
         if ($phone === '' || isset($phones[$phone])) continue;
         $phones[$phone] = true;
-        $name = $clean((string) ($staff['name'] ?? '') ?: 'Funcionario', 80);
-        $id = $queue->enqueueWhatsAppOfficialTemplate($phone, AdministrativeNotificationsService::DEFAULT_WHATSAPP_TEMPLATE, [[
-          'type' => 'body',
-          'parameters' => [['type' => 'text', 'text' => $name], ['type' => 'text', 'text' => $text], ['type' => 'text', 'text' => $signature]],
-        ]], [
-          'project_code' => 'control-servicios-inmobiliarios', 'source_module' => $module, 'internal_action' => $event,
-          'destination_name' => $name, 'template_language' => 'es_CO', 'max_attempts' => 5,
-          'message_text' => $text, 'dedupe_key' => $dedupe . ':whatsapp:' . $phone, 'meta' => ['event' => $event],
-        ]);
-        if ((int) $id > 0) $queued++;
+        $queued += $this->generalWhatsApp($phone, (string) ($staff['name'] ?? '') ?: 'Funcionario', $message, $actor, $event, $dedupe, $module) ? 1 : 0;
       }
       return $queued;
     } catch (\Throwable $error) {
       error_log('[aviso-interno-whatsapp] ' . $event . ': ' . $error->getMessage());
       return 0;
     }
+  }
+
+  /**
+   * Un WhatsApp con la plantilla de avisos generales (nombre, mensaje en una línea y firma de quien registra) a un celular.
+   * @param array<string,mixed> $actor
+   */
+  private function generalWhatsApp(string $phone, string $name, string $message, array $actor, string $event, string $dedupe, string $module): bool
+  {
+    $phone = CompletionPolicy::phone($phone);
+    if ($phone === '') return false;
+    $queue = (new SharedNotificationsBridge($this->db))->queue();
+    if ($queue === null) return false;
+    $clean = static fn(string $value, int $max): string => mb_substr(trim((string) preg_replace('/\s+/u', ' ', $value)), 0, $max, 'UTF-8');
+    $text = $clean($message, 900);
+    $name = $clean($name, 80) ?: 'Funcionario';
+    $id = $queue->enqueueWhatsAppOfficialTemplate($phone, AdministrativeNotificationsService::DEFAULT_WHATSAPP_TEMPLATE, [[
+      'type' => 'body',
+      'parameters' => [['type' => 'text', 'text' => $name], ['type' => 'text', 'text' => $text], ['type' => 'text', 'text' => $clean(self::internalWhatsAppSignature($actor), 200)]],
+    ]], [
+      'project_code' => 'control-servicios-inmobiliarios', 'source_module' => $module, 'internal_action' => $event,
+      'destination_name' => $name, 'template_language' => 'es_CO', 'max_attempts' => 5,
+      'message_text' => $text, 'dedupe_key' => $dedupe . ':whatsapp:' . $phone, 'meta' => ['event' => $event],
+    ]);
+    return (int) $id > 0;
   }
 }

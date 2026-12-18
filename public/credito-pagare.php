@@ -108,16 +108,15 @@ try {
         . '<p class="scm-acta-notice">Firma únicamente si leíste el pagaré y la carta de instrucciones y estás de acuerdo. El pagaré queda en blanco y respalda los créditos que tomes con el Pasaporte SuCasa: lo firmas una sola vez.</p>'
         . ($formError !== '' ? '<p role="alert" class="scm-acta-notice">' . $escape($formError) . '</p>' : '')
         . '<noscript><p class="scm-acta-notice">Activa JavaScript para solicitar el código y firmar.</p></noscript>'
-        . '<div class="scm-acta-record"><h3>1. Solicita tu código de verificación</h3><label>Recibir código por<select data-acta-otp-channel>' . $options . '</select></label><button type="button" class="scm-acta-button scm-acta-secondary" data-acta-request-code' . ($options === '' ? ' disabled' : '') . '>Solicitar código</button><p role="status" aria-live="polite" data-acta-otp-status>' . $escape($otpStatus) . '</p><p class="scm-acta-help">Vence en 10 minutos. Máximo 5 solicitudes y 5 intentos incorrectos por hora.</p></div>'
+        . \SCM\Support\SigningSteps::guide() . \SCM\Support\SigningSteps::codeRequest($options, $otpStatus)
         . '<form method="post" data-acta-sign-form data-acta-remember="credito-pagare-' . (int) $row['id'] . '" data-acta-busy-title="Guardando tu firma" data-acta-busy-text="Estamos generando el PDF firmado del pagaré. No cierres esta página.">'
-        . '<h3>2. Confirma tus datos y firma</h3>'
         . '<input type="hidden" name="_csrf_token" value="' . $escape($csrf) . '"><input type="hidden" name="document_hash" value="' . $escape($row['payload_hash']) . '">'
+        . \SCM\Support\SigningSteps::codeField() . \SCM\Support\SigningSteps::signOpen('Confirma tus datos y firma', 'Revisa tu nombre, escribe tu número de documento sin puntos y acepta.')
         . '<label>Nombre completo *<input name="signature_name" required maxlength="190" autocomplete="name" data-acta-remember-field value="' . $escape(is_string($_POST['signature_name'] ?? null) ? $_POST['signature_name'] : $debtor['name']) . '"></label>'
         . '<p class="scm-acta-help">Escribe exactamente: <strong>' . $escape($debtor['name']) . '</strong>. Ese nombre será tu firma electrónica.</p>'
         . '<label>Número de documento *<input name="document" required maxlength="40" inputmode="numeric" autocomplete="off" data-acta-remember-field value="' . $escape(is_string($_POST['document'] ?? null) ? $_POST['document'] : '') . '"></label>'
-        . '<label>Código de 6 dígitos *<input name="otp_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required></label>'
         . '<label class="scm-acta-check"><input type="checkbox" name="accepted" value="1" required><span>' . $escape(OwnerCreditPromissoryDocument::CONSENT) . '</span></label>'
-        . '<button type="submit" class="scm-acta-button">Firmar pagaré y carta de instrucciones</button><p role="alert" aria-live="assertive" data-acta-sign-status></p></form></section>';
+        . '<button type="submit" class="scm-acta-button">Firmar pagaré y carta de instrucciones</button>' . \SCM\Support\SigningSteps::close() . '<p role="alert" aria-live="assertive" data-acta-sign-status></p></form></section>';
     } elseif ($staff && $row['status'] === 'pendiente') {
       $form = '<p class="scm-acta-notice">Vista interna de consulta. La firma la hace el deudor desde su enlace personal, con su nombre, su documento y el código enviado a su contacto.</p>';
     }

@@ -441,17 +441,16 @@ final class CompletionView
     return '<section><h2>Revisar y firmar</h2><p class="scm-acta-notice">Firma únicamente si estás conforme con los daños, las soluciones y las observaciones descritas. Si algo no corresponde, no firmes y contacta a la inmobiliaria. ' . (($act['_closes_case'] ?? true) ? 'Esta firma cerrará el caso.' : 'Esta firma deja recibido a satisfacción este trabajo.') . '</p>'
       . ($error !== '' ? '<p role="alert" class="scm-acta-notice">' . self::e($error) . '</p>' : '')
       . '<noscript><p class="scm-acta-notice">Activa JavaScript para solicitar el código y registrar la firma.</p></noscript>'
-      . '<div class="scm-acta-record"><h3>1. Solicita tu código de verificación</h3><label>Recibir código por<select data-acta-otp-channel>' . $options . '</select></label><button type="button" class="scm-acta-button scm-acta-secondary" data-acta-request-code' . (!$channels ? ' disabled' : '') . '>Solicitar código</button><p role="status" aria-live="polite" data-acta-otp-status>' . self::e($otpStatus) . '</p><p class="scm-acta-help">Vence en 10 minutos. Máximo 5 solicitudes y 5 intentos incorrectos por hora.</p></div>'
+      . \SCM\Support\SigningSteps::guide() . \SCM\Support\SigningSteps::codeRequest($channels ? $options : '', $otpStatus)
       . '<form method="post" data-acta-sign-form data-acta-remember="ticket-acta-' . (int) ($act['id'] ?? 0) . '">'
-      . '<h3>2. Confirma tu nombre y firma</h3>'
       . '<input type="hidden" name="_csrf_token" value="' . self::e($csrf) . '">'
       . '<input type="hidden" name="document_hash" value="' . self::e($act['payload_hash']) . '">'
       . '<input type="hidden" name="consent_version" value="3">'
+      . \SCM\Support\SigningSteps::codeField() . \SCM\Support\SigningSteps::signOpen('Confirma tu nombre y firma', 'Revisa que tu nombre esté escrito tal como se indica y acepta.')
       . '<label>Nombre completo *<input name="signature_name" required maxlength="160" autocomplete="name" data-acta-remember-field placeholder="' . self::e($payload['signer']['name']) . '" value="' . self::e(is_string($submitted['signature_name'] ?? null) ? $submitted['signature_name'] : (string) $payload['signer']['name']) . '"></label>'
       . '<p class="scm-acta-help">Escribe exactamente: <strong>' . self::e($payload['signer']['name']) . '</strong>. Ese nombre será tu firma electrónica.</p>'
-      . '<label>Código de 6 dígitos *<input name="otp_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required></label>'
       . '<label class="scm-acta-check"><input type="checkbox" name="accepted" value="1" required><span>' . self::e(CompletionPolicy::TYPED_OTP_CONSENT) . '</span></label>'
-      . '<button type="submit" class="scm-acta-button">' . (($act['_closes_case'] ?? true) ? 'Firmar acta y cerrar caso' : 'Firmar acta') . '</button><p role="alert" aria-live="assertive" data-acta-sign-status></p></form></section>';
+      . '<button type="submit" class="scm-acta-button">' . (($act['_closes_case'] ?? true) ? 'Firmar acta y cerrar caso' : 'Firmar acta') . '</button>' . \SCM\Support\SigningSteps::close() . '<p role="alert" aria-live="assertive" data-acta-sign-status></p></form></section>';
   }
 
   public static function signatureSvg(array $strokes): string

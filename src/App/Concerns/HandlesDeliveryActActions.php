@@ -418,6 +418,7 @@ trait HandlesDeliveryActActions
     $saved = $this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$actId]) ?: $row;
     $this->deliveryActNotify('acta_entrega_creada', $actId, $saved, $ticket, $actor, trim(str_replace($charge, '', $notes)));
     $this->deliveryActOwnerEmail($actId, $saved, $ticket, $branch);
+    $this->deliveryActConsultantNotice($actId, $saved, $ticket, $actor);
     return ['message' => 'Acta de entrega #' . $actId . ' guardada. El caso quedó cerrado como Entregado.' . $notes . ' ' . $this->deliveryActSendToSign($saved, $ticket), 'review_id' => (string) $actId];
   }
 
@@ -698,6 +699,75 @@ trait HandlesDeliveryActActions
       error_log('[acta-entrega] notificaciones ' . $event . ' #' . $actId . ': ' . $error->getMessage());
       return 0;
     }
+  }
+
+  /**
+   * Aviso al consultor de entrega del caso (consultor_entrega, con su correo y celular): el inmueble que cerró ya se
+   * entregó. Correo y WhatsApp (plantilla de avisos generales) en cola. No se le envía si él mismo registró el acta, ni
+   * el correo si ya lo recibe como funcionario configurado en «Acta de entrega registrada».
+   * @param array<string,mixed> $row @param array<string,mixed> $ticket @param array<string,mixed> $actor
+   * @return array{email:int,whatsapp:int}
+   */
+  private function deliveryActConsultantNotice(int $actId, array $row, array $ticket, array $actor): array
+  {
+    $sent = ['email' => 0, 'whatsapp' => 0];
+    try {
+      $notice = $this->deliveryActConsultantMessage($actId, $row, $ticket, $actor);
+      if ($notice === null) return $sent;
+      $event = 'acta_entrega_consultor';
+      $configured = array_map(static fn(array $item): string => mb_strtolower((string) ($item['email'] ?? ''), 'UTF-8'), $this->correctiveReviewInternalEmailRecipients('acta_entrega_creada'));
+      if ($notice['email'] !== '' && !in_array($notice['email'], $configured, true)) {
+        $sent['email'] = (new \SCM\Support\EmailQueue($this->db))->enqueue($notice['email'], $notice['subject'], $notice['html'], [
+          'source_module' => 'acta_entrega', 'internal_action' => $event, 'destination_name' => $notice['name'],
+          'dedupe_key' => $event . ':' . $actId . ':' . $notice['email'], 'payload' => ['reply_to' => (string) ($actor['email'] ?? '')],
+          'meta' => ['event' => $event, 'id_acta_entrega' => $actId, 'id_ticket' => (string) ($ticket['_ID'] ?? ''), 'contrato' => trim((string) ($row['contrato'] ?? '')), 'actor' => (string) ($actor['name'] ?? '')],
+        ]) > 0 ? 1 : 0;
+      }
+      if ($notice['phone'] !== '') {
+        $sent['whatsapp'] = $this->generalWhatsApp($notice['phone'], $notice['name'], $notice['whatsapp'], $actor, $event, $event . ':' . $actId, 'entrega') ? 1 : 0;
+      }
+    } catch (\Throwable $error) {
+      error_log('[acta-entrega] aviso al consultor #' . $actId . ': ' . $error->getMessage());
+    }
+    return $sent;
+  }
+
+  /**
+   * Destinatario y textos del aviso al consultor de entrega, o null si el caso no tiene consultor con correo o celular, o
+   * si el consultor es quien registró el acta.
+   * @param array<string,mixed> $row @param array<string,mixed> $ticket @param array<string,mixed> $actor
+   * @return array{name:string,email:string,phone:string,subject:string,html:string,whatsapp:string}|null
+   */
+  private function deliveryActConsultantMessage(int $actId, array $row, array $ticket, array $actor): ?array
+  {
+    $text = static fn(array $source, string $key): string => trim((string) preg_replace('/\s+/u', ' ', (string) ($source[$key] ?? '')));
+    $name = $text($ticket, 'consultor_entrega');
+    $email = mb_strtolower($text($ticket, 'consultor_entrega_correo'), 'UTF-8');
+    $phone = $text($ticket, 'consultor_entrega_celular');
+    if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) $email = '';
+    if (strlen((string) preg_replace('/\D+/', '', $phone)) < 10) $phone = '';
+    if ($name === '' || ($email === '' && $phone === '')) return null;
+    $digits = static fn(string $value): string => substr((string) preg_replace('/\D+/', '', $value), -10);
+    $actorEmail = mb_strtolower(trim((string) ($actor['email'] ?? '')), 'UTF-8');
+    if (($email !== '' && $email === $actorEmail) || ($phone !== '' && $digits($phone) === $digits((string) ($actor['phone'] ?? '')))) return null;
+    $actorName = trim((string) ($actor['name'] ?? '')) ?: 'Un funcionario';
+    $property = $text($row, 'inmueble');
+    $contract = $text($row, 'contrato');
+    $address = $text($row, 'direccion');
+    $tenant = $text($row, 'arrendatario');
+    $date = DeliveryDate::long($row['fecha_entrega'] ?? '');
+    $url = self::signedDeliveryActPublicUrl($actId);
+    $what = 'el inmueble ' . $property . ($contract !== '' ? ' (contrato #' . $contract . ')' : '') . ($address !== '' ? ', ' . $address . ',' : '');
+    $e = static fn(string $value): string => \SCM\Support\EmailTemplate::e($value);
+    $subject = 'Inmueble #' . $property . ' entregado' . ($contract !== '' ? ' del contrato #' . $contract : '');
+    $content = '<p style="margin:0 0 16px;font-weight:600;">Apreciado(a) ' . $e($name) . ':</p>'
+      . '<p style="margin:0 0 14px;line-height:1.65;">Te contamos que <b>' . $e($what) . '</b> ya fue entregado al arrendatario' . ($tenant !== '' ? ' <b>' . $e($tenant) . '</b>' : '') . ($date !== '' ? ' el ' . $e($date) : '') . '. Eres el consultor de entrega de este caso.</p>'
+      . '<p style="margin:0;line-height:1.65;"><b>' . $e($actorName) . '</b> registró el acta de entrega #' . $actId . '. Puedes consultarla con el botón.</p>';
+    return [
+      'name' => $name, 'email' => $email, 'phone' => $phone, 'subject' => $subject,
+      'html' => \SCM\Support\EmailTemplate::render($subject, $content, ['buttons' => [['url' => $url, 'label' => 'Ver acta de entrega']]]),
+      'whatsapp' => 'Te contamos que ' . $what . ' ya fue entregado al arrendatario' . ($tenant !== '' ? ' ' . $tenant : '') . ($date !== '' ? ' el ' . $date : '') . '. Eres el consultor de entrega de este caso. ' . $actorName . ' registró el acta de entrega #' . $actId . '. Consúltala aquí: ' . $url,
+    ];
   }
 
   /**
