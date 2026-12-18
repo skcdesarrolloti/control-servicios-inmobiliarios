@@ -153,10 +153,18 @@ trait HandlesDeliverySignatures
     ];
     $field = static fn(string $name, string $text, string $value, string $type = 'text', string $extra = ''): string => '<label class="scm-esign-field"><span>' . $text . '</span><input type="' . $type . '" name="' . $name . '" value="' . $h($value) . '"' . $extra . '></label>';
     $delegate = $receiver['rol'] === DeliverySignature::ROLE_DELEGATE;
-    return '<form class="scm-esign-form" data-esign-form data-esign-operation="sign_send" data-esign-mode="' . $h($mode) . '" novalidate>'
+    // El arrendatario se muestra siempre, firme él o su delegado; al cambiar «Quien firma» se llenan sus datos o los del delegado.
+    $tenant = DeliverySignature::tenant($row);
+    $delegateData = DeliverySignature::delegate($row);
+    $person = static fn(array $p): string => $h((string) json_encode($p, JSON_UNESCAPED_UNICODE));
+    $tenantItem = static fn(string $text, string $value): string => '<div><dt>' . $text . '</dt><dd>' . ($value !== '' ? $h($value) : '<em>Sin dato</em>') . '</dd></div>';
+    return '<form class="scm-esign-form" data-esign-form data-esign-operation="sign_send" data-esign-mode="' . $h($mode) . '" data-esign-tenant="' . $person($tenant) . '" data-esign-delegate="' . $person($delegateData) . '" novalidate>'
       . '<h3>' . $h($titles[$mode] ?? $titles['send']) . ' · ' . $h($label) . ' #' . $h($id) . '</h3>'
       . '<p class="scm-inv-hint">' . $h($notes[$mode] ?? $notes['send']) . '</p>'
       . '<input type="hidden" name="review_id" value="' . $h($id) . '">'
+      . '<section class="scm-esign-tenant" aria-label="Datos del arrendatario"><h4>Arrendatario</h4><dl>'
+      . $tenantItem('Nombre', $tenant['nombre']) . $tenantItem('Documento', $tenant['documento']) . $tenantItem('Correo', $tenant['correo']) . $tenantItem('Celular', $tenant['celular'])
+      . '</dl></section>'
       . '<fieldset class="scm-esign-role"><legend>Quien firma</legend>'
       . '<label><input type="radio" name="firmante_rol" value="' . $h(DeliverySignature::ROLE_TENANT) . '"' . ($delegate ? '' : ' checked') . '> Arrendatario</label>'
       . '<label><input type="radio" name="firmante_rol" value="' . $h(DeliverySignature::ROLE_DELEGATE) . '"' . ($delegate ? ' checked' : '') . '> Delegado del arrendatario</label>'

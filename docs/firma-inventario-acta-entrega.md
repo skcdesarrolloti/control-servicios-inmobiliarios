@@ -8,7 +8,10 @@ eSignatures (que nunca llegó a usarse: ningún documento se envió por ahí). F
 
 1. Desde el caso, en el inventario o en el acta: **Enviar a firma**. Se elige quién firma (arrendatario o su delegado;
    nombre, **documento obligatorio**, correo y celular) y por dónde le llega el enlace (correo, WhatsApp o
-   ambos). **El acta se envía sola al crearla** (`deliveryActSendToSign`): al delegado si tiene, si no al arrendatario del
+   ambos). Arriba se ven siempre los datos del arrendatario (nombre, documento, correo y celular), aunque firme el
+   delegado; al cambiar «Quien firma» se llenan los del arrendatario o los del delegado del registro (y se recupera lo que
+   ya se había escrito). Vale para el inventario, el acta de entrega, el acta de revisión antes de la desocupación y el
+   acta de recibo. **El acta se envía sola al crearla** (`deliveryActSendToSign`): al delegado si tiene, si no al arrendatario del
    acta, por correo y WhatsApp, y queda en el historial. Si sus datos no sirven para firmar (p. ej. documento de menos de 4
    dígitos) el acta queda guardada igual y el mensaje dice que se envíe desde **Enviar a firma**.
 2. A quien firma le llega un **enlace personal** (`entrega-firma.php?id=…&token=…`, token HMAC, vence en 30 días). Abre el

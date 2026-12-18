@@ -134,10 +134,24 @@ final class DeliverySignature
     if ($t('firmante_nombre') !== '') {
       return ['nombre' => $t('firmante_nombre'), 'documento' => $t('firmante_documento'), 'correo' => $t('firmante_correo'), 'celular' => $t('firmante_celular'), 'rol' => $t('firmante_rol') === self::ROLE_DELEGATE ? self::ROLE_DELEGATE : self::ROLE_TENANT];
     }
-    if (strcasecmp($t('tiene_delegado'), 'Si') === 0 && $t('delegado') !== '') {
-      return ['nombre' => $t('delegado'), 'documento' => $t('cedula_delegado'), 'correo' => $t('correo_delegado'), 'celular' => $t('celular_delegado'), 'rol' => self::ROLE_DELEGATE];
-    }
-    return ['nombre' => $t('arrendatario'), 'documento' => $t('cedula_arrendatario'), 'correo' => $t('correo_arrendatario'), 'celular' => $t('celular_arrendatario'), 'rol' => self::ROLE_TENANT];
+    $delegate = self::delegate($row);
+    if ($delegate['nombre'] !== '') return $delegate + ['rol' => self::ROLE_DELEGATE];
+    return self::tenant($row) + ['rol' => self::ROLE_TENANT];
+  }
+
+  /** Datos del arrendatario del registro (se muestran siempre en el envío a firma). @param array<string,mixed> $row @return array{nombre:string,documento:string,correo:string,celular:string} */
+  public static function tenant(array $row): array
+  {
+    $t = static fn(string $key): string => trim((string) preg_replace('/\s+/u', ' ', (string) ($row[$key] ?? '')));
+    return ['nombre' => $t('arrendatario'), 'documento' => $t('cedula_arrendatario'), 'correo' => $t('correo_arrendatario'), 'celular' => $t('celular_arrendatario')];
+  }
+
+  /** Delegado del registro (vacío si no tiene). @param array<string,mixed> $row @return array{nombre:string,documento:string,correo:string,celular:string} */
+  public static function delegate(array $row): array
+  {
+    $t = static fn(string $key): string => trim((string) preg_replace('/\s+/u', ' ', (string) ($row[$key] ?? '')));
+    if (strcasecmp($t('tiene_delegado'), 'Si') !== 0 || $t('delegado') === '') return ['nombre' => '', 'documento' => '', 'correo' => '', 'celular' => ''];
+    return ['nombre' => $t('delegado'), 'documento' => $t('cedula_delegado'), 'correo' => $t('correo_delegado'), 'celular' => $t('celular_delegado')];
   }
 
   /**

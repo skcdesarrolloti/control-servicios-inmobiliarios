@@ -5892,6 +5892,36 @@
     function bindSignatureForm(form) {
       if (form._scmSignBound) return;
       form._scmSignBound = true;
+      // Al cambiar «Quien firma» se llenan los datos del arrendatario o del delegado (y se recupera lo que ya escribieron).
+      var signerKeys = ["nombre", "documento", "correo", "celular"];
+      var signerMemo = {};
+      function signerData(attr) {
+        try {
+          return JSON.parse(form.getAttribute(attr) || "{}") || {};
+        } catch (error) {
+          return {};
+        }
+      }
+      var currentRole = (form.querySelector("[name=firmante_rol]:checked") || {}).value || "";
+      form.querySelectorAll("[name=firmante_rol]").forEach(function (radio) {
+        radio.addEventListener("change", function () {
+          if (!radio.checked || radio.value === currentRole) return;
+          var saved = {};
+          signerKeys.forEach(function (key) {
+            var input = form.querySelector("[name=firmante_" + key + "]");
+            saved[key] = input ? input.value : "";
+          });
+          signerMemo[currentRole] = saved;
+          currentRole = radio.value;
+          var next = signerMemo[currentRole] || signerData(/DELEGADO/.test(currentRole) ? "data-esign-delegate" : "data-esign-tenant");
+          signerKeys.forEach(function (key) {
+            var input = form.querySelector("[name=firmante_" + key + "]");
+            if (input) input.value = next[key] || "";
+          });
+          var first = form.querySelector("[name=firmante_nombre]");
+          if (first && !first.value) first.focus();
+        });
+      });
       form.addEventListener("submit", function (event) {
         event.preventDefault();
         var name = form.querySelector("[name=firmante_nombre]");

@@ -280,6 +280,11 @@ $actId = (int) $actRow['_ID'];
 $ticketRow = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 900');
 $signForm = $call('renderDeliverySignatureForm', 'acta', $actRow, 'send');
 $assert(str_contains($signForm, 'value="Pedro Pérez"') && str_contains($signForm, 'name="firmante_documento" value="1234567"') && str_contains($signForm, 'value="email" checked') && str_contains($signForm, 'Lo envía: <strong>Funcionario QA</strong>'), 'Formulario de firma con el arrendatario, su documento, el canal y quien lo envía.');
+// El arrendatario se muestra siempre, aunque firme el delegado; el formulario lleva los datos de ambos para cambiar de firmante.
+$delegateForm = $call('renderDeliverySignatureForm', 'acta', ['tiene_delegado' => 'Si', 'delegado' => 'Carla Delegada', 'cedula_delegado' => '7654321', 'correo_delegado' => 'carla@example.test', 'celular_delegado' => '3009998888'] + $actRow, 'resend');
+$assert(str_contains($delegateForm, 'class="scm-esign-tenant"') && str_contains($delegateForm, '<dd>Pedro Pérez</dd>') && str_contains($delegateForm, '<dd>1234567</dd>') && str_contains($delegateForm, 'name="firmante_nombre" value="Carla Delegada"') && str_contains($delegateForm, 'data-esign-tenant="{&quot;nombre&quot;:&quot;Pedro Pérez&quot;') && str_contains($delegateForm, 'data-esign-delegate="{&quot;nombre&quot;:&quot;Carla Delegada&quot;'), 'Con delegado firmante se ven igual los datos del arrendatario.');
+$assert(DeliverySignature::delegate(['tiene_delegado' => 'No', 'delegado' => 'X'])['nombre'] === '', 'Sin «tiene delegado» no hay delegado.');
+if (getenv('DELIVERY_EMIT_SIGN_FORM')) file_put_contents((string) getenv('DELIVERY_EMIT_SIGN_FORM'), $delegateForm);
 try {
   $_POST = ['firmante_nombre' => 'Pedro Pérez', 'firmante_documento' => '', 'firmante_correo' => 'pedro@example.test', 'canales' => ['email']];
   $call('deliverySignatureSend', 'acta', $actRow, $ticketRow);

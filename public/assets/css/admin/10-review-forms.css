@@ -251,12 +251,21 @@
 .scm-esign-form h3 { margin: 0; }
 .scm-esign-role { display: flex; flex-wrap: wrap; gap: 8px 18px; border: 0; padding: 0; margin: 0; }
 .scm-esign-role legend { font-weight: 700; margin-bottom: 6px; }
-.scm-esign-role label { display: inline-flex; align-items: center; gap: 6px; }
+.scm-esign-form .scm-esign-role label { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; }
+/* El radio y el check son controles pequeños: la regla general de campos del acta (.scm-acta input) no los estira. */
+.scm-esign-form .scm-esign-role input:is([type="radio"], [type="checkbox"]) { display: inline-block; flex: 0 0 auto; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; border-radius: 50%; accent-color: #1e3c76; }
+.scm-esign-form .scm-esign-role input[type="checkbox"] { border-radius: 4px; }
+.scm-esign-tenant { padding: 12px 14px; border: 1px solid var(--rv-line, #dbe3ef); border-radius: 12px; background: #f6f8fa; }
+.scm-esign-tenant h4 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #061d49; }
+.scm-esign-tenant dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0; }
+.scm-esign-tenant dt { font-size: 12px; font-weight: 600; color: var(--rv-muted, #5a6a85); }
+.scm-esign-tenant dd { margin: 2px 0 0; font-size: 14px; color: #061d49; overflow-wrap: anywhere; }
+.scm-esign-tenant em { color: var(--rv-muted, #94a3b8); font-style: normal; }
 .scm-esign-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .scm-esign-field { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
 .scm-esign-field input { padding: 9px 10px; border: 1px solid var(--rv-line, #cbd5e1); border-radius: 8px; font: inherit; font-weight: 400; }
 .scm-esign-sender { margin: 0; font-size: 13px; color: var(--rv-muted, #64748b); }
-@media (max-width: 640px) { .scm-esign-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .scm-esign-grid, .scm-esign-tenant dl { grid-template-columns: 1fr; } }
 
 /* Acta de entrega nativa (HandlesDeliveryActActions). */
 .scm-delivery-act form[data-delivery-act-form] { display: grid; gap: 16px; }
