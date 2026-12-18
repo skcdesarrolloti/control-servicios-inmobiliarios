@@ -794,7 +794,7 @@ trait HandlesReceiptActions
       if (!$this->db->insert($table, $insert)) throw new \DomainException('No fue posible guardar el acta de recibo.');
       $actId = (int) $this->db->lastInsertId();
       $this->receiptActApply($schema, $context, $actId, $input['columns'], $now, $nowSql, true);
-      $this->receiptReceived($schema, $context, $actId, $input['columns'], $input['cession'], $postId, $now);
+      if ($this->receiptReceived($schema, $context, $actId, $input['columns'], $input['cession'], $postId, $now)) $notes .= ' El inmueble quedó Por publicar en el panel comercial.';
       $this->receiptHistory($schema, $context, $actor, $employeeId, $now, 'Se ha elaborado el acta de recibo #' . $actId . ' del inmueble de acuerdo al proceso de recibo. Se recibió el inmueble del arrendatario y se cerró el caso como inmueble recibido.', ['id_acta_recibo' => (string) $actId], 'Recibido', 'Su inmueble ha sido recibido del ex-arrendatario.');
       $notes .= $this->receiptReport($schema, $context, self::$receiptActReportCategory, 'Se recibe el inmueble por parte del arrendatario y con el visto bueno del propietario.', ['id_acta_recibo' => (string) $actId], $base, $input['with_transport'], $actor, $employeeId, $now, $nowSql);
       $pdo->commit();
@@ -857,7 +857,7 @@ trait HandlesReceiptActions
    * el inmueble queda sin el contrato ni el arrendatario y se desconecta su relación con él (relación 863 de JetEngine).
    * @param array<string,mixed> $context @param array<string,string> $columns
    */
-  private function receiptReceived(SchemaInspector $schema, array $context, int $actId, array $columns, bool $cession, int $postId, int $now): void
+  private function receiptReceived(SchemaInspector $schema, array $context, int $actId, array $columns, bool $cession, int $postId, int $now): bool
   {
     $nowSql = date('Y-m-d H:i:s', $now);
     $tickets = $this->db->table('jet_cct_tickets');
@@ -865,8 +865,9 @@ trait HandlesReceiptActions
     $this->db->update($tickets, $schema->filterTableData($tickets, [
       'estado' => 'Cerrado', 'estado_administrativo' => 'Recibido', 'estado_acta_recibo' => 'Si', 'id_acta_recibo' => (string) $actId, 'fecha_actualizacion' => $now, 'cct_modified' => $nowSql,
     ]), ['_ID' => (int) $context['ticket']['_ID']]);
-    if ($postId <= 0) return;
-    $meta = $this->deliveryReviewPostMeta($postId, ['recibos']);
+    if ($postId <= 0) return false;
+    $meta = $this->deliveryReviewPostMeta($postId, ['recibos', 'estado']);
+    $toPublish = false;
     $postMeta = ['id_acta_recibo' => (string) $actId, 'recibos' => (string) ((int) ($meta['recibos'] ?? 0) + 1)];
     if (!$cession) {
       $postMeta += [
@@ -883,10 +884,45 @@ trait HandlesReceiptActions
       if ($tenant > 0 && $schema->tableExists($relation)) {
         $this->db->pdo()->prepare("DELETE FROM `{$relation}` WHERE `parent_object_id` = ? AND `child_object_id` = ?")->execute([$tenant, $postId]);
       }
+      $toPublish = $this->receiptBackToPromotion($schema, $context, $postId, trim((string) ($meta['estado'] ?? '')), $now);
+      if ($toPublish) $postMeta += ['estado' => 'Por publicar', 'por-publicar-origen' => 'Recibido', 'fecha-recibido' => (string) $now];
     }
     foreach ($postMeta as $key => $value) {
       $this->deliveryReviewSetPostMeta($postId, $key, $value);
     }
+    return $toPublish;
+  }
+
+  /**
+   * Recibido (sin cesión), el inmueble vuelve a promoción: queda «Por publicar» en el CCT y en el post (meta estado, con
+   * por-publicar-origen = Recibido), y sale en el panel comercial › Inmuebles › Pendientes por publicar, donde se decide
+   * si se publica de nuevo o no (al publicarlo, el panel comercial lo trata como republicación: no cierra otra vez la
+   * tarea de captación ni le da la bienvenida al propietario). Solo si estaba Arrendado u Ocupado (o sin estado): uno
+   * vendido, desistido, vetado o «No publicar» no cambia. Queda en el historial del inmueble.
+   * @param array<string,mixed> $context
+   */
+  private function receiptBackToPromotion(SchemaInspector $schema, array $context, int $postId, string $postState, int $now): bool
+  {
+    $properties = $this->db->table('jet_cct_inmuebles');
+    $cct = $schema->tableExists($properties) ? $this->db->getRow("SELECT `_ID`, `estado` FROM `{$properties}` WHERE `codigo` = ? LIMIT 1", [(string) $postId]) : null;
+    $state = $postState !== '' ? $postState : trim((string) ($cct['estado'] ?? ''));
+    if (!in_array($state, ['Arrendado', 'Ocupado', ''], true)) return false;
+    $nowSql = date('Y-m-d H:i:s', $now);
+    if (is_array($cct) && ($update = $schema->filterTableData($properties, ['estado' => 'Por publicar', 'cct_modified' => $nowSql]))) {
+      $this->db->update($properties, $update, ['_ID' => (int) $cct['_ID']]);
+    }
+    $history = $this->db->table('jet_cct_historial_del_inmueble');
+    if ($schema->tableExists($history)) {
+      $actor = $this->ticketCompletionActor();
+      $employeeId = $this->correctiveReviewFirstText([$actor['employee_id'] ?? '', Auth::userId()]);
+      $this->db->insert($history, $schema->filterTableData($history, [
+        'cct_status' => 'publish', 'cct_author_id' => $employeeId, 'cct_created' => $nowSql, 'cct_modified' => $nowSql, 'fecha' => $now, 'id_empleado' => $employeeId,
+        'id_ticket' => (string) ($context['ticket']['_ID'] ?? ''), 'id_inmueble' => (string) $postId, 'funcionario' => (string) ($actor['name'] ?? Auth::user()),
+        'tipo_reporte' => 'Por publicar', 'tipo_de_reporte_his' => 'Por publicar',
+        'observacion' => 'El inmueble fue recibido' . ($state !== '' ? ' (estaba ' . $state . ')' : '') . ' y quedó por publicar: el área comercial decide si vuelve a promoción (Inmuebles › Pendientes por publicar).',
+      ]));
+    }
+    return true;
   }
 
   // ── Historial, reportes y avisos ─────────────────────────────────────────────
@@ -962,6 +998,11 @@ trait HandlesReceiptActions
    */
   private function receiptNotify(string $event, array $row, array $ticket, array $actor, string $did, string $note, array $buttons, string $subject): int
   {
+    if ($event === 'acta_recibo_creada') {
+      // También por WhatsApp a los mismos funcionarios configurados (los que tienen celular).
+      $field = static fn(string $key): string => trim((string) ($row[$key] ?? ''));
+      $this->internalWhatsAppAlert($event, 'Inmueble ' . $field('inmueble') . ' recibido' . ($field('contrato') !== '' ? ' (contrato #' . $field('contrato') . ')' : '') . ($field('direccion') !== '' ? ', ' . $field('direccion') : '') . ': ' . (trim((string) ($actor['name'] ?? '')) ?: 'Un funcionario') . ' ' . $did . '. Arrendatario: ' . ($field('arrendatario') ?: '-') . '.' . (trim($note) !== '' ? ' ' . trim($note) : ''), $actor, $event . ':' . ($row['_ID'] ?? ''), 'recibo');
+    }
     try {
       $configured = $this->correctiveReviewInternalEmailRecipients($event);
       $recipients = $this->correctiveReviewUniqueEmailRecipients(array_map(static fn(array $item): array => $item + ['role' => 'funcionario_configurado'], $configured));

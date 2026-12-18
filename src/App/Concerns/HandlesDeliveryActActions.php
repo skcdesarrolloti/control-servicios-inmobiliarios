@@ -651,6 +651,11 @@ trait HandlesDeliveryActActions
   /** Aviso interno (Notificaciones internas › Entregas). @param array<string,mixed> $row @param array<string,mixed> $ticket @param array<string,mixed> $actor */
   private function deliveryActNotify(string $event, int $actId, array $row, array $ticket, array $actor, string $note): int
   {
+    if ($event === 'acta_entrega_creada') {
+      // También por WhatsApp a los mismos funcionarios configurados (los que tienen celular).
+      $field = static fn(string $key): string => trim((string) ($row[$key] ?? ''));
+      $this->internalWhatsAppAlert($event, 'Inmueble ' . $field('inmueble') . ' entregado' . ($field('contrato') !== '' ? ' (contrato #' . $field('contrato') . ')' : '') . ($field('direccion') !== '' ? ', ' . $field('direccion') : '') . ': ' . (trim((string) ($actor['name'] ?? '')) ?: 'Un funcionario') . ' registró el acta de entrega #' . $actId . '. Arrendatario: ' . ($field('arrendatario') ?: '-') . '. El caso quedó cerrado y el inmueble Arrendado.' . (trim($note) !== '' ? ' ' . trim($note) : ''), $actor, $event . ':' . $actId, 'entrega');
+    }
     try {
       $configured = $this->correctiveReviewInternalEmailRecipients($event);
       $recipients = $this->correctiveReviewUniqueEmailRecipients(array_map(static fn(array $item): array => $item + ['role' => 'funcionario_configurado'], $configured));

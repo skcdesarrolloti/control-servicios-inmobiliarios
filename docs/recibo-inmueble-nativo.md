@@ -124,6 +124,18 @@ acta de la revisión) **abren en otra pestaña**, para no perder el documento qu
 
 **Servicios públicos con datos reales** (`SCM\Modules\DeliveryAct\ServiceData`): en el acta de entrega, el acta de recibo y la revisión antes de la desocupación, cada servicio marcado debe tener su NIC, póliza o contrato y su medidor reales (al menos 3 letras o números; no 0, 00, x, xx, xxx, un mismo carácter repetido, «N/A», «no aplica», «no tiene»…) y sus lecturas (inicial en la entrega; inicial y final en el recibo) un número mayor que 0. Si el inmueble no tiene el servicio, se desmarca. El navegador avisa antes de enviar (`data-service-rule`) y el servidor lo valida igual.
 
+## Después del recibo: el inmueble vuelve a promoción y avisos
+
+- **Por publicar** (`receiptBackToPromotion`): recibido sin cesión, el inmueble que estaba Arrendado u Ocupado (o sin
+  estado) queda `Por publicar` en el CCT `inmuebles` y en el post (meta `estado`, con `por-publicar-origen` = Recibido y
+  `fecha-recibido`), con su historial («quedó por publicar»). Sale en el panel comercial › Inmuebles › Pendientes por
+  publicar, donde se publica de nuevo (como republicación) o se le cambia el estado. Uno vendido, desistido, vetado o
+  No publicar no cambia. Vale para el acta de recibo y para el recibo con la aseguradora.
+- **Avisos internos** (*Acta de recibo registrada* y, en la entrega, *Acta de entrega registrada*): cada funcionario
+  configurado recibe el correo y, si tiene celular, un WhatsApp con la plantilla de avisos generales
+  (`scm_notificacion_general_v1`: nombre, mensaje y firma `Nombre - Cargo - Cel.`), en la cola compartida
+  (`HandlesInternalWhatsAppAlerts`). Sin funcionarios configurados en Notificaciones internas no sale ningún aviso.
+
 ## Recibo con la aseguradora (acta manual)
 
 Cuando el inmueble lo recibe la aseguradora (restitución), el acta se firma en físico. En el caso de recibo, *Acciones del

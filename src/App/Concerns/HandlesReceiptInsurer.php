@@ -205,7 +205,7 @@ trait HandlesReceiptInsurer
       if (!$this->db->insert($table, $insert)) throw new \DomainException('No fue posible guardar el recibo con la aseguradora.');
       $actId = (int) $this->db->lastInsertId();
       $this->receiptActApply($schema, $context, $actId, $columns, $now, $nowSql, true);
-      $this->receiptReceived($schema, $context, $actId, $columns, false, $postId, $now);
+      $toPublish = $this->receiptReceived($schema, $context, $actId, $columns, false, $postId, $now);
       $this->receiptHistory($schema, $context, $actor, $employeeId, $now, 'Se registró el recibo del inmueble con la aseguradora ' . $insurer . ' (acta manual #' . $actId . ', ' . count($files) . ' archivo(s)). Se cerró el caso como inmueble recibido.', ['id_acta_recibo' => (string) $actId], 'Recibido', 'Su inmueble ha sido recibido con la aseguradora.');
       if ($reportsNow < self::$manualChargeMaxReports) {
         $amounts = $this->receiptAmounts($context, false);
@@ -220,6 +220,7 @@ trait HandlesReceiptInsurer
       } else {
         $note = ' Sin cobro: el caso ya tenía ' . $reportsNow . ' reportes.';
       }
+      if ($toPublish) $note .= ' El inmueble quedó Por publicar en el panel comercial.';
       $pdo->commit();
     } catch (\Throwable $error) {
       if ($pdo->inTransaction()) $pdo->rollBack();

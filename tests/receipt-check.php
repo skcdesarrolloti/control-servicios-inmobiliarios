@@ -68,6 +68,7 @@ $tables = [
   'jet_cct_reportes_administrativos' => '_ID cct_status cct_author_id cct_created cct_modified id_ticket id_empleado creador fecha categoria descripcion valor transporte valor_mantenimiento valor_revision contrato id_contrato id_revision_recibo id_acta_recibo fue_pagado',
   'jet_cct_funcionarios' => '_ID id_empleado nombre correo celular rol gestion id_cargo',
   'jet_rel_863' => '_ID created rel_id parent_rel parent_object_id child_object_id',
+  'jet_cct_inmuebles' => '_ID codigo estado cct_modified id_contrato_arrendamiento id_ticket',
   'postmeta' => 'meta_id post_id meta_key meta_value',
   'posts' => 'ID post_type',
 ];
@@ -93,6 +94,8 @@ foreach (['recibos' => '1', 'arrendatario' => 'Ana Inquilina', 'contrato' => '70
   $pdo->prepare('INSERT INTO wp_postmeta (post_id, meta_key, meta_value) VALUES (150900, ?, ?)')->execute([$key, $value]);
 }
 $pdo->exec("INSERT INTO wp_jet_rel_863 (rel_id, parent_object_id, child_object_id) VALUES ('863', '668', '150900')");
+$pdo->exec("INSERT INTO wp_jet_cct_inmuebles (_ID, codigo, estado) VALUES (70, '150900', 'Arrendado'), (71, '150901', 'Arrendado'), (72, '150902', 'Vendido')");
+$pdo->exec("INSERT INTO wp_postmeta (post_id, meta_key, meta_value) VALUES (150900, 'estado', 'Arrendado')");
 
 $db = new \SCM\Core\Database($pdo, 'wp_');
 \SCM\Core\App::init($db, new \SCM\Core\Auth($db), new \SCM\Core\Csrf(SCM_APP_SECRET), new \SCM\Core\Settings($db, true));
@@ -229,6 +232,11 @@ $assert($receipt['fecha_recibo'] === (string) \SCM\Modules\DeliveryAct\DeliveryD
 $ticket = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 950');
 $contract = $db->getRow('SELECT * FROM wp_jet_cct_contratos_arrendamiento WHERE _ID = 800');
 $assert($ticket['estado'] === 'Cerrado' && $ticket['estado_administrativo'] === 'Recibido' && $ticket['id_acta_recibo'] === (string) $receipt['_ID'] && $ticket['reportes'] === '2', 'Caso cerrado como Recibido con el segundo reporte.');
+// Recibido sin cesión: vuelve a promoción, «Por publicar» en el panel comercial (CCT y post), con su historial.
+$postMeta = static fn(int $post, string $key) => $db->getVar('SELECT meta_value FROM wp_postmeta WHERE post_id = ? AND meta_key = ? ORDER BY meta_id DESC LIMIT 1', [$post, $key]);
+$assert($db->getVar("SELECT estado FROM wp_jet_cct_inmuebles WHERE codigo = '150900'") === 'Por publicar' && $postMeta(150900, 'estado') === 'Por publicar' && $postMeta(150900, 'por-publicar-origen') === 'Recibido' && str_contains($actResult['message'], 'quedó Por publicar'), 'El inmueble recibido queda Por publicar: ' . $actResult['message']);
+$assert(str_contains((string) $db->getVar("SELECT observacion FROM wp_jet_cct_historial_del_inmueble WHERE id_inmueble = '150900' AND tipo_reporte = 'Por publicar'"), 'quedó por publicar'), 'Queda en el historial del inmueble.');
+$assert($call('receiptBackToPromotion', new \SCM\Support\SchemaInspector($db), $context, 150902, '', time()) === false && $db->getVar("SELECT estado FROM wp_jet_cct_inmuebles WHERE codigo = '150902'") === 'Vendido', 'Un inmueble vendido no vuelve a promoción.');
 $assert($contract['estado'] === 'Recibido' && $contract['tipo'] === 'Ex' && $contract['lectura_final_agua'] === '187' && $contract['fecha_recibo'] === $receipt['fecha_recibo'], 'Contrato Recibido/Ex con la lectura final.');
 $meta = static fn(string $key) => $db->getVar('SELECT meta_value FROM wp_postmeta WHERE post_id = 150900 AND meta_key = ? ORDER BY meta_id DESC LIMIT 1', [$key]);
 $assert($meta('recibos') === '2' && $meta('arrendatario') === '' && $meta('contrato') === '' && $meta('id_acta_recibo') === (string) $receipt['_ID'], 'Ficha del inmueble: suma el recibo y queda sin arrendatario.');
@@ -279,6 +287,7 @@ $insurerContract = $db->getRow('SELECT * FROM wp_jet_cct_contratos_arrendamiento
 $assert($insurerTicket['estado'] === 'Cerrado' && $insurerTicket['estado_administrativo'] === 'Recibido' && $insurerTicket['id_acta_recibo'] === (string) $insurerAct['_ID'] && $insurerTicket['reportes'] === '2', 'El caso queda cerrado como Recibido con el cobro contado.');
 $assert($insurerContract['estado'] === 'Recibido' && $insurerContract['tipo'] === 'Ex' && $insurerContract['fecha_recibo'] === (string) \SCM\Modules\DeliveryAct\DeliveryDate::parse('2026-12-18T10:00'), 'El contrato queda Recibido / Ex con la fecha de recibo.');
 $assert((int) $db->getVar("SELECT COUNT(*) FROM wp_jet_rel_863 WHERE parent_object_id = '669' AND child_object_id = '150901'") === 0, 'El inmueble queda sin el arrendatario (no es cesión).');
+$assert($db->getVar("SELECT estado FROM wp_jet_cct_inmuebles WHERE codigo = '150901'") === 'Por publicar' && str_contains($insurerResult['message'], 'quedó Por publicar'), 'Recibido con la aseguradora: también queda Por publicar.');
 $insurerReport = $db->getRow("SELECT * FROM wp_jet_cct_reportes_administrativos WHERE id_ticket = '951'");
 $assert($insurerReport !== null && $insurerReport['categoria'] === 'Recibo' && (int) $insurerReport['valor'] === 8000 && (int) $insurerReport['transporte'] === 8000 && (int) $insurerReport['valor_revision'] === 0 && $insurerReport['id_acta_recibo'] === (string) $insurerAct['_ID'] && str_contains($insurerReport['descripcion'], 'aseguradora El Libertador'), 'Solo transporte: reporte Recibo por el transporte: ' . json_encode($insurerReport));
 $insurerView = $view->act($insurerAct);
@@ -337,6 +346,11 @@ try {
 } catch (DomainException $error) {
   $assert(str_contains($error->getMessage(), 'entrega o de recibo'), $error->getMessage());
 }
+
+// WhatsApp interno: firma Nombre - Cargo - Cel. (sin indicativo ni correo).
+$sig = (new ReflectionMethod($app, 'internalWhatsAppSignature'))->invoke(null, ['name' => 'Royner Guardo', 'cargo' => 'Asistente de Desarrollo TI', 'phone' => '+57 301 523 2054', 'email' => 'x@example.test']);
+$assert($sig === 'Royner Guardo - Asistente de Desarrollo TI - Cel. 3015232054', 'Firma del WhatsApp interno: ' . $sig);
+$assert((new ReflectionMethod($app, 'internalWhatsAppSignature'))->invoke(null, ['name' => 'Ana', 'cargo' => 'Funcionario', 'phone' => '']) === 'Ana', 'Sin cargo ni celular, solo el nombre.');
 
 // Para tests/receipt-form-check.cjs: el HTML de los dos formularios.
 if (getenv('RECEIPT_EMIT_FORMS') === '1') {

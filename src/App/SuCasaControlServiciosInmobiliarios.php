@@ -46,6 +46,7 @@ final class SuCasaControlServiciosInmobiliarios
   use \SCM\App\Concerns\HandlesReceiptActions;
   use \SCM\App\Concerns\HandlesReceiptInsurer;
   use \SCM\App\Concerns\HandlesManualCaseCharges;
+  use \SCM\App\Concerns\HandlesInternalWhatsAppAlerts;
 
   const AJAX_ACTION      = 'scm_filtrar';
   const AJAX_SEGUIMIENTO = 'scm_guardar_seguimiento';
@@ -836,8 +837,8 @@ final class SuCasaControlServiciosInmobiliarios
           ],
           'acta_entrega_creada' => [
             'label' => 'Acta de entrega registrada (inmueble entregado)',
-            'description' => 'Cuando se registra el acta de entrega desde el caso: el caso se cierra como Entregado, el inmueble queda Arrendado y se genera el cobro de la entrega. Reemplaza las copias fijas del formulario de WordPress.',
-            'channel' => 'Email interno en cola',
+            'description' => 'Cuando se registra el acta de entrega desde el caso: el caso se cierra como Entregado, el inmueble queda Arrendado y se genera el cobro de la entrega. Cada funcionario recibe el correo y, si tiene celular, un WhatsApp (plantilla de avisos generales). Reemplaza las copias fijas del formulario de WordPress.',
+            'channel' => 'Correo y WhatsApp en cola',
           ],
           'acta_entrega_actualizada' => [
             'label' => 'Acta de entrega editada',
@@ -866,8 +867,8 @@ final class SuCasaControlServiciosInmobiliarios
           ],
           'acta_recibo_creada' => [
             'label' => 'Acta de recibo registrada (inmueble recibido)',
-            'description' => 'Cuando se registra el acta de recibo: el caso se cierra como Recibido, el contrato queda Recibido y se genera el cobro del recibo. Reemplaza las copias fijas del formulario de WordPress.',
-            'channel' => 'Email interno en cola',
+            'description' => 'Cuando se registra el acta de recibo (o el recibo con la aseguradora): el caso se cierra como Recibido, el contrato queda Recibido, el inmueble queda Por publicar en el panel comercial y se genera el cobro del recibo. Cada funcionario recibe el correo y, si tiene celular, un WhatsApp (plantilla de avisos generales). Reemplaza las copias fijas del formulario de WordPress.',
+            'channel' => 'Correo y WhatsApp en cola',
           ],
           'acta_recibo_actualizada' => [
             'label' => 'Acta de recibo editada',
