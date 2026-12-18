@@ -371,19 +371,15 @@ final class DeliverySignature
       $by = $sentBy !== [] ? ' por ' . implode(' y ', array_map(static fn(string $c): string => $c === 'email' ? 'correo' : 'WhatsApp', $sentBy)) : '';
       $sent = (self::DOCS[$doc]['feminine'] ?? false) ? ($resent ? 'reenviada' : 'enviada') : ($resent ? 'reenviado' : 'enviado');
       $subject = $label . ' ' . $sent . ' a firma' . ($contract !== '' ? ' - contrato #' . $contract : '');
-      $queue = new EmailQueue($this->db);
-      foreach ($recipients as $email => $name) {
-        $content = '<p style="margin:0 0 16px;font-weight:600;">Apreciado(a) ' . EmailTemplate::e($name !== '' ? $name : 'Usuario') . ':</p>'
-          . '<p style="margin:0 0 14px;line-height:1.65;"><b>' . EmailTemplate::e($sender) . '</b> ' . ($resent ? 'reenvió' : 'envió') . ' ' . EmailTemplate::e(self::DOCS[$doc]['article'] . ' No. ' . $recordId) . ($property !== '' ? ' del inmueble <b>' . EmailTemplate::e($property) . '</b>' : '')
+      $content = '<p style="margin:0 0 14px;line-height:1.65;"><b>' . EmailTemplate::e($sender) . '</b> ' . ($resent ? 'reenvió' : 'envió') . ' ' . EmailTemplate::e(self::DOCS[$doc]['article'] . ' No. ' . $recordId) . ($property !== '' ? ' del inmueble <b>' . EmailTemplate::e($property) . '</b>' : '')
           . ' a firma de <b>' . EmailTemplate::e((string) $row['signer_name']) . '</b> (' . EmailTemplate::e(mb_strtolower((string) $row['signer_role'])) . ', documento ' . EmailTemplate::e((string) $row['signer_document']) . ')' . EmailTemplate::e($by) . '.'
           . ($resent ? ' El enlace anterior dejó de servir.' : '') . '</p>'
           . '<p style="margin:0 0 14px;line-height:1.65;">Aún no está firmado: el aviso de la firma llega por aparte' . ($ticket !== '' ? '. Caso #' . EmailTemplate::e($ticket) : '') . '.</p>';
-        $queue->enqueue($email, $subject, EmailTemplate::render($subject, $content, ['buttons' => [['url' => $this->staffUrl((int) $row['id']), 'label' => 'Ver documento enviado']]]), [
-          'source_module' => self::DOCS[$doc]['process'] === 'recibo' ? 'recibo' : (['acta' => 'acta_entrega'][$doc] ?? 'inventario'), 'internal_action' => $event, 'internal_cc' => array_keys($recipients), 'destination_name' => $name,
-          'dedupe_key' => $event . ':' . (int) $row['id'] . ':' . $email,
-          'meta' => ['event' => $event, 'documento' => $doc, 'id' => $recordId, 'id_ticket' => $ticket],
-        ]);
-      }
+      $this->queueInternalEmail($recipients, '', $subject, $content, ['url' => $this->staffUrl((int) $row['id']), 'label' => 'Ver documento enviado'], [
+        'source_module' => self::DOCS[$doc]['process'] === 'recibo' ? 'recibo' : (['acta' => 'acta_entrega'][$doc] ?? 'inventario'), 'internal_action' => $event,
+        'dedupe_key' => $event . ':' . (int) $row['id'],
+        'meta' => ['event' => $event, 'documento' => $doc, 'id' => $recordId, 'id_ticket' => $ticket],
+      ]);
     } catch (\Throwable $error) {
       error_log('[firma-entrega] aviso interno del envío #' . (int) ($row['id'] ?? 0) . ': ' . $error->getMessage());
     }
@@ -694,19 +690,33 @@ final class DeliverySignature
       if ($recipients === []) return;
       $signature = json_decode((string) $row['signed_json'], true) ?: [];
       $subject = $label . ((self::DOCS[$doc]['feminine'] ?? false) ? ' firmada' : ' firmado') . (trim((string) ($payload['record']['contrato'] ?? '')) !== '' ? ' - contrato #' . trim((string) $payload['record']['contrato']) : '');
-      $queue = new EmailQueue($this->db);
-      foreach ($recipients as $email => $name) {
-        $content = '<p style="margin:0 0 16px;font-weight:600;">Apreciado(a) ' . EmailTemplate::e($name !== '' ? $name : 'Usuario') . ':</p>'
-          . '<p style="margin:0 0 14px;line-height:1.65;"><b>' . EmailTemplate::e((string) ($signature['name'] ?? $row['signer_name'])) . '</b> firmó electrónicamente ' . EmailTemplate::e($what) . ($property !== '' ? ' del inmueble <b>' . EmailTemplate::e($property) . '</b>' : '') . '. El PDF firmado quedó guardado en el caso' . ((string) ($payload['ticket']['label'] ?? '') !== '' ? ' #' . EmailTemplate::e((string) $payload['ticket']['label']) : '') . '.</p>';
-        $queue->enqueue($email, $subject, EmailTemplate::render($subject, $content, ['buttons' => [['url' => $this->staffUrl((int) $row['id']) . '&format=pdf', 'label' => 'Ver PDF firmado']]]), [
-          'source_module' => ['acta' => 'acta_entrega', 'acta_revision' => 'recibo', 'acta_recibo' => 'recibo'][$doc] ?? 'inventario', 'internal_action' => $event, 'internal_cc' => array_keys($recipients), 'destination_name' => $name,
-          'dedupe_key' => $event . ':' . (int) $row['id'] . ':' . $email,
-          'meta' => ['event' => $event, 'documento' => $doc, 'id' => $recordId, 'id_ticket' => (string) ($payload['ticket']['label'] ?? '')],
-        ]);
-      }
+      $content = '<p style="margin:0 0 14px;line-height:1.65;"><b>' . EmailTemplate::e((string) ($signature['name'] ?? $row['signer_name'])) . '</b> firmó electrónicamente ' . EmailTemplate::e($what) . ($property !== '' ? ' del inmueble <b>' . EmailTemplate::e($property) . '</b>' : '') . '. El PDF firmado quedó guardado en el caso' . ((string) ($payload['ticket']['label'] ?? '') !== '' ? ' #' . EmailTemplate::e((string) $payload['ticket']['label']) : '') . '.</p>';
+      // Un solo correo: a quien lo envió a firma, con copia a los funcionarios configurados.
+      $this->queueInternalEmail($recipients, $senderEmail, $subject, $content, ['url' => $this->staffUrl((int) $row['id']) . '&format=pdf', 'label' => 'Ver PDF firmado'], [
+        'source_module' => ['acta' => 'acta_entrega', 'acta_revision' => 'recibo', 'acta_recibo' => 'recibo'][$doc] ?? 'inventario', 'internal_action' => $event,
+        'dedupe_key' => $event . ':' . (int) $row['id'],
+        'meta' => ['event' => $event, 'documento' => $doc, 'id' => $recordId, 'id_ticket' => (string) ($payload['ticket']['label'] ?? '')],
+      ]);
     } catch (\Throwable $error) {
       error_log('[firma-entrega] avisos de la firma #' . (int) ($row['id'] ?? 0) . ': ' . $error->getMessage());
     }
+  }
+
+  /**
+   * Un solo correo interno: a $to (si está entre los destinatarios; si no, al primero) con copia a los demás. Antes salía
+   * un correo por funcionario y cada uno llevaba copia a todos, así que cada quien lo recibía tantas veces como
+   * destinatarios hubiera. $recipients: correo => nombre. $content va después del saludo.
+   * @param array<string,string> $recipients @param array{url:string,label:string} $button @param array<string,mixed> $options
+   */
+  private function queueInternalEmail(array $recipients, string $to, string $subject, string $content, array $button, array $options): int
+  {
+    if ($recipients === []) return 0;
+    $to = isset($recipients[$to]) ? $to : (string) array_key_first($recipients);
+    $copies = array_values(array_diff(array_keys($recipients), [$to]));
+    $name = trim((string) $recipients[$to]);
+    $greeting = $copies === [] ? 'Apreciado(a) ' . ($name !== '' ? $name : 'Usuario') : 'Apreciado equipo';
+    $html = EmailTemplate::render($subject, '<p style="margin:0 0 16px;font-weight:600;">' . EmailTemplate::e($greeting) . ':</p>' . $content, ['buttons' => [$button]]);
+    return (new EmailQueue($this->db))->enqueue($to, $subject, $html, $options + ['internal_cc' => $copies, 'destination_name' => $name]);
   }
 
   /**

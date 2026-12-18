@@ -46,7 +46,7 @@ require_once $package . '/autoload.php';
 $config = require $package . '/config.php';
 $queue = $config['queue']['queue_table'];
 $attempts = $config['queue']['attempts_table'];
-$names = ['jet_cct_funcionarios', 'jet_cct_confi_sistema', 'jet_cct_actas_de_entrega', 'jet_cct_actas_revision_desocupacion', 'jet_cct_historial_del_ticket', 'scm_delivery_signatures'];
+$names = ['jet_cct_funcionarios', 'jet_cct_confi_sistema', 'jet_cct_actas_de_entrega', 'jet_cct_actas_revision_desocupacion', 'jet_cct_actas_de_recibo', 'jet_cct_historial_del_ticket', 'scm_delivery_signatures'];
 foreach (array_merge(array_map([$db, 'table'], $names), [$queue, $attempts]) as $table) {
   if (!preg_match('/^[a-zA-Z0-9_]+$/D', $table)) throw new RuntimeException('Tabla inválida');
   $ddl = $db->getRow('SHOW CREATE TABLE `' . $table . '`')['Create Table'];
@@ -84,6 +84,20 @@ $db->update($service->table(), ['status' => 'firmado', 'signed_at' => time(), 's
 $signedJobs = $jobs('acta_revision_firmada');
 $check(count($signedJobs) === 1 && $signedJobs[0]['destination'] === 'recibos@example.invalid' && str_contains((string) $signedJobs[0]['subject'], 'Acta de revisión antes de la desocupación #880002 firmada'), 'La firma del acta de revisión avisa a su lista (heredada) y dice «firmada»');
 $check($jobs('acta_entrega_firmada') === [] && $jobs('recibo_documento_firmado') === [], 'Ya no sale el aviso combinado');
+// Varios funcionarios: un solo correo, a quien lo envió a firma, con copia a los configurados (antes salía uno por
+// funcionario y cada uno con copia a todos: cada quien lo recibía repetido).
+$settings += ["acta_recibo_firmada" => [901, 902]];
+$db->update($db->table("jet_cct_confi_sistema"), ["valor" => json_encode(["internal_admin_notifications" => $settings, SCM\Support\FuncionarioOptions::PANEL_CARGO_IDS_SETTING_KEY => ["3"]])], ["funcion" => SCM\Core\Settings::FUNCTION_KEY]);
+SCM\Core\App::settings()->refresh();
+$db->insert($db->table("jet_cct_actas_de_recibo"), ["_ID" => 880003] + array_diff_key($record, ["_ID" => 1]));
+$service->send("acta_recibo", ["_ID" => 880003] + $record, ["_ID" => 79], $receiver, ["email"], ["name" => "Envía QA", "email" => "envia@example.invalid"]);
+$row = $service->current("acta_recibo", 880003);
+$db->update($service->table(), ["status" => "firmado", "signed_at" => time(), "signed_json" => json_encode(["name" => "Pedro Pérez"])], ["id" => (int) $row["id"]]);
+(new ReflectionMethod($service, "notifySigned"))->invoke($service, $service->find((int) $row["id"]));
+$signedJobs = $jobs("acta_recibo_firmada");
+$cc = json_decode((string) $signedJobs[0]["payload_json"], true)["cc"] ?? [];
+sort($cc);
+$check(count($signedJobs) === 1 && $signedJobs[0]["destination"] === "envia@example.invalid" && $cc === ["conta@example.invalid", "recibos@example.invalid"] && str_contains((string) $signedJobs[0]["message_html"], "Apreciado equipo"), "Con varios funcionarios sale un solo correo (a quien lo envió, con copia a los demás): " . count($signedJobs) . " " . json_encode($cc));
 
 // 4. La respuesta del crédito usa la lista de documentos, no la del tipo de crédito.
 $source = (string) file_get_contents(dirname(__DIR__) . '/src/Modules/OwnerCredits/OwnerCreditService.php');
