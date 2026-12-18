@@ -1052,7 +1052,6 @@ trait HandlesInventoryActions
               </div>
             </article>
           <?php endforeach; ?>
-          <?php if (!$receipt): ?><button type="button" class="scm-acta-button" data-inventory-new>Añadir inventario de otro inmueble del contrato</button><?php endif; ?>
           <span data-corrective-review-message aria-live="polite"></span>
         </section>
       <?php else: ?>

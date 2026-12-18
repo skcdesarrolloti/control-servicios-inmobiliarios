@@ -325,7 +325,7 @@ trait GenericEnrichmentConcern
       $this->db->table('jet_cct_actas_de_entrega'),
       ['id_ticket'],
       array_keys($calendarIds),
-      ['_ID', 'id_ticket', 'cct_created']
+      ['_ID', 'id_ticket', 'cct_created', 'estado_firma']
     );
     $reciboRevByTicket = $this->fetch_rows_grouped_by_column_candidates(
       $this->db->table('jet_cct_revision_recibo'),
@@ -368,6 +368,9 @@ trait GenericEnrichmentConcern
       $row['entrega_inventario_fecha'] = $row['entrega_inventario_fecha'] ?? '';
       $row['id_inventario_entrega'] = $row['id_inventario_entrega'] ?? '';
       $row['_scm_inventario_enviado_firma'] = '';
+      // Estado de la firma del inventario y del acta de entrega para el texto de sus botones en el caso.
+      $row['_scm_inventario_firma'] = '';
+      $row['_scm_acta_entrega_firma'] = '';
       $row['entrega_acta_fecha'] = $row['entrega_acta_fecha'] ?? '';
       $row['id_acta_entrega'] = $row['id_acta_entrega'] ?? '';
       $row['recibo_rev_fecha'] = $row['recibo_rev_fecha'] ?? '';
@@ -519,6 +522,7 @@ trait GenericEnrichmentConcern
           $invRow = $inventarioByTicket[$tk][0];
           if (is_array($invRow)) {
             $row['id_inventario_entrega'] = trim((string) ($invRow['_ID'] ?? ''));
+            $row['_scm_inventario_firma'] = $this->deliverySignatureCardState($invRow);
             $ts = $this->parse_unix_ts((string) ($invRow['cct_created'] ?? ''));
             if ($ts > 0) {
               $row['entrega_inventario_fecha'] = (string) $ts;
@@ -532,6 +536,7 @@ trait GenericEnrichmentConcern
           $actaRow = $actaEntregaByTicket[$tk][0];
           if (is_array($actaRow)) {
             $row['id_acta_entrega'] = trim((string) ($actaRow['_ID'] ?? ''));
+            $row['_scm_acta_entrega_firma'] = $this->deliverySignatureCardState($actaRow);
             $ts = $this->parse_unix_ts((string) ($actaRow['cct_created'] ?? ''));
             if ($ts > 0) {
               $row['entrega_acta_fecha'] = (string) $ts;
@@ -947,4 +952,12 @@ trait GenericEnrichmentConcern
     }
   }
 
+  /** Firmado, enviado o sin enviar: estado de la firma del inventario o del acta para su botón en el caso. @param array<string,mixed> $row */
+  private function deliverySignatureCardState(array $row): string
+  {
+    $state = trim((string) ($row['estado_firma'] ?? ''));
+    if ($state === \SCM\Modules\DeliverySignature\DeliverySignature::SIGNED) return 'firmado';
+    if (\SCM\Modules\DeliverySignature\DeliverySignature::wasSent($row)) return 'enviado';
+    return 'sin_enviar';
+  }
 }

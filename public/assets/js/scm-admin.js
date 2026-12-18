@@ -11180,8 +11180,18 @@
         // Con acta de entrega el caso queda cerrado: el inventario y el acta siguen disponibles para firmarlos.
         var deliveryActId = String(btn.dataset.idActaEntrega || "").trim();
         if (!isPublicPqr && isEntregaCase(btn) && (statusBucket !== "cerrados" || deliveryActId) && canUseDashboardAction("inventory_manage")) {
+          // El texto dice si ya hay inventario y en qué va su firma.
+          var caseInventoryId = String(btn.dataset.idInventarioCaso || "").trim();
+          var signLabel = { firmado: "firmado", enviado: "enviado a firma", sin_enviar: "falta enviarlo a firma" };
+          var inventorySign = String(btn.dataset.inventarioFirma || "");
           complementaryActionButtons.push(
-            '<button type="button" class="scm-case-work-btn" data-scm-open-inventory><span class="material-symbols-outlined scm-btn-icon">inventory_2</span><div class="scm-btn-text"><span class="scm-btn-label">Crear o gestionar inventario</span><span class="scm-btn-sub">' + (deliveryActId || String(btn.dataset.inventarioEnviadoFirma || "") === "1" ? "Inventario inicial · enviar a firma" : "Envíalo a firma para habilitar el acta de entrega") + '</span></div></button>',
+            '<button type="button" class="scm-case-work-btn" data-scm-open-inventory><span class="material-symbols-outlined scm-btn-icon">inventory_2</span><div class="scm-btn-text"><span class="scm-btn-label">' +
+              (caseInventoryId ? "Gestionar inventario" : "Crear inventario") +
+              '</span><span class="scm-btn-sub">' +
+              (caseInventoryId
+                ? "Inventario #" + escHtml(caseInventoryId) + " · " + (signLabel[inventorySign] || "ver o enviar a firma")
+                : "Inventario inicial · envíalo a firma para habilitar el acta") +
+              "</span></div></button>",
           );
           // El acta solo sale cuando el inventario ya se envió a firma (pendiente o firmado), o si ya existe.
           if (deliveryActId || String(btn.dataset.inventarioEnviadoFirma || "") === "1") {
@@ -11189,7 +11199,9 @@
               '<button type="button" class="scm-case-work-btn" data-scm-open-delivery-act><span class="material-symbols-outlined scm-btn-icon">assignment_turned_in</span><div class="scm-btn-text"><span class="scm-btn-label">' +
                 (deliveryActId ? "Gestionar acta de entrega" : "Crear acta de entrega") +
                 '</span><span class="scm-btn-sub">' +
-                (deliveryActId ? "Acta #" + escHtml(deliveryActId) + " · editar o enviar a firma" : "Entrega del inmueble · cierra el caso") +
+                (deliveryActId
+                  ? "Acta #" + escHtml(deliveryActId) + " · " + (String(btn.dataset.actaEntregaFirma || "") === "firmado" ? "firmada" : String(btn.dataset.actaEntregaFirma || "") === "enviado" ? "enviada a firma" : "editar o enviar a firma")
+                  : "Entrega del inmueble · cierra el caso") +
                 "</span></div></button>",
             );
           }

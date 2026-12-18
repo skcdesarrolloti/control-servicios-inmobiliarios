@@ -117,11 +117,20 @@ final class DeliveryActPublicView
       $html .= '<a class="scm-delivery-public-photo-link" href="' . $this->h($url) . '">Ver inventario del inmueble</a>'
         . '<span class="scm-delivery-public-print-link">Inventario: ' . $this->h($url) . '</span>';
     }
+    // Revisión antes de la ocupación del caso (enlace firmado: abre con o sin sesión).
+    $reviewId = (int) preg_replace('/\D+/', '', $this->text($row['id_revision_entrega'] ?? '') ?: $this->text($row['id_revision'] ?? ''));
+    if ($reviewId > 0) {
+      $url = \SCM\App\SuCasaControlServiciosInmobiliarios::signedDeliveryReviewPublicUrl($reviewId);
+      $html .= '<a class="scm-delivery-public-photo-link" href="' . $this->h($url) . '">Ver revisión antes de la ocupación</a>'
+        . '<span class="scm-delivery-public-print-link">Revisión antes de la ocupación: ' . $this->h($url) . '</span>';
+    }
     $photo = $this->text($row['registro_fotografico'] ?? '');
     if (preg_match('#^https?://#i', $photo) === 1) {
       $html .= '<a class="scm-delivery-public-photo-link" href="' . $this->h($photo) . '" target="_blank" rel="noopener noreferrer">Ver registro fotográfico<span aria-hidden="true"> ↗</span></a>'
         . '<small class="scm-delivery-public-photo-hint">El registro fotográfico se abre en Google Drive, en otra pestaña.</small>'
         . '<span class="scm-delivery-public-print-link">Registro fotográfico: ' . $this->h($photo) . '</span>';
+    } elseif ($photo !== '') {
+      $html .= '<p class="scm-delivery-public-photo-hint">Registro fotográfico: ' . $this->h($photo) . '.</p>';
     }
     return $html === '' ? '' : '<div class="scm-delivery-public-photos">' . $html . '</div>';
   }

@@ -99,15 +99,23 @@ final class InventoryPublicView
   /** @param array<string,mixed> $row */
   private function photos(array $row): string
   {
-    $photo = trim((string) ($row['registro_fotografico'] ?? ''));
-    if (!preg_match('#^https?://#i', $photo)) {
-      return '';
+    $html = '';
+    // Revisión antes de la ocupación del caso (enlace firmado: abre con o sin sesión).
+    $reviewId = (int) preg_replace('/\D+/', '', trim((string) ($row['id_revision_entrega'] ?? '')));
+    if ($reviewId > 0) {
+      $url = \SCM\App\SuCasaControlServiciosInmobiliarios::signedDeliveryReviewPublicUrl($reviewId);
+      $html .= '<a class="scm-delivery-public-photo-link" href="' . $this->h($url) . '">Ver revisión antes de la ocupación</a>'
+        . '<span class="scm-delivery-public-print-link">Revisión antes de la ocupación: ' . $this->h($url) . '</span>';
     }
-    return '<div class="scm-delivery-public-photos">'
-      . '<a class="scm-delivery-public-photo-link" href="' . $this->h($photo) . '" target="_blank" rel="noopener noreferrer">Ver registro fotográfico<span aria-hidden="true"> ↗</span></a>'
+    $photo = trim((string) ($row['registro_fotografico'] ?? ''));
+    if (preg_match('#^https?://#i', $photo) === 1) {
+      $html .= '<a class="scm-delivery-public-photo-link" href="' . $this->h($photo) . '" target="_blank" rel="noopener noreferrer">Ver registro fotográfico<span aria-hidden="true"> ↗</span></a>'
         . '<small class="scm-delivery-public-photo-hint">Se abre en Google Drive, en otra pestaña.</small>'
-      . '<span class="scm-delivery-public-print-link">Registro fotográfico: ' . $this->h($photo) . '</span>'
-      . '</div>';
+        . '<span class="scm-delivery-public-print-link">Registro fotográfico: ' . $this->h($photo) . '</span>';
+    } elseif ($photo !== '') {
+      $html .= '<p class="scm-delivery-public-photo-hint">Registro fotográfico: ' . $this->h($photo) . '.</p>';
+    }
+    return $html === '' ? '' : '<div class="scm-delivery-public-photos">' . $html . '</div>';
   }
 
   /** @param array<string,mixed> $row */
