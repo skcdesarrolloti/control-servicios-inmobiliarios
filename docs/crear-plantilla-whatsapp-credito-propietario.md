@@ -134,6 +134,8 @@ La definición para la API está en `whatsapp-credito-propietario-respuesta-func
 
 El propietario firma una sola vez el pagaré en blanco y su carta de instrucciones, desde un enlace personal (`credito-pagare.php`). Se firma **después de que el analista aprueba**: al aprobar, el panel envía el enlace a quien no lo tenga firmado (por correo y, si está activo **WhatsApp al propietario con la respuesta**, también por WhatsApp). El analista lo puede reenviar desde la etapa **3. Firma de documentos** del liquidador. Al firmar sale sola la respuesta. Hasta que Meta apruebe estas plantillas, envíalo solo por correo: por WhatsApp no saldrá nada.
 
+Si el enlace se abre **dentro de WhatsApp** (su navegador interno), arriba sale un aviso con **Abrir en el navegador** (Chrome en Android, Safari en iPhone; si no funciona, menú ⋮/··· › Abrir en el navegador), para ir al chat por el código sin cerrar el pagaré. Si lo cierra y vuelve a abrir el enlace, la página dice que el código ya se envió y hasta qué hora vale, y el nombre y el documento escritos quedan guardados en su teléfono (se borran al firmar). Es lo mismo que en el acta de satisfacción y la firma de entregas: `SCM\Support\InAppBrowser`.
+
 Para el código de 6 dígitos se reutiliza la plantilla de autenticación del acta (`scm_acta_firma_otp_v1`), que no menciona el acta. No hay que crear otra.
 
 ### Invitación a firmar

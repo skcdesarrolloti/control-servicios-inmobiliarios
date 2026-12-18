@@ -8,8 +8,8 @@ namespace SCM\Support;
  * Páginas públicas de firma abiertas desde WhatsApp: el enlace se abre en el navegador interno de la app y, para ver el
  * código, quien firma tiene que salir del documento. Aquí se detecta ese navegador, se ofrece abrir la página en el
  * navegador del teléfono y, al volver a abrir el enlace, se dice que el código ya se envió (y hasta qué hora sirve).
- * Lo usan entrega-firma.php (inventario y acta de entrega) y ticket-acta.php (acta de satisfacción). Los estilos del
- * aviso (.scm-inapp) están en ticket-completion.css.
+ * Lo usan entrega-firma.php (inventario y acta de entrega), ticket-acta.php (acta de satisfacción) y credito-pagare.php
+ * (pagaré). Los estilos del aviso (.scm-inapp) están en ticket-completion.css.
  */
 final class InAppBrowser
 {
