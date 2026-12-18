@@ -106,7 +106,7 @@ trait HandlesDeliverySignatures
     }
     $sent = $status['row'];
     $missing = $status['signed'] ? [] : $this->deliverySignatureMissingAssignment($row);
-    $stateText = $status['sent'] ? 'Pendiente de firma' . ($status['expired'] ? ' (enlace vencido)' : '') : ($status['legacy'] ? 'Firmado (proceso anterior)' : $status['state']);
+    $stateText = $status['sent'] ? 'Pendiente de firma' . ($status['expired'] ? ' (enlace vencido)' : '') : ($status['legacy'] ? (strcasecmp(trim((string) ($row['recibido_con_aseguradora'] ?? '')), 'Si') === 0 ? 'Firmada en físico (acta manual con la aseguradora)' : 'Firmado (proceso anterior)') : $status['state']);
     $tone = $status['signed'] ? 'is-signed' : ($status['sent'] ? 'is-sent' : ($status['state'] === DeliverySignature::WITHDRAWN ? 'is-withdrawn' : 'is-pending'));
     $html = '<div class="scm-esign" data-esign-doc="' . $h($doc) . '">'
       . '<span class="scm-esign-state ' . $tone . '">Firma: ' . $h($stateText) . '</span>';

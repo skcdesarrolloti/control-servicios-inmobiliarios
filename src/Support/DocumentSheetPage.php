@@ -18,7 +18,8 @@ final class DocumentSheetPage
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: SAMEORIGIN');
     // El registro fotográfico (Drive) se abre en otra pestaña; los demás documentos, en esta misma.
-    header("Content-Security-Policy: default-src 'none'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
+    // connect-src y frame-src blob: el PDF del acta manual (recibo con la aseguradora) se carga y se muestra en la página.
+    header("Content-Security-Policy: default-src 'none'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
     header('X-Robots-Tag: noindex, nofollow');
   }
 

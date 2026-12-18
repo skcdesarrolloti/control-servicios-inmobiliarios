@@ -44,6 +44,8 @@ final class SuCasaControlServiciosInmobiliarios
   use \SCM\App\Concerns\HandlesDeliverySignatures;
   use \SCM\App\Concerns\HandlesDeliveryActActions;
   use \SCM\App\Concerns\HandlesReceiptActions;
+  use \SCM\App\Concerns\HandlesReceiptInsurer;
+  use \SCM\App\Concerns\HandlesManualCaseCharges;
 
   const AJAX_ACTION      = 'scm_filtrar';
   const AJAX_SEGUIMIENTO = 'scm_guardar_seguimiento';
@@ -78,6 +80,8 @@ final class SuCasaControlServiciosInmobiliarios
   const AJAX_DELIVERY_ACT = 'scm_acta_entrega';
   const AJAX_RECEIPT_REVIEW = 'scm_revision_recibo';
   const AJAX_RECEIPT_ACT = 'scm_acta_recibo';
+  const AJAX_RECEIPT_INSURER = 'scm_recibo_aseguradora';
+  const AJAX_CASE_MANUAL_CHARGE = 'scm_cobro_manual';
   const AJAX_INVENTORY_DRAFT = 'scm_inventario_borrador';
   const AJAX_DELIVERY_PROCESS_LIST = 'scm_proceso_entrega_listar';
   const AJAX_INVENTORY_DUPLICATE = 'scm_inventario_duplicar';

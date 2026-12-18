@@ -108,8 +108,45 @@ const shots = process.env.RECEIPT_SHOTS || '';
     assert.equal(actCreate.field('lectura_final_agua'), '187');
     assert.equal(actCreate.field('es_cesion'), 'No');
     assert.equal(actCreate.field('fecha_recibo'), '2026-12-18T15:45', 'A changed receipt time is kept');
+    // Recibo con la aseguradora: el acta manual se sube sin input nativo a la vista y se envía con la confirmación.
+    kind = 'insurer';
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.evaluate(() => window.openKind('recibo_aseguradora'));
+    await page.locator('[data-receipt-insurer-form]').waitFor();
+    assert.ok(await page.locator('[data-insurer-files]').isHidden(), 'Native file input stays hidden');
+    await page.locator('[data-receipt-insurer-form] button[type="submit"]').click();
+    assert.ok((await page.textContent('[data-corrective-review-message]')).includes('Sube las fotos o el PDF'), 'Asks for the manual act');
+    await page.setInputFiles('[data-insurer-files]', [{ name: 'acta-manual.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 acta') }]);
+    await page.locator('.scm-file-item').waitFor();
+    assert.ok((await page.textContent('[data-insurer-list]')).includes('acta-manual.pdf'), 'Shows the chosen file');
+    await page.locator('input[name="cobro"][value="servicio"]').check({ force: true });
+    if (shots) await page.screenshot({ path: path.join(shots, 'recibo-6-aseguradora.png'), fullPage: true });
+    await page.locator('[data-receipt-insurer-form] button[type="submit"]').click();
+    await page.waitForFunction(() => document.body.textContent.includes('Guardada'));
+    const insurerCreate = posts.filter(p => p.operation === 'create').pop();
+    assert.equal(insurerCreate.field('aseguradora'), 'El Libertador');
+    assert.equal(insurerCreate.field('cobro'), 'servicio');
+    assert.ok(/name="acta_manual\[\]"; filename="acta-manual\.pdf"/.test(insurerCreate.body), 'Sends the manual act file');
+
+    // Cobro manual: según lo que se cobra se ocultan los valores y cambia el total.
+    kind = 'charge';
+    await page.evaluate(() => window.openKind('cobro_manual'));
+    await page.locator('[data-manual-charge-form]').waitFor();
+    await page.locator('input[name="cobro"][value="transporte"]').check({ force: true });
+    assert.ok(await page.locator('[data-charge-when="servicio"]').isHidden(), 'Service value hidden when only transport');
+    assert.equal(await page.textContent('[data-charge-total]'), '$8.000');
+    await page.fill('input[name="transporte"]', '12000');
+    assert.equal(await page.inputValue('input[name="transporte"]'), '12.000');
+    assert.equal(await page.textContent('[data-charge-total]'), '$12.000');
+    if (shots) await page.screenshot({ path: path.join(shots, 'recibo-7-cobro.png'), fullPage: true });
+    await page.fill('textarea[name="descripcion"]', 'Visita adicional');
+    await page.locator('[data-manual-charge-form] button[type="submit"]').click();
+    await page.waitForFunction(() => document.body.textContent.includes('Guardada'));
+    const chargeCreate = posts.filter(p => p.operation === 'create').pop();
+    assert.equal(chargeCreate.field('cobro'), 'transporte');
+    assert.equal(chargeCreate.field('transporte'), '12.000');
     assert.deepEqual(errors, [], 'No page errors');
-    console.log('Receipt form checks passed: wizard steps, final state per item, same-as-inventory, furniture, services, act readings, confirmation, mobile.');
+    console.log('Receipt form checks passed: wizard steps, final state per item, same-as-inventory, furniture, services, act readings, confirmation, mobile, insurer manual act upload, manual charge.');
   } finally {
     await browser.close();
   }

@@ -3931,7 +3931,193 @@
       draftPrefix: "acta-recibo-draft",
       extras: bindReceiptForm,
     },
+    // Recibo con la aseguradora (acta manual en físico): cierra el caso como Recibido. Ver docs/recibo-inmueble-nativo.md.
+    recibo_aseguradora: {
+      label: "Recibo con la aseguradora",
+      lower: "recibo con la aseguradora",
+      actionKey: "recibo_aseguradora",
+      action: "scm_recibo_aseguradora",
+      formSelector: "[data-receipt-insurer-form]",
+      editAttr: "data-receipt-insurer-edit-btn",
+      deleteAttr: "data-receipt-insurer-delete",
+      cancelAttr: "data-receipt-insurer-list",
+      newAttr: "data-receipt-insurer-new",
+      editFormAttr: "data-receipt-insurer-edit",
+      versionAttr: "data-receipt-insurer-version",
+      draftPrefix: "recibo-aseguradora-draft",
+      extras: bindReceiptInsurerForm,
+    },
+    // Cobro manual de servicio y/o transporte en casos de entrega y de recibo. Ver docs/cobro-manual-entrega-recibo.md.
+    cobro_manual: {
+      label: "Cobro manual",
+      lower: "cobro manual",
+      actionKey: "cobro_manual",
+      action: "scm_cobro_manual",
+      formSelector: "[data-manual-charge-form]",
+      editAttr: "data-manual-charge-edit-btn",
+      deleteAttr: "data-manual-charge-delete",
+      cancelAttr: "data-manual-charge-list",
+      newAttr: "data-manual-charge-new",
+      editFormAttr: "data-manual-charge-edit",
+      versionAttr: "data-manual-charge-version",
+      draftPrefix: "cobro-manual-draft",
+      extras: bindManualChargeForm,
+    },
   };
+
+  // Cobro manual: según lo que se cobra se muestran los valores de servicio y transporte, y el total del reporte.
+  function bindManualChargeForm(form) {
+    var digits = function (value) { return Number(String(value || "").replace(/\D+/g, "")) || 0; };
+    var money = function (value) { return "$" + String(value).replace(/\B(?=(\d{3})+(?!\d))/g, "."); };
+    function sync() {
+      var picked = form.querySelector('input[name="cobro"]:checked');
+      var mode = picked ? picked.value : "servicio_transporte";
+      var total = 0;
+      form.querySelectorAll("[data-charge-when]").forEach(function (label) {
+        var key = label.getAttribute("data-charge-when");
+        var on = mode === "servicio_transporte" || mode === key;
+        label.hidden = !on;
+        if (on) total += digits(label.querySelector("input").value);
+      });
+      var out = form.querySelector("[data-charge-total]");
+      if (out) out.textContent = money(total);
+    }
+    form.addEventListener("change", sync);
+    form.addEventListener("input", function (event) {
+      if (event.target.matches("[data-charge-money]")) {
+        var n = digits(event.target.value);
+        event.target.value = n ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".") : "";
+      }
+      sync();
+    });
+    sync();
+  }
+
+  // Recibo con la aseguradora: fotos (se comprimen al elegirlas) o PDF del acta manual, elegidos, arrastrados o pegados,
+  // con su lista para quitarlos; y confirmación antes de guardar (cierra el caso como Recibido).
+  function bindReceiptInsurerForm(form, helpers) {
+    var input = form.querySelector("[data-insurer-files]");
+    var drop = form.querySelector("[data-insurer-drop]");
+    var list = form.querySelector("[data-insurer-list]");
+    if (!input || !drop || !list) return;
+    var MAX = 10;
+    var files = [];
+    var urls = [];
+    var accepted = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+    function say(text, error) {
+      if (helpers && typeof helpers.message === "function") helpers.message(text, !!error);
+    }
+    function sync() {
+      if (typeof DataTransfer !== "undefined") {
+        var transfer = new DataTransfer();
+        files.forEach(function (file) { transfer.items.add(file); });
+        input.files = transfer.files;
+      }
+      urls.forEach(function (url) { URL.revokeObjectURL(url); });
+      urls = [];
+      list.innerHTML = files.map(function (file, index) {
+        var pdf = file.type === "application/pdf";
+        var url = pdf ? "" : URL.createObjectURL(file);
+        if (url) urls.push(url);
+        return '<li class="scm-file-item">' + (pdf ? '<span class="scm-file-pdf" aria-hidden="true">PDF</span>' : '<img src="' + url + '" alt="">') +
+          '<span class="scm-file-name">' + escHtml(file.name) + " · " + Math.max(1, Math.round(file.size / 1024)) + " KB</span>" +
+          '<button type="button" class="scm-file-remove" data-insurer-remove="' + index + '" aria-label="Quitar ' + escHtml(file.name) + '">×</button></li>';
+      }).join("");
+      drop.classList.toggle("has-files", files.length > 0);
+    }
+    function add(incoming) {
+      var picked = Array.from(incoming || []).filter(function (file) {
+        if (accepted.indexOf(file.type) === -1) {
+          say("«" + file.name + "» no es una foto (JPG, PNG, WebP) ni un PDF.", true);
+          return false;
+        }
+        return true;
+      });
+      if (!picked.length) return;
+      if (files.length + picked.length > MAX) {
+        say("Sube máximo " + MAX + " archivos del acta manual.", true);
+        picked = picked.slice(0, Math.max(0, MAX - files.length));
+      }
+      say("Preparando archivos…", false);
+      Promise.all(picked.map(function (file) {
+        return file.type !== "application/pdf" && window.ScmPhotoCompress ? window.ScmPhotoCompress.compress(file) : Promise.resolve(file);
+      })).then(function (ready) {
+        files = files.concat(ready);
+        sync();
+        say("", false);
+      }).catch(function () {
+        say("No se pudieron preparar las fotos. Inténtalo de nuevo.", true);
+      });
+    }
+    form.addEventListener("click", function (event) {
+      if (event.target.closest("[data-insurer-pick]")) {
+        event.preventDefault();
+        input.click();
+        return;
+      }
+      var remove = event.target.closest("[data-insurer-remove]");
+      if (remove) {
+        event.preventDefault();
+        files.splice(Number(remove.getAttribute("data-insurer-remove")), 1);
+        sync();
+      }
+    });
+    input.addEventListener("change", function () {
+      var chosen = Array.from(input.files || []);
+      // Lo elegido se suma a lo que ya había (el input se reemplaza en sync).
+      input.value = "";
+      add(chosen);
+    });
+    ["dragenter", "dragover"].forEach(function (type) {
+      drop.addEventListener(type, function (event) { event.preventDefault(); drop.classList.add("is-over"); });
+    });
+    ["dragleave", "drop"].forEach(function (type) {
+      drop.addEventListener(type, function () { drop.classList.remove("is-over"); });
+    });
+    drop.addEventListener("drop", function (event) {
+      event.preventDefault();
+      add(event.dataTransfer && event.dataTransfer.files);
+    });
+    drop.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); input.click(); }
+    });
+    form.addEventListener("paste", function (event) {
+      var pasted = Array.from((event.clipboardData && event.clipboardData.files) || []);
+      if (pasted.length) { event.preventDefault(); add(pasted); }
+    });
+    form.addEventListener("submit", function (event) {
+      if (form._scmInsurerConfirmed) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!files.length) {
+        say("Sube las fotos o el PDF del acta manual firmada.", true);
+        drop.focus();
+        return;
+      }
+      var insurer = form.querySelector('[name="aseguradora"]');
+      if (!insurer || !insurer.value.trim()) {
+        say("Escribe el nombre de la aseguradora.", true);
+        if (insurer) insurer.focus();
+        return;
+      }
+      var proceed = function () {
+        sync();
+        form._scmInsurerConfirmed = true;
+        if (typeof form.requestSubmit === "function") form.requestSubmit();
+        else form.dispatchEvent(new Event("submit", { cancelable: true }));
+        form._scmInsurerConfirmed = false;
+      };
+      var text = "El caso se cerrará como Recibido, el contrato quedará Recibido / Ex y el inmueble sin el arrendatario. Se crea el cobro y se avisa al propietario y al arrendatario.";
+      if (window.Swal && typeof window.Swal.fire === "function") {
+        window.Swal.fire({ icon: "question", title: "¿Registrar el recibo con la aseguradora?", text: text, showCancelButton: true, confirmButtonText: "Registrar y cerrar", cancelButtonText: "Cancelar" }).then(function (result) {
+          if (result && result.isConfirmed) proceed();
+        });
+      } else if (window.confirm(text + " ¿Continuar?")) {
+        // Fuera del evento: requestSubmit() durante el mismo submit se ignora.
+        setTimeout(proceed, 0);
+      }
+    }, true);
+  }
 
   // Recibo: bloques que dependen de una respuesta o de un servicio marcado (data-delivery-when="campo=valor"),
   // «Todo igual al inventario» en cada espacio, dictado en las observaciones y, al crear el acta de recibo, confirmación
@@ -11352,6 +11538,20 @@
                 "</span></div></button>",
             );
           }
+          // Recibo con la aseguradora: acta manual firmada en físico (sin la revisión); cierra el caso como Recibido.
+          if (statusBucket !== "cerrados" && !receiptActId && canUseDashboardAction("inventory_manage")) {
+            complementaryActionButtons.push(
+              '<button type="button" class="scm-case-work-btn" data-scm-open-receipt-insurer><span class="material-symbols-outlined scm-btn-icon">verified_user</span><div class="scm-btn-text"><span class="scm-btn-label">Recibo con la aseguradora</span>' +
+                '<span class="scm-btn-sub">Acta manual (fotos o PDF) · cierra el caso</span></div></button>',
+            );
+          }
+        }
+        // Entrega y recibo: cobro manual de servicio y/o transporte (máximo 2 reportes por caso).
+        if (!isPublicPqr && (isEntregaCase(btn) || isReciboCase(btn)) && canUseDashboardAction("admin_report_manage")) {
+          complementaryActionButtons.push(
+            '<button type="button" class="scm-case-work-btn" data-scm-open-manual-charge><span class="material-symbols-outlined scm-btn-icon">request_quote</span><div class="scm-btn-text"><span class="scm-btn-label">Cobro manual</span>' +
+              '<span class="scm-btn-sub">Servicio y/o transporte · reporte administrativo</span></div></button>',
+          );
         }
         if (!isPublicPqr && (cotizacionUrl || cotizacionId)) {          if (canUseDashboardAction("quote_manage")) {
             quoteActionButtons.push(
@@ -12461,6 +12661,22 @@
         .forEach(function (actBtn) {
           actBtn.addEventListener("click", function () {
             openDamageReviewEditor(modal, btn, "acta_recibo");
+          });
+        });
+
+      modal
+        .querySelectorAll("[data-scm-open-receipt-insurer]")
+        .forEach(function (insurerBtn) {
+          insurerBtn.addEventListener("click", function () {
+            openDamageReviewEditor(modal, btn, "recibo_aseguradora");
+          });
+        });
+
+      modal
+        .querySelectorAll("[data-scm-open-manual-charge]")
+        .forEach(function (chargeBtn) {
+          chargeBtn.addEventListener("click", function () {
+            openDamageReviewEditor(modal, btn, "cobro_manual");
           });
         });
 

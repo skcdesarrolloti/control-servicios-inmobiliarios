@@ -185,7 +185,9 @@ final class DeliveryProcessView
     $state = self::clean($row['estado_firma'] ?? '') ?: 'No enviado';
     $tone = ['Firmado' => '!sp-bg-emerald-50 !sp-border-emerald-200 !sp-text-emerald-800', 'Enviado' => '!sp-bg-sky-50 !sp-border-sky-200 !sp-text-sky-800', 'Anulado' => '!sp-bg-rose-50 !sp-border-rose-200 !sp-text-rose-800'][$state] ?? '!sp-bg-slate-100 !sp-border-slate-200 !sp-text-slate-700';
     $who = self::clean($row['firmante_nombre'] ?? '');
-    return '<span class="!sp-inline-flex !sp-mt-1.5 !sp-px-2 !sp-py-0.5 !sp-rounded-full !sp-border !sp-border-solid !sp-text-[9px] !sp-font-bold ' . $tone . '">Firma: ' . self::e($state === 'Enviado' ? 'Pendiente' : $state) . '</span>'
+    // Recibo con la aseguradora: el acta se firmó en físico (acta manual).
+    $manual = strcasecmp(self::clean($row['recibido_con_aseguradora'] ?? ''), 'Si') === 0;
+    return '<span class="!sp-inline-flex !sp-mt-1.5 !sp-px-2 !sp-py-0.5 !sp-rounded-full !sp-border !sp-border-solid !sp-text-[9px] !sp-font-bold ' . $tone . '">Firma: ' . self::e($manual ? 'Acta manual con la aseguradora' : ($state === 'Enviado' ? 'Pendiente' : $state)) . '</span>'
       . ($who !== '' && $state !== 'No enviado' ? '<small class="' . self::MUTED . '">' . self::e($who) . '</small>' : '');
   }
 

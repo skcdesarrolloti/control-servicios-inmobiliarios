@@ -587,6 +587,8 @@ trait RendersDashboard
         'acta_entrega' => self::AJAX_DELIVERY_ACT,
         'revision_recibo' => self::AJAX_RECEIPT_REVIEW,
         'acta_recibo' => self::AJAX_RECEIPT_ACT,
+        'recibo_aseguradora' => self::AJAX_RECEIPT_INSURER,
+        'cobro_manual' => self::AJAX_CASE_MANUAL_CHARGE,
         'inventory_draft' => self::AJAX_INVENTORY_DRAFT,
         'inventory_voice' => self::AJAX_INVENTORY_VOICE,
         'inventory_duplicate' => self::AJAX_INVENTORY_DUPLICATE,

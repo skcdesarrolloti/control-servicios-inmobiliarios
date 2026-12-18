@@ -122,6 +122,34 @@ administrativas › Proceso de recibo; mientras no se guarden, los ve quien ve l
 En las vistas del recibo, del acta de entrega y del inventario, los enlaces a otros documentos (inventario, revisión,
 acta de la revisión) **abren en otra pestaña**, para no perder el documento que se está viendo (lo pidió el equipo).
 
+## Recibo con la aseguradora (acta manual)
+
+Cuando el inmueble lo recibe la aseguradora (restitución), el acta se firma en físico. En el caso de recibo, *Acciones del
+caso › Complementarias › Recibo con la aseguradora* (mientras el caso no esté cerrado ni tenga acta de recibo; permiso
+`inventory_manage`) registra lo que se hizo. Código: `src/App/Concerns/HandlesReceiptInsurer.php` (acción
+`scm_recibo_aseguradora`, tipo `recibo_aseguradora` del editor del caso).
+
+- **No exige la revisión antes de la desocupación**; si el caso la tiene, el acta queda enlazada a ella y a su acta.
+- Pide: aseguradora (por defecto la del contrato), **fotos o PDF del acta manual** (hasta 10; recuadro con elegir,
+  arrastrar o pegar, sin el input nativo a la vista; las fotos se comprimen en el navegador y en el servidor;
+  `StoredFileService`, enlace firmado `file.php`), observaciones, qué se cobra y, al final, fecha y hora de recibo.
+- Crea el **acta de recibo** del caso (`jet_cct_actas_de_recibo`) con `recibido_con_aseguradora = Si`, `aseguradora`,
+  `acta_manual` (JSON con los archivos), `es_cesion = No` y `estado_firma = Firmado` (firmada en físico: no se envía a
+  firma; en el caso sale «Firmada en físico (acta manual con la aseguradora)» y en el listado «Acta manual con la
+  aseguradora»).
+- Hace lo mismo que el acta de recibo: el caso **Cerrado / Recibido**, el contrato **Recibido / Ex** con `fecha_recibo`,
+  la ficha del inmueble suma el recibo y queda sin el contrato ni el arrendatario (se quita la relación 863), historial.
+- **Cobro** (`caseChargeReport`, reporte «Recibo»): servicio y transporte, solo servicio o solo transporte, con la tarifa
+  del caso. Cuenta para el máximo de 2 reportes; si el caso ya tiene 2, no cobra.
+- Avisos: Notificaciones internas › Recibos › *Acta de recibo registrada*, correo al propietario (inmueble recibido) y
+  al arrendatario (acta de hasta pronto).
+- La vista del acta (`acta-recibo.php`) muestra la sección **Acta manual firmada con la aseguradora**: las fotos y el PDF
+  en la misma página (el PDF se carga con `fetch` y se muestra en un visor de la página, porque `file.php` lo sirve
+  aislado y el navegador no lo pinta en un marco; la página permite `connect-src 'self'` y `frame-src blob:`). Al
+  imprimir, las fotos salen pequeñas y el PDF como enlace.
+- Campos: `php bin/add-receipt-fields.php --aplicar` (aplicado el 18/12/2026; respaldo en `storage/data/cct-backups`).
+
+El cobro manual de servicio y/o transporte en entrega y recibo está en `docs/cobro-manual-entrega-recibo.md`.
 ## Firmados en el proceso anterior
 
 Las 237 actas de revisión y 197 actas de recibo hechas en WordPress se marcaron con

@@ -70,6 +70,7 @@ final class ReceiptPublicView
   {
     $date = DeliveryDate::long($row['fecha_recibo'] ?? '') ?: DeliveryDate::long($row['fecha'] ?? '');
     return $this->card('Datos del acta de recibo', $this->grid($this->people($row, 'Fecha y hora de recibo', $date)) . $this->facts($row))
+      . $this->manual($row, $date)
       . $this->services($row, true)
       . $this->card('Observaciones adicionales', '<p class="scm-inv-text">' . nl2br($this->h($this->text($row['observaciones'] ?? '') ?: ReceiptReviewData::NONE)) . '</p>')
       . $this->card('Documentos y registro fotográfico', $this->links($row, 'act'))
@@ -185,9 +186,15 @@ final class ReceiptPublicView
     if ($coordinator !== '' && mb_strtolower($coordinator, 'UTF-8') !== mb_strtolower($creator, 'UTF-8')) {
       $signers .= $this->party('Coordinador contractual', $coordinator, $this->text($row['email_coordinador'] ?? ''), $this->text($row['celular_coordinador'] ?? ''));
     }
-    $signers .= $delegated
-      ? $this->party('Quien entrega en representación del arrendatario', $this->text($row['delegado']), $this->text($row['correo_delegado'] ?? ''), $this->text($row['celular_delegado'] ?? ''))
-      : $this->party('Quien entrega (arrendatario)', $this->text($row['arrendatario'] ?? ''), $this->text($row['correo_arrendatario'] ?? ''), $this->text($row['celular_arrendatario'] ?? ''));
+    if ($this->insurer($row)) {
+      // Recibo con la aseguradora: el acta se firmó en físico; la copia va en «Acta manual».
+      $signers .= $this->party('Recibido con la aseguradora', $this->text($row['aseguradora'] ?? ''), '', '');
+      $sentence = 'El acta de recibo se firmó en físico con la aseguradora (copia en «Acta manual firmada»)';
+    } else {
+      $signers .= $delegated
+        ? $this->party('Quien entrega en representación del arrendatario', $this->text($row['delegado']), $this->text($row['correo_delegado'] ?? ''), $this->text($row['celular_delegado'] ?? ''))
+        : $this->party('Quien entrega (arrendatario)', $this->text($row['arrendatario'] ?? ''), $this->text($row['correo_arrendatario'] ?? ''), $this->text($row['celular_arrendatario'] ?? ''));
+    }
     return '<section class="scm-corrective-public-card scm-inv-closing"><p class="scm-inv-text">' . $this->h($sentence) . ($date !== '' ? ' el ' . $this->h(rtrim($date, '.')) : '') . '.</p>'
       . '<div class="scm-inv-signatures">' . $signers . '</div><p class="scm-inv-performed">' . $this->h($performed) . '</p></section>';
   }
@@ -205,6 +212,38 @@ final class ReceiptPublicView
   {
     return '<div class="scm-inv-signature"><span class="scm-inv-signature-line"></span><strong>' . $this->h($name !== '' ? $name : '-') . '</strong><small>' . $this->h($role) . '</small>'
       . ($email !== '' ? '<small>' . $this->h($email) . '</small>' : '') . ($phone !== '' ? '<small>Cel. ' . $this->h($phone) . '</small>' : '') . '</div>';
+  }
+
+  /** ¿Recibo con la aseguradora (acta manual firmada en físico)? @param array<string,mixed> $row */
+  private function insurer(array $row): bool
+  {
+    return strcasecmp($this->text($row['recibido_con_aseguradora'] ?? ''), 'Si') === 0;
+  }
+
+  /**
+   * Recibo con la aseguradora: aseguradora, fecha y las fotos o el PDF del acta manual, que se ven en esta misma página
+   * (el PDF se carga en un visor de la página: file.php lo sirve aislado y el navegador no lo muestra en un marco).
+   * @param array<string,mixed> $row
+   */
+  private function manual(array $row, string $date): string
+  {
+    if (!$this->insurer($row)) return '';
+    $files = \SCM\App\SuCasaControlServiciosInmobiliarios::receiptInsurerFiles($row);
+    $media = '';
+    foreach ($files as $i => $file) {
+      $label = 'Acta manual · archivo ' . ($i + 1);
+      if ($file['mime'] === 'application/pdf') {
+        $media .= '<figure class="scm-receipt-manual-pdf"><iframe title="' . $this->h($label) . '" data-receipt-pdf="' . $this->h($file['url']) . '"></iframe>'
+          . '<figcaption>' . $this->h($label) . ' (PDF)</figcaption><span class="scm-delivery-public-print-link">' . $this->h($label) . ': ' . $this->h($file['url']) . '</span></figure>';
+      } else {
+        $media .= '<figure class="scm-receipt-manual-photo"><img src="' . $this->h($file['url']) . '" alt="' . $this->h($label) . '" loading="lazy"><figcaption>' . $this->h($label) . '</figcaption></figure>';
+      }
+    }
+    $script = str_contains($media, 'data-receipt-pdf')
+      ? '<script>document.querySelectorAll("[data-receipt-pdf]").forEach(function(f){fetch(f.getAttribute("data-receipt-pdf"),{credentials:"same-origin"}).then(function(r){if(!r.ok)throw new Error();return r.blob();}).then(function(b){f.src=URL.createObjectURL(new Blob([b],{type:"application/pdf"}));}).catch(function(){var p=document.createElement("p");p.className="scm-inv-text";p.textContent="No se pudo cargar el PDF del acta manual.";f.replaceWith(p);});});</script>'
+      : '';
+    return $this->card('Acta manual firmada con la aseguradora', $this->grid(['Aseguradora' => $this->text($row['aseguradora'] ?? ''), 'Fecha y hora de recibo' => $date, 'Archivos' => (string) count($files)])
+      . ($media !== '' ? '<div class="scm-receipt-manual">' . $media . '</div>' . $script : '<p class="scm-inv-text">No hay archivos del acta manual.</p>'));
   }
 
   private function card(string $title, string $body): string

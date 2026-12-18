@@ -5,7 +5,8 @@ require dirname(__DIR__) . '/bootstrap/app.php';
 
 // Campos del recibo nativo (docs/recibo-inmueble-nativo.md): el detalle de los espacios de la revisión antes de la
 // desocupación y de su acta (todos los espacios del inventario, también los que el CCT no tenía), el resultado de la
-// revisión, la firma propia del acta de la revisión y del acta de recibo, y si el recibo es por cesión.
+// revisión, la firma propia del acta de la revisión y del acta de recibo, si el recibo es por cesión y el recibo con la
+// aseguradora (acta manual: aseguradora y archivos del acta en físico).
 // Ver docs/cct-agregar-columnas.md.
 //
 // Uso: php bin/add-receipt-fields.php            (solo muestra lo que haría)
@@ -48,6 +49,10 @@ $plan = [
   ]],
   'actas_de_recibo' => [$option('pestana-acta', CctFieldInstaller::NO_TAB) => $signature + [
     'es_cesion' => ['¿Es cesión?'],
+    // Recibo con la aseguradora (acta manual en físico): docs/recibo-inmueble-nativo.md.
+    'recibido_con_aseguradora' => ['¿Recibido con la aseguradora?'],
+    'aseguradora' => ['Aseguradora'],
+    'acta_manual' => ['Acta manual (fotos o PDF)', 'textarea_largo'],
   ]],
 ];
 

@@ -1160,6 +1160,10 @@ trait HandlesInventoryActions
       if ($this->inventorySchema()->columnExists($table, 'firmante_nombre')) {
         $columns[] = 'firmante_nombre';
       }
+      // Actas de recibo con la aseguradora: firmadas en físico (acta manual).
+      if ($this->inventorySchema()->columnExists($table, 'recibido_con_aseguradora')) {
+        $columns[] = 'recibido_con_aseguradora';
+      }
     }
     // Propietario y arrendatario: los del registro y, si faltan (las revisiones no guardan arrendatario), los del contrato.
     $owner = $inventories || $acts || $receipt !== null ? 't.`propietario`' : 't.`destinatario`';

@@ -511,3 +511,27 @@
 }
 :is(#scm-app, body) .scm-svc-look .scm-inv-checks label:has(input:checked) { border-color: var(--svc-yellow); background: #fffbea; }
 :is(#scm-app, body) .scm-svc-look .scm-inv-checks input { width: 16px; height: 16px; margin: 0; accent-color: var(--svc-navy); }
+/* Recibo con la aseguradora: recuadro para subir las fotos o el PDF del acta manual (sin el input nativo a la vista). */
+.scm-file-drop { display: grid; justify-items: center; gap: 8px; padding: 22px 16px; border: 2px dashed #c9d3ea; border-radius: 14px; background: #fff; color: #5a6a85; text-align: center; cursor: default; }
+.scm-file-drop:focus-visible { outline: 2px solid #f8cf4a; outline-offset: 2px; }
+.scm-file-drop.is-over { border-color: #1e3c76; background: #eef2fb; }
+.scm-file-drop.has-files { padding: 14px 16px; }
+.scm-file-drop > .material-symbols-outlined { color: #1e3c76; font-size: 32px; }
+.scm-file-drop p { margin: 0; font-size: 13px; line-height: 1.5; }
+.scm-file-drop p strong { color: #061d49; }
+.scm-file-list { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.scm-file-list:empty { display: none; }
+.scm-file-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #e6e9f2; border-radius: 12px; background: #fff; }
+.scm-file-item img { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; }
+.scm-file-pdf { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 8px; background: #fef2f2; color: #b91c1c; font-size: 12px; font-weight: 800; }
+.scm-file-name { flex: 1; min-width: 0; color: #061d49; font-size: 13px; overflow-wrap: anywhere; }
+.scm-file-remove { width: 32px; height: 32px; border: 0; border-radius: 999px; background: #f1f5f9; color: #334155; font-size: 18px; cursor: pointer; }
+.scm-file-remove:hover, .scm-file-remove:focus-visible { background: #fee2e2; color: #b91c1c; }
+/* Cobro manual: total y reportes del caso. */
+.scm-charge-total { margin: 4px 0 0; color: #061d49; font-size: 14px; }
+.scm-charge-total strong { font-size: 18px; }
+.scm-charge-reports { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.scm-charge-reports li { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid #e6e9f2; border-radius: 12px; background: #fff; }
+.scm-charge-reports strong { color: #061d49; font-size: 13.5px; }
+.scm-charge-reports span { color: #5a6a85; font-size: 12.5px; }
+:is(#scm-app, body) .scm-svc-look [data-charge-when][hidden] { display: none !important; }

@@ -56,11 +56,11 @@ foreach (InventorySchema::sections() as $key => $section) {
 $inventoryCols = '_ID cct_status cct_modified id_ticket id_contrato contrato inmueble direccion tipo_de_inmueble tipo_inventario categoria_inventario cantidad_pisos cantidad_habitaciones cantidad_banos tipos_espacios registro_fotografico ' . implode(' ', $sectionCols) . ' ' . $sign . ' se_envio';
 $tables = [
   'jet_cct_tickets' => '_ID cct_modified id_ticket tema_ayuda estado estado_administrativo id_contrato contrato id_inmueble inmueble id_sucursal reportes tuvo_reporte fecha_actualizacion fecha id_revision_recibo id_acta_revision_desocupacion estado_rev_recibo estado_acta_desocupacion resultado_revision_recibo id_acta_recibo estado_acta_recibo id_arrendatario',
-  'jet_cct_contratos_arrendamiento' => '_ID cct_modified contrato estado tipo id_inmueble inmueble direccion propietario correo_propietario celular_propietario arrendatario documento_arrendatario correo_arrendatario celular_arrendatario tiene_delegado delegado documento_delegado correo_delegado celular_delegado sucursal registro_fotografico id_inventario servicios_publicos luz medidor_luz lectura_inicial_luz lectura_final_luz agua medidor_agua lectura_inicial_agua lectura_final_agua gas medidor_gas lectura_inicial_gas lectura_final_gas tiene_parqueadero tipo_parqueadero parqueaderos numero_parqueadero tiene_deposito depositos tipo_inmueble id_arrendatario id_revision_recibo id_acta_revision_desocupacion id_acta_recibo fecha_recibo',
+  'jet_cct_contratos_arrendamiento' => '_ID cct_modified contrato estado tipo id_inmueble inmueble direccion propietario correo_propietario celular_propietario arrendatario documento_arrendatario correo_arrendatario celular_arrendatario tiene_delegado delegado documento_delegado correo_delegado celular_delegado sucursal registro_fotografico id_inventario servicios_publicos luz medidor_luz lectura_inicial_luz lectura_final_luz agua medidor_agua lectura_inicial_agua lectura_final_agua gas medidor_gas lectura_inicial_gas lectura_final_gas tiene_parqueadero tipo_parqueadero parqueaderos numero_parqueadero tiene_deposito depositos tipo_inmueble id_arrendatario id_revision_recibo id_acta_revision_desocupacion id_acta_recibo fecha_recibo aseguradora',
   'jet_cct_inventario' => $inventoryCols,
   'jet_cct_revision_recibo' => $base . ' habitaciones banos detalle_espacios resultado_revision ' . implode(' ', $sectionCols) . ' ' . implode(' ', $obsCols),
   'jet_cct_actas_revision_desocupacion' => $base . ' id_revision detalle_espacios ' . implode(' ', $obsCols) . ' ' . $sign,
-  'jet_cct_actas_de_recibo' => $base . ' fecha_recibo id_revision_recibo id_acta_revision es_cesion medidor_luz lectura_inicial_luz lectura_final_luz medidor_agua lectura_inicial_agua lectura_final_agua medidor_gas lectura_inicial_gas lectura_final_gas ' . $sign,
+  'jet_cct_actas_de_recibo' => $base . ' fecha_recibo id_revision_recibo id_acta_revision es_cesion medidor_luz lectura_inicial_luz lectura_final_luz medidor_agua lectura_inicial_agua lectura_final_agua medidor_gas lectura_inicial_gas lectura_final_gas recibido_con_aseguradora aseguradora acta_manual ' . $sign,
   'jet_cct_sucursales' => '_ID nombre_contractual celular_contractual correo_contractual',
   'jet_cct_confi_sistema' => '_ID funcion valor',
   'jet_cct_historial_del_ticket' => '_ID cct_status cct_author_id cct_created cct_modified id_ticket fecha nombre correo celular respuesta id_revision_recibo id_acta_revision id_acta_recibo id_empleado',
@@ -238,10 +238,82 @@ $listedActs = \SCM\Modules\Inventory\DeliveryProcessView::receipt('actas_revisio
 $assert(str_contains($listedActs, 'acta-revision-desocupacion.php?numero=' . $act['_ID']) && str_contains($listedActs, 'data-edit-kind="recibo_revision"') && str_contains($listedActs, 'Revisión #' . $review['_ID']), 'Listado de actas de revisión.');
 // Los enlaces de las vistas abren en otra pestaña (no se pierde el documento que se ve).
 $assert(str_contains($view->act($receipt), 'target="_blank" rel="noopener">Ver revisión antes de la desocupación'), 'Enlaces en otra pestaña.');
+// 8. Recibo con la aseguradora (acta manual): sin revisión, cierra el caso, contrato Recibido/Ex, cobro y archivos.
+$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, estado_administrativo, id_contrato, contrato, id_inmueble, inmueble, id_sucursal, reportes, id_arrendatario) VALUES (951, '951', 'Recibo de inmuebles', 'Nuevo', 'Nuevo', '801', '701', '150901', '10701', '1', '1', '669')");
+$pdo->exec("INSERT INTO wp_jet_cct_contratos_arrendamiento (_ID, contrato, estado, tipo, id_inmueble, inmueble, direccion, propietario, correo_propietario, arrendatario, documento_arrendatario, correo_arrendatario, celular_arrendatario, tiene_delegado, sucursal, registro_fotografico, aseguradora, id_arrendatario) VALUES (801, '701', 'Entregado', 'Nuevo', '150901', '10701', 'Carrera 5 # 1-2', 'Pedro Dueño', 'pedro@example.test', 'Luis Moroso', '123456789', 'luis@example.test', '3009998877', 'No', '1', 'https://drive.google.com/drive/folders/aseg', 'El Libertador', '669')");
+$pdo->exec("INSERT INTO wp_posts (ID, post_type) VALUES (150901, 'inmuebles')");
+$pdo->exec("INSERT INTO wp_jet_rel_863 (rel_id, parent_object_id, child_object_id) VALUES ('863', '669', '150901')");
+$insurerContext = $call('receiptContext', 951);
+$insurerPanel = $call('renderReceiptInsurerPanel', $insurerContext);
+$assert(str_contains($insurerPanel, 'data-receipt-insurer-form') && str_contains($insurerPanel, 'value="El Libertador"') && str_contains($insurerPanel, 'data-insurer-files hidden') && str_contains($insurerPanel, 'name="cobro" value="transporte"') && strpos($insurerPanel, 'name="fecha_recibo"') > strpos($insurerPanel, 'name="observaciones"'), 'Formulario del recibo con la aseguradora: aseguradora del contrato, archivos sin input nativo, cobro y fecha al final.');
+(new ReflectionProperty($app, 'receiptInsurerFileStore'))->setValue($app, static fn(): array => [
+  ['name' => 'a1.pdf', 'url' => 'https://panel.test/file.php?n=a1.pdf&s=1', 'mime' => 'application/pdf', 'title' => 'acta.pdf'],
+  ['name' => 'a2.jpg', 'url' => 'https://panel.test/file.php?n=a2.jpg&s=2', 'mime' => 'image/jpeg', 'title' => 'foto.jpg'],
+]);
+$_POST = ['fecha_recibo' => '2026-12-18T10:00', 'aseguradora' => 'El Libertador', 'cobro' => 'transporte', 'observaciones' => ''];
+$insurerResult = $call('receiptInsurerCreate', $insurerContext);
+$insurerAct = $db->getRow("SELECT * FROM wp_jet_cct_actas_de_recibo WHERE id_ticket = '951'");
+$assert(is_array($insurerAct) && $insurerAct['recibido_con_aseguradora'] === 'Si' && $insurerAct['aseguradora'] === 'El Libertador' && $insurerAct['estado_firma'] === DeliverySignature::SIGNED && count(json_decode((string) $insurerAct['acta_manual'], true)) === 2 && $insurerAct['es_cesion'] === 'No' && $insurerAct['arrendatario'] === 'Luis Moroso', 'Acta de recibo con la aseguradora, firmada en físico, con sus archivos: ' . $insurerResult['message']);
+$insurerTicket = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 951');
+$insurerContract = $db->getRow('SELECT * FROM wp_jet_cct_contratos_arrendamiento WHERE _ID = 801');
+$assert($insurerTicket['estado'] === 'Cerrado' && $insurerTicket['estado_administrativo'] === 'Recibido' && $insurerTicket['id_acta_recibo'] === (string) $insurerAct['_ID'] && $insurerTicket['reportes'] === '2', 'El caso queda cerrado como Recibido con el cobro contado.');
+$assert($insurerContract['estado'] === 'Recibido' && $insurerContract['tipo'] === 'Ex' && $insurerContract['fecha_recibo'] === (string) \SCM\Modules\DeliveryAct\DeliveryDate::parse('2026-12-18T10:00'), 'El contrato queda Recibido / Ex con la fecha de recibo.');
+$assert((int) $db->getVar("SELECT COUNT(*) FROM wp_jet_rel_863 WHERE parent_object_id = '669' AND child_object_id = '150901'") === 0, 'El inmueble queda sin el arrendatario (no es cesión).');
+$insurerReport = $db->getRow("SELECT * FROM wp_jet_cct_reportes_administrativos WHERE id_ticket = '951'");
+$assert($insurerReport !== null && $insurerReport['categoria'] === 'Recibo' && (int) $insurerReport['valor'] === 8000 && (int) $insurerReport['transporte'] === 8000 && (int) $insurerReport['valor_revision'] === 0 && $insurerReport['id_acta_recibo'] === (string) $insurerAct['_ID'] && str_contains($insurerReport['descripcion'], 'aseguradora El Libertador'), 'Solo transporte: reporte Recibo por el transporte: ' . json_encode($insurerReport));
+$insurerView = $view->act($insurerAct);
+$assert(str_contains($insurerView, 'Acta manual firmada con la aseguradora') && str_contains($insurerView, 'data-receipt-pdf="https://panel.test/file.php?n=a1.pdf&amp;s=1"') && str_contains($insurerView, '<img src="https://panel.test/file.php?n=a2.jpg&amp;s=2"') && str_contains($insurerView, 'Recibido con la aseguradora'), 'La vista del acta muestra el acta manual (PDF y foto en la página) y quién recibió.');
+$assert(str_contains($call('renderDeliverySignatureBlock', 'acta_recibo', $insurerAct), 'Firmada en físico (acta manual con la aseguradora)'), 'El caso dice que se firmó en físico.');
+$assert(str_contains(\SCM\Modules\Inventory\DeliveryProcessView::receipt('actas_recibo', [$insurerAct + ['c_contrato' => '701']], ['manage' => true], 1, 1, 1), 'Acta manual con la aseguradora'), 'El listado de actas de recibo la marca como acta manual.');
+try {
+  $call('receiptInsurerCreate', $call('receiptContext', 951));
+  $assert(false, 'No registra dos recibos.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'ya tiene el acta de recibo'), $error->getMessage());
+}
+
+// 9. Cobro manual en casos de entrega y de recibo: máximo 2 reportes por caso.
+$capped = $call('manualChargeContext', 951);
+$assert($capped['kind'] === 'recibo' && str_contains($call('renderManualChargePanel', $capped, false), 'el máximo por caso') && !str_contains($call('renderManualChargePanel', $capped, false), 'data-manual-charge-form'), 'Con 2 reportes no ofrece el cobro.');
+$pdo->exec("UPDATE wp_jet_cct_tickets SET reportes = '1' WHERE _ID = 951");
+$chargeContext = $call('manualChargeContext', 951);
+$chargePanel = $call('renderManualChargePanel', $chargeContext, false);
+$assert(str_contains($chargePanel, 'data-manual-charge-form') && str_contains($chargePanel, '<option value="Recibo" selected>') && str_contains($chargePanel, 'Reportes del caso (1 de 2)') && str_contains($chargePanel, 'name="cobro" value="servicio_transporte" required checked'), 'Formulario del cobro manual con los tipos del recibo y los reportes del caso.');
+$_POST = ['cobro' => 'servicio_transporte', 'servicio' => '50.000', 'transporte' => '8.000', 'categoria' => 'Entrega', 'descripcion' => 'Visita adicional'];
+try {
+  $call('manualChargeCreate', $chargeContext);
+  $assert(false, 'Tipo de reporte de otro proceso.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'tipo de reporte'), $error->getMessage());
+}
+$_POST['categoria'] = 'Recibo';
+$charge = $call('manualChargeCreate', $chargeContext);
+$chargeRow = $db->getRow('SELECT * FROM wp_jet_cct_reportes_administrativos WHERE _ID = ?', [(int) $charge['report_id']]);
+$assert((int) $chargeRow['valor'] === 58000 && (int) $chargeRow['transporte'] === 8000 && (int) $chargeRow['valor_revision'] === 50000 && str_contains($chargeRow['descripcion'], 'cobro manual de servicio y transporte. Visita adicional') && $db->getVar('SELECT reportes FROM wp_jet_cct_tickets WHERE _ID = 951') === '2', 'Cobro manual de servicio y transporte, contado en el caso: ' . json_encode($chargeRow));
+$assert(str_contains((string) $db->getVar("SELECT respuesta FROM wp_jet_cct_historial_del_ticket WHERE id_ticket = '951' ORDER BY _ID DESC LIMIT 1"), 'Cobro manual: reporte administrativo #' . $charge['report_id']), 'Queda en el historial del caso.');
+try {
+  $call('manualChargeCreate', $call('manualChargeContext', 951));
+  $assert(false, 'Bloquea el tercer reporte.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'el máximo por caso'), $error->getMessage());
+}
+$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, id_contrato, reportes) VALUES (952, '952', 'Entrega de inmuebles', 'Nuevo', '801', '0'), (953, '953', 'Reparaciones necesarias', 'Nuevo', '801', '0')");
+$delivery = $call('manualChargeContext', 952);
+$assert($delivery['kind'] === 'entrega' && str_contains($call('renderManualChargePanel', $delivery, false), '<option value="Entrega" selected>'), 'En entrega los tipos son Entrega y Revisión antes de la ocupación.');
+$_POST = ['cobro' => 'transporte', 'servicio' => '', 'transporte' => '8000', 'categoria' => 'Entrega', 'descripcion' => 'Segunda visita'];
+$deliveryCharge = $db->getRow('SELECT * FROM wp_jet_cct_reportes_administrativos WHERE _ID = ?', [(int) $call('manualChargeCreate', $delivery)['report_id']]);
+$assert((int) $deliveryCharge['valor'] === 8000 && (int) $deliveryCharge['valor_revision'] === 0, 'Solo transporte en un caso de entrega.');
+try {
+  $call('manualChargeContext', 953);
+  $assert(false, 'Solo entrega y recibo.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'entrega o de recibo'), $error->getMessage());
+}
+
 // Para tests/receipt-form-check.cjs: el HTML de los dos formularios.
 if (getenv('RECEIPT_EMIT_FORMS') === '1') {
   ob_start();
-  echo json_encode(['review' => $form, 'act' => $actForm], JSON_UNESCAPED_UNICODE);
+  echo json_encode(['review' => $form, 'act' => $actForm, 'insurer' => $insurerPanel, 'charge' => $chargePanel], JSON_UNESCAPED_UNICODE);
   exit;
 }
 echo "receipt-check: OK\n";
