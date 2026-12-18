@@ -13,6 +13,8 @@ Guarda en el mismo CCT `revision_entrega`, así que las revisiones antiguas se v
 - **Documentos para entrega** (encabezado del caso): abre `anexos_entrega` (la página de documentos del estudio del
   panel comercial o el enlace anterior). Si el caso no tiene anexos, abre la vista nueva del estudio de aseguradora del
   panel comercial (`estudio.php?e=`, firmada con `SCM\Support\CommercialStudyLink`), no la de WordPress.
+  Los demás enlaces al estudio también abren esa vista: botones del historial y de pendientes (`HistoryLinkMap::url`),
+  documentación del contrato y el portal del cliente.
 - **Página propia**: `revision.php?tipo=entrega&ticket_pk=<_ID del caso>` (mismo editor, sin cargar el panel).
 - **Desde WordPress**: `https://<panel>/puente-funcionario.php?accion=revision_entrega&ticket_pk=<_ID del caso>`.
 - **Informe**: `revision-entrega.php?numero=ID`. Con sesión del panel abre directo; sin sesión exige el enlace firmado

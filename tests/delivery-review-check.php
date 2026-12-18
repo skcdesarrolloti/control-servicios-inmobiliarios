@@ -240,6 +240,11 @@ $assert(!\SCM\App\SuCasaControlServiciosInmobiliarios::preventiveReviewPublicSig
 
 // Enlaces del historial, línea de tiempo y contrato apuntan a la vista nativa.
 $assert(\SCM\Support\HistoryLinkMap::idButtons()['id_revision_entrega']['base'] === 'https://panel.test/revision-entrega.php?numero=', 'El historial sigue con el enlace de WordPress.');
+// El estudio de aseguradora abre la vista nueva del panel comercial (enlace firmado), no la de WordPress.
+$studyMeta = \SCM\Support\HistoryLinkMap::idButtons()['id_estudio_aseguradora'];
+$assert(str_contains(\SCM\Support\HistoryLinkMap::url($studyMeta, '673'), '/estudio.php?e=673.') && \SCM\Support\HistoryLinkMap::url($studyMeta, 'x') === '', 'Historial: estudio en la vista nueva del panel comercial.');
+$contractDocs = (new \ReflectionMethod(\SCM\Modules\LeaseContracts\LeaseContractsView::class, 'documents'))->invoke((new \ReflectionClass(\SCM\Modules\LeaseContracts\LeaseContractsView::class))->newInstanceWithoutConstructor(), ['id_estudio_aseguradora' => '673']);
+$assert(count($contractDocs) === 1 && str_contains($contractDocs[0]['url'], '/estudio.php?e=673.') && !str_contains($contractDocs[0]['url'], 'estudio-aseguradora'), 'Contrato: estudio en la vista nueva: ' . json_encode($contractDocs));
 $timeline = array_column(\SCM\Support\TimelineMaps\EntregaTimelineMap::steps(), 'link_url', 'key');
 $assert($timeline['revision_antes_entrega'] === 'https://panel.test/revision-entrega.php?numero={id_revision_entrega}', 'La línea de tiempo sigue con el enlace de WordPress.');
 

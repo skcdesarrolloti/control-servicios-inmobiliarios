@@ -10,9 +10,10 @@ final class HistoryLinkMap
    * Para agregar uno nuevo:
    * 'campo_en_bd' => ['label' => 'Texto del boton', 'base' => 'https://sitio/ruta/?numero='],
    *
-   * El valor del campo se agrega al final de "base" con rawurlencode().
+   * El valor del campo se agrega al final de "base" con rawurlencode() (usar url()). Con 'study' => true el enlace es la
+   * vista nueva del estudio de aseguradora del panel comercial, firmada (CommercialStudyLink).
    *
-   * @return array<string,array{label:string,base:string}>
+   * @return array<string,array{label:string,base:string,study?:bool}>
    */
   public static function idButtons(): array
   {
@@ -58,7 +59,18 @@ final class HistoryLinkMap
       'id_hoja_cierre' => ['label' => 'Ver hoja de cierre', 'base' => $baseUrl . 'hoja-cierre-ver.php?numero='],
 
       // Aseguradora
-      'id_estudio_aseguradora' => ['label' => 'Ver estudio aseguradora', 'base' => 'https://sucasainmobiliaria.com.co/estudio-aseguradora/?id_estudio='],
+      'id_estudio_aseguradora' => ['label' => 'Ver estudio aseguradora', 'base' => CommercialTaskLink::base() . '/estudio.php?e=', 'study' => true],
     ];
+  }
+
+  /** Enlace del botón para un valor del campo; vacío si no aplica. @param array{label?:string,base?:string,study?:bool} $meta */
+  public static function url(array $meta, string $id): string
+  {
+    $id = trim($id);
+    if (!empty($meta['study'])) {
+      return preg_match('/^[1-9][0-9]{0,17}$/D', $id) === 1 ? CommercialStudyLink::url((int) $id) : '';
+    }
+    $base = trim((string) ($meta['base'] ?? ''));
+    return $base !== '' && $id !== '' ? $base . rawurlencode($id) : '';
   }
 }

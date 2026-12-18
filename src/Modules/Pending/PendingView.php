@@ -1182,14 +1182,10 @@ final class PendingView
         }
 
         $label = (string) ($meta['label'] ?? 'Ver detalle');
-        $url = (string) ($meta['base'] ?? '') . rawurlencode($value);
-        if ($field === 'id_estudio_aseguradora') {
-          $ticketId = trim((string) ($item['id_ticket'] ?? $item['ticket'] ?? ''));
-          if ($ticketId !== '') {
-            $url .= '&id_ticket=' . rawurlencode($ticketId);
-          }
+        $url = \SCM\Support\HistoryLinkMap::url($meta, $value);
+        if ($url === '') {
+          continue;
         }
-
         $buttons[] = ['url' => $url, 'label' => $label];
       }
     }

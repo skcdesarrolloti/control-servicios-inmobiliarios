@@ -6,6 +6,7 @@ namespace SCM\Modules\LeaseContracts;
 
 use SCM\Modules\ClosingSheets\ClosingSheetDocuments;
 use SCM\Modules\Pending\PublicServicesUi as UI;
+use SCM\Support\CommercialStudyLink;
 use SCM\Support\CommercialTaskLink;
 
 /** Actividades contractuales › Contratos de arrendamiento, con el diseño Tailwind de los workspaces. */
@@ -356,7 +357,8 @@ final class LeaseContractsView
       // de tickets anterior. Esa vista no permite mostrarse dentro de otra página (frame-ancestors 'none'): pestaña aparte.
       ['Caso cliente', 'id_ticket_cliente', 'commercial-task', true],
       ['Hoja de cierre', 'id_cierre', $base . 'hoja-cierre-ver.php?numero=', false],
-      ['Estudio aseguradora', 'id_estudio_aseguradora', $wp . 'estudio-aseguradora/?id_estudio=', false],
+      // Estudio de aseguradora: la vista nueva del panel comercial (estudio.php, enlace firmado), no la de WordPress.
+      ['Estudio aseguradora', 'id_estudio_aseguradora', 'commercial-study', false],
       ['Revisión preventiva', 'id_revision_preventiva', $base . 'revision-preventiva.php?numero=', false],
       ['Revisión de servicios públicos', 'id_revision_servicios_publicos', $base . 'revision-servicios-publicos.php?numero=', false],
       ['Carta de aumento de canon', 'carta_aumento_canon', '', false],
@@ -368,6 +370,12 @@ final class LeaseContractsView
     foreach ($links as [$label, $field, $prefix, $external]) {
       $value = trim(html_entity_decode((string) ($c[$field] ?? ''), ENT_QUOTES, 'UTF-8'));
       if ($value === '' || $value === '0') {
+        continue;
+      }
+      if ($prefix === 'commercial-study') {
+        if (preg_match('/^[1-9][0-9]{0,17}$/D', $value) === 1) {
+          $out[] = ['label' => $label, 'url' => CommercialStudyLink::url((int) $value), 'external' => $external];
+        }
         continue;
       }
       if ($prefix === 'commercial-task') {

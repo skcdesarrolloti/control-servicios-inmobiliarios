@@ -468,12 +468,9 @@ trait TicketPersistenceConcern
 
   private function buildClientStudyUrl(string $studyPk): string
   {
+    // Vista nueva del estudio en el panel comercial (enlace firmado), la misma que recibe el cliente.
     $studyPk = trim($studyPk);
-    if ($studyPk === '') {
-      return '';
-    }
-
-    return 'https://sucasainmobiliaria.com.co/estudio-aseguradora/?id_estudio=' . rawurlencode($studyPk);
+    return preg_match('/^[1-9][0-9]{0,17}$/D', $studyPk) === 1 ? \SCM\Support\CommercialStudyLink::url((int) $studyPk) : '';
   }
 
   private function insertTicketHistory(int $ticketPk, string $logicalTicket, string $actor, string $solicitante, string $responsableId): void

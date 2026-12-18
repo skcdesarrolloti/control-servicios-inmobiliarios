@@ -211,25 +211,16 @@ trait GenericPresentationConcern
         if ($id === '') {
           continue;
         }
-        $base = trim((string) ($meta['base'] ?? ''));
-        if ($base === '') {
+        // El estudio de aseguradora (vista nueva del panel comercial, firmada) sale de aquí: HistoryLinkMap::url().
+        $url = HistoryLinkMap::url($meta, $id);
+        if ($url === '') {
           continue;
         }
         $out[] = [
-          'url' => $base . rawurlencode($id),
+          'url' => $url,
           'label' => (string) $meta['label'],
         ];
       }
-    }
-
-    $estudio = trim((string) ($item['id_estudio_aseguradora'] ?? ''));
-    if ($estudio !== '') {
-      $ticket = trim((string) ($item['id_ticket'] ?? ''));
-      $url = 'https://sucasainmobiliaria.com.co/estudio-aseguradora/?id_estudio=' . rawurlencode($estudio);
-      if ($ticket !== '') {
-        $url .= '&id_ticket=' . rawurlencode($ticket);
-      }
-      $out[] = ['url' => $url, 'label' => 'Ver estudio aseguradora'];
     }
 
     $hojaCierre = trim((string) ($item['id_hoja_cierre'] ?? ''));
