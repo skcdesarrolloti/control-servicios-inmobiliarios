@@ -17,6 +17,9 @@ eSignatures (que nunca llegó a usarse: ningún documento se envió por ahí). F
    partes, certificado de firma electrónica y huella en la misma hoja (`DeliverySignature::document`, estilos en
    `ticket-completion-document.css` + `delivery-signature.css`; el contenido sale de `InventoryPublicView`/`DeliveryActPublicView`).
    Los PDF ya firmados antes de este cambio se conservan como se generaron.
+   Las vistas públicas (`inventario.php`, `acta-entrega.php`, las del botón **Ver** del caso y de los anexos) usan la
+   misma hoja (`DeliverySignature::publicSheet`): estado de la firma arriba (firmado, pendiente o «Firmado» si fue en el
+   proceso anterior) y, si se firmó con la firma propia, el certificado con la pista de auditoría al final.
    **Dentro de WhatsApp** (su navegador interno) se muestra un aviso con **Abrir en el navegador** (Chrome en Android con un
    enlace `intent://`, Safari en iPhone con `x-safari-https://`; si no funciona, el menú ⋮/··· › Abrir en el navegador). Si
    quien firma cierra la página para ver el código y vuelve a abrir el enlace, no pierde nada: la página dice que el código

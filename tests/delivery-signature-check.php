@@ -451,4 +451,9 @@ try {
 // Hoja tipo documento (como el acta de satisfacción): encabezado, contenido, firma y huella dentro de la misma hoja.
 $assert(str_contains($page, 'class="scm-acta-receipt scm-delivery-doc"') && str_contains($page, 'ACTA DE ENTREGA #' . $actId) && str_contains($page, 'Pendiente de firma de Pedro Pérez') && str_contains($page, 'NIT 900623242-4'), 'Documento de firma con la hoja del acta de satisfacción.');
 
+// Vista pública (acta-entrega.php / inventario.php) en la misma hoja: estado y certificado de la firma propia.
+$publicSheet = $signService->publicSheet('acta', $actId, '<p>Contenido del acta</p>');
+$assert(str_contains($publicSheet, 'class="scm-acta-receipt scm-delivery-doc"') && str_contains($publicSheet, 'ACTA DE ENTREGA #' . $actId) && str_contains($publicSheet, 'Firmado electrónicamente por') && str_contains($publicSheet, 'PISTA DE AUDITORÍA') && str_contains($publicSheet, 'Contenido del acta'), 'La vista pública del acta firmada sale en la hoja con su certificado.');
+$plainSheet = $signService->publicSheet('inventario', 999, '<p>x</p>');
+$assert(str_contains($plainSheet, 'INVENTARIO DEL INMUEBLE #999') && !str_contains($plainSheet, 'scm-acta-receipt-state') && !str_contains($plainSheet, 'PISTA DE AUDITORÍA'), 'Sin envío a firma: la hoja sin estado ni certificado.');
 echo "delivery-signature-check: OK\n";

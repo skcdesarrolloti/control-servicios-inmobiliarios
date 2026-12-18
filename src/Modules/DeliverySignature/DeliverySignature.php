@@ -471,24 +471,54 @@ final class DeliverySignature
     $acta = $payload['doc'] === 'acta';
     $view = $acta ? new DeliveryActPublicView($this->db, $inventoryUrl) : new InventoryPublicView($this->db);
     $content = (string) $view->renderRow($record, false)['content'];
-    // Hoja tipo documento, como el acta de satisfacción y la revisión de servicios públicos (ticket-completion-document.css
-    // y delivery-signature.css): el contenido de la vista pública con tablas y la firma electrónica dentro de la hoja.
-    $logo = function_exists('system_image') ? (string) \system_image('portal_logo_url', defined('SCM_DEFAULT_PORTAL_LOGO_URL') ? (string) SCM_DEFAULT_PORTAL_LOGO_URL : '') : '';
-    $title = ($acta ? 'Acta de entrega' : 'Inventario del inmueble') . ' #' . (int) ($payload['record_id'] ?? 0);
     $state = match ((string) $row['status']) {
       'firmado' => 'Firmado electrónicamente por ' . (string) $row['signer_name'],
       'anulado' => 'Envío a firma anulado',
       default => 'Pendiente de firma de ' . (string) $row['signer_name'],
     };
     $sent = (new \DateTimeImmutable('@' . (int) ($payload['created_at'] ?? 0)))->setTimezone(new \DateTimeZone('America/Bogota'))->format('d/m/Y H:i');
+    return self::sheet($payload['doc'], (int) ($payload['record_id'] ?? 0), $state, 'Enviado para firma: <strong>' . self::e($sent) . ' (Colombia)</strong>', $content . $form . $this->certificate($row, $payload), (string) $row['payload_hash']);
+  }
+
+  /**
+   * Vista pública del inventario o del acta (inventario.php, acta-entrega.php) en la misma hoja tipo documento: estado de
+   * la firma arriba y, si se firmó con la firma propia, el certificado con su pista de auditoría al final.
+   * $content: la vista pública (InventoryPublicView/DeliveryActPublicView::render).
+   */
+  public function publicSheet(string $doc, int $recordId, string $content): string
+  {
+    $row = null;
+    $record = [];
+    try {
+      $record = $this->db->getRow("SELECT `estado_firma` FROM `{$this->db->table(self::DOCS[$doc]['table'])}` WHERE `_ID` = ? LIMIT 1", [$recordId]) ?: [];
+      $row = $this->current($doc, $recordId);
+    } catch (\Throwable $error) {
+      error_log('[firma-entrega] hoja pública ' . $doc . ' #' . $recordId . ': ' . $error->getMessage());
+    }
+    $signed = $row !== null && $row['status'] === 'firmado';
+    $date = static fn(int $time): string => (new \DateTimeImmutable('@' . $time))->setTimezone(new \DateTimeZone('America/Bogota'))->format('d/m/Y H:i');
+    $state = $signed ? 'Firmado electrónicamente por ' . (string) $row['signer_name']
+      : (self::signedBefore($record, $row) ? 'Firmado' : ($row !== null ? 'Pendiente de firma de ' . (string) $row['signer_name'] : ''));
+    $dateLine = $signed ? 'Firmado: <strong>' . self::e($date((int) $row['signed_at'])) . ' (Colombia)</strong>' : '';
+    return self::sheet($doc, $recordId, $state, $dateLine, $content . ($signed ? $this->certificate($row, $this->payloadOf($row)) : ''), $signed ? (string) $row['payload_hash'] : '');
+  }
+
+  /**
+   * Hoja tipo documento, como el acta de satisfacción y la revisión de servicios públicos (ticket-completion-document.css
+   * y delivery-signature.css): logo, título, estado, el contenido con tablas y el pie con la huella. $dateLine: HTML.
+   */
+  private static function sheet(string $doc, int $recordId, string $state, string $dateLine, string $body, string $fingerprint): string
+  {
+    $logo = function_exists('system_image') ? (string) \system_image('portal_logo_url', defined('SCM_DEFAULT_PORTAL_LOGO_URL') ? (string) SCM_DEFAULT_PORTAL_LOGO_URL : '') : '';
+    $title = ($doc === 'acta' ? 'Acta de entrega' : 'Inventario del inmueble') . ' #' . $recordId;
     return '<article class="scm-acta-receipt scm-delivery-doc">'
       . '<header class="scm-acta-receipt-head">' . ($logo !== '' ? '<span class="scm-acta-logo"><img src="' . self::e($logo) . '" alt="SKC SuCasa Inmobiliaria"></span>' : '')
       . '<p class="scm-acta-company">SKC SuCasa Inmobiliaria</p><h1>' . self::e(mb_strtoupper($title, 'UTF-8')) . '</h1>'
-      . '<p class="scm-acta-receipt-state">' . self::e($state) . '</p></header>'
-      . '<p class="scm-acta-receipt-date">Enviado para firma: <strong>' . self::e($sent) . ' (Colombia)</strong></p>'
-      . $content . $form . $this->certificate($row, $payload)
+      . ($state !== '' ? '<p class="scm-acta-receipt-state">' . self::e($state) . '</p>' : '') . '</header>'
+      . ($dateLine !== '' ? '<p class="scm-acta-receipt-date">' . $dateLine . '</p>' : '')
+      . $body
       . '<footer class="scm-acta-receipt-footer"><p>SKC SuCasa Inmobiliaria · NIT 900623242-4</p>'
-      . '<p class="scm-acta-fingerprint">Huella del documento (SHA-256): ' . self::e((string) $row['payload_hash']) . '</p></footer></article>';
+      . ($fingerprint !== '' ? '<p class="scm-acta-fingerprint">Huella del documento (SHA-256): ' . self::e($fingerprint) . '</p>' : '') . '</footer></article>';
   }
 
   /** Certificado de la firma electrónica con su pista de auditoría (solo firmado). @param array<string,mixed> $row @param array<string,mixed> $payload */
