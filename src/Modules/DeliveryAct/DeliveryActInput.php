@@ -17,9 +17,10 @@ final class DeliveryActInput
   /**
    * @param array<string,mixed> $post
    * @param array{parking:list<string>} $options
+   * @param int|null $deliveredAt al crear, la hora en que se guarda el acta (cuando termina el proceso): no se pide.
    * @return array{columns:array<string,string>,with_transport:bool,services:list<string>,delivery:int}
    */
-  public static function parse(array $post, array $options, string $timezone = 'America/Bogota'): array
+  public static function parse(array $post, array $options, string $timezone = 'America/Bogota', ?int $deliveredAt = null): array
   {
     $text = static function (string $key, int $max = 250) use ($post): string {
       $value = $post[$key] ?? '';
@@ -41,8 +42,8 @@ final class DeliveryActInput
       return $value;
     };
 
-    // Fecha y hora de la entrega en hora de Colombia (campo datetime-local).
-    $delivery = DeliveryDate::parse($text('fecha_entrega', 20), $timezone);
+    // Fecha y hora de la entrega en hora de Colombia: al crear, la de guardar el acta; al editar, el campo datetime-local.
+    $delivery = $deliveredAt ?? DeliveryDate::parse($text('fecha_entrega', 20), $timezone);
     if ($delivery === null) {
       $missing('fecha y hora de entrega');
     }
@@ -104,7 +105,9 @@ final class DeliveryActInput
     $columns['acuerdos_precontractuales'] = serialize($agreements);
     foreach (InventorySchema::agreements() as $label => $column) {
       $columns[$column] = in_array($label, $agreements, true) ? $long($column) : '';
-      if (in_array($label, $agreements, true) && $columns[$column] === '') $missing('acuerdos con ' . mb_strtolower($label, 'UTF-8'));
+      if (in_array($label, $agreements, true) && $columns[$column] === '') {
+        throw new \DomainException('Marcaste «Acuerdos con ' . mb_strtolower($label, 'UTF-8') . '» pero no escribiste cuáles: escríbelos o quita la marca.');
+      }
     }
 
     return ['columns' => $columns, 'with_transport' => $text('con_transporte') === 'Si', 'services' => $services, 'delivery' => $delivery];

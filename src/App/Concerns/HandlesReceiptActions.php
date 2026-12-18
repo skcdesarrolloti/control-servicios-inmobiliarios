@@ -389,14 +389,14 @@ trait HandlesReceiptActions
       . '<p class="scm-delivery-autosave"><span class="material-symbols-outlined" aria-hidden="true">cloud_done</span>Lo que escribas se guarda solo en este equipo y en el servidor mientras terminas: puedes cerrar y continuar después.</p>'
       . '<section class="scm-prev-step" data-prev-step="datos"><header><h3>' . ($editing ? 'Editando la revisión antes de la desocupación #' . $reviewId : 'Nueva revisión antes de la desocupación') . '</h3><p>Confirma los datos. Lo que ya estaba en el contrato y en el inventario aparece diligenciado.</p></header>'
       . '<div class="scm-prev-summary">' . $summaryHtml . '</div><div class="scm-delivery-grid scm-delivery-grid--3">'
-      . '<label class="scm-delivery-field"><span>Fecha y hora de la revisión *</span><input type="datetime-local" name="fecha" required value="' . $h(DeliveryDate::input($editing ? ($row['fecha'] ?? '') : '')) . '"></label>'
+      . ($editing ? '<label class="scm-delivery-field"><span>Fecha y hora de la revisión *</span><input type="datetime-local" name="fecha" required value="' . $h(DeliveryDate::input($row['fecha'] ?? '')) . '"></label>' : '')
       . '<label class="scm-delivery-field"><span>Enlace del registro fotográfico *</span><input type="text" inputmode="url" name="registro_fotografico" required maxlength="500" value="' . $h($v('registro_fotografico')) . '" placeholder="https://drive.google.com/drive/folders/…"></label></div>'
       . '<p class="scm-prev-muted">Sube a la carpeta de Drive del inmueble las fotos del estado en que lo encuentras y pega aquí el enlace compartido.</p>'
       . $this->receiptPartyFields(array_map(static fn($value): string => is_scalar($value) ? (string) $value : '', $values), $h) . '</section>'
       . '<section class="scm-prev-step" data-prev-step="espacios" hidden><header><h3>Espacios</h3><p>Para cada elemento del inventario #' . $h((string) ($inventory['_ID'] ?? '')) . ' elige el estado en que lo encuentras. «Todo igual al inventario» copia el estado inicial y luego cambias solo lo distinto. Escribe lo encontrado en cada espacio (si no hay nada, queda «Ninguna»).</p></header>'
       . ($spacesHtml !== '' ? $spacesHtml : '<p class="scm-prev-muted">El inventario no tiene elementos registrados. Escribe lo encontrado en las observaciones del cierre.</p>') . '</section>'
       . ($furnished ? '<section class="scm-prev-step" data-prev-step="muebles" hidden><header><h3>Muebles y enseres</h3><p>El inmueble es amoblado: revisa cada mueble del inventario.</p></header>' . ($furnitureHtml !== '' ? $furnitureHtml : '<p class="scm-prev-muted">El inventario no tiene muebles registrados.</p>') . '</section>' : '')
-      . '<section class="scm-prev-step" data-prev-step="cierre" hidden><header><h3>Cierre</h3><p>Observaciones generales, servicios públicos y resultado.</p></header>'
+      . '<section class="scm-prev-step" data-prev-step="cierre" hidden><header><h3>Cierre</h3><p>Observaciones generales, servicios públicos y resultado.' . ($editing ? '' : ' La fecha y la hora de la revisión se registran solas al guardar, cuando termina el proceso.') . '</p></header>'
       . '<div class="scm-delivery-obs"><label class="scm-prev-observation"><span>Observaciones generales</span><textarea name="observaciones" rows="3" maxlength="3000" placeholder="Ninguna">' . $h(ReceiptReviewData::isNone($v('observaciones')) ? '' : $v('observaciones')) . '</textarea></label></div>'
       . '<fieldset class="scm-prev-block"><legend>Servicios públicos</legend><div class="scm-delivery-chips" role="group" aria-label="Servicios públicos">'
       . implode('', array_map(static fn(string $service): string => '<label><input type="checkbox" name="servicios_publicos[]" value="' . $h($service) . '"' . (in_array($service, $services, true) ? ' checked' : '') . '><span>' . $h($service === 'Energia' ? 'Energía' : $service) . '</span></label>', ['Energia', 'Agua', 'Gas']))
@@ -452,11 +452,15 @@ trait HandlesReceiptActions
 
   // ── Crear y editar la revisión ───────────────────────────────────────────────
 
-  /** @param array<string,mixed> $context @return array{columns:array<string,string>,detail:list<array<string,mixed>>,act:array<string,string>,with_transport:bool} */
-  private function receiptReviewInput(array $context, array $spaces, bool $furnished): array
+  /**
+   * $at: al crear, la hora de guardar la revisión (cuando termina el proceso), que no se pide; al editar, null y se lee
+   * el campo para corregirla.
+   * @param array<string,mixed> $context @return array{columns:array<string,string>,detail:list<array<string,mixed>>,act:array<string,string>,with_transport:bool}
+   */
+  private function receiptReviewInput(array $context, array $spaces, bool $furnished, ?int $at = null): array
   {
     $timezone = (string) ($GLOBALS['scmConfig']['timezone'] ?? 'America/Bogota');
-    $date = DeliveryDate::parse(is_scalar($_POST['fecha'] ?? null) ? (string) $_POST['fecha'] : '', $timezone);
+    $date = $at ?? DeliveryDate::parse(is_scalar($_POST['fecha'] ?? null) ? (string) $_POST['fecha'] : '', $timezone);
     if ($date === null) throw new \DomainException('Falta la fecha y hora de la revisión.');
     $photos = PhotoRecordLink::normalize(is_scalar($_POST['registro_fotografico'] ?? null) ? (string) $_POST['registro_fotografico'] : '');
     if (!PhotoRecordLink::isUrl($photos)) throw new \DomainException('Pega el enlace de la carpeta de Drive con el registro fotográfico de la revisión.');
@@ -520,7 +524,7 @@ trait HandlesReceiptActions
     $inventory = $context['inventory'];
     $this->correctiveReviewValidateContext($ticket, $contract, $context['property']);
     $furnished = strcasecmp(trim((string) ($inventory['categoria_inventario'] ?? '')), InventorySchema::FURNISHED) === 0;
-    $input = $this->receiptReviewInput($context, ReceiptReviewData::spaces($inventory), $furnished);
+    $input = $this->receiptReviewInput($context, ReceiptReviewData::spaces($inventory), $furnished, time());
     $schema = new SchemaInspector($this->db);
     $reviews = $this->db->table('jet_cct_revision_recibo');
     $acts = $this->db->table('jet_cct_actas_revision_desocupacion');
@@ -692,9 +696,7 @@ trait HandlesReceiptActions
     return '<form class="scm-receipt-act scm-delivery-wizard" data-receipt-act-form' . ($editing ? ' data-receipt-act-edit' : '') . ' data-receipt-act-version="' . $h($editing ? hash('sha256', (string) ($row['cct_modified'] ?? '') . $actId) : 'new') . '" autocomplete="off" novalidate>'
       . '<input type="hidden" name="ticket_pk" value="' . $h((string) ($context['ticket']['_ID'] ?? '')) . '">' . ($editing ? '<input type="hidden" name="review_id" value="' . $actId . '">' : '')
       . '<h3>' . ($editing ? 'Editar acta de recibo #' . $actId : 'Nueva acta de recibo') . '</h3>' . $intro
-      . '<fieldset class="scm-prev-block"><legend>Recibo</legend><div class="scm-delivery-grid scm-delivery-grid--3">'
-      . '<label class="scm-delivery-field"><span>Fecha y hora de recibo (hora de Colombia) *</span><input type="datetime-local" name="fecha_recibo" required value="' . $h(DeliveryDate::input($editing ? ($row['fecha_recibo'] ?? '') : '')) . '"></label></div>'
-      . '</fieldset><fieldset class="scm-prev-block scm-delivery-toggle"><legend>¿Es cesión (el inmueble sigue con un nuevo arrendatario del mismo contrato)? *</legend><div class="scm-prev-choice" role="radiogroup" aria-label="¿Es cesión?">'
+      . '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>¿Es cesión (el inmueble sigue con un nuevo arrendatario del mismo contrato)? *</legend><div class="scm-prev-choice" role="radiogroup" aria-label="¿Es cesión?">'
       . '<label><input type="radio" name="es_cesion" value="Si" required' . ($cession === 'Si' ? ' checked' : '') . '><span>Sí</span></label><label><input type="radio" name="es_cesion" value="No" required' . ($cession === 'No' ? ' checked' : '') . '><span>No</span></label></div></fieldset>'
       . $this->receiptPartyFields(array_map(static fn($value): string => is_scalar($value) ? (string) $value : '', $values), $h)
       . '<fieldset class="scm-prev-block"><legend>Servicios públicos</legend><div class="scm-delivery-chips" role="group" aria-label="Servicios públicos">'
@@ -702,6 +704,10 @@ trait HandlesReceiptActions
       . '</div>' . $serviceBlocks . '</fieldset>'
       . '<div class="scm-delivery-obs"><label class="scm-prev-observation"><span>Observaciones adicionales</span><textarea name="observaciones" rows="3" maxlength="3000" placeholder="Ninguna">' . $h(ReceiptReviewData::isNone($v('observaciones')) ? '' : $v('observaciones')) . '</textarea></label></div>'
       . $charge
+      // Al final: la fecha y la hora en que se recibe. Al crear trae la hora actual y, si no se cambia, toma la de guardar.
+      . '<fieldset class="scm-prev-block"><legend>Fecha y hora de recibo</legend><div class="scm-delivery-grid scm-delivery-grid--3">'
+      . '<label class="scm-delivery-field"><span>Fecha y hora de recibo (hora de Colombia) *</span><input type="datetime-local" name="fecha_recibo" required value="' . $h(DeliveryDate::input($editing ? ($row['fecha_recibo'] ?? '') : '')) . '"' . ($editing ? '' : ' data-receipt-now') . '></label></div>'
+      . ($editing ? '' : '<p class="scm-prev-muted">Trae la hora actual: si no la cambias, queda la hora en que guardas el acta.</p>') . '</fieldset>'
       . '<div class="scm-acta-actions"><button type="submit" class="scm-acta-button">' . ($editing ? 'Guardar cambios' : 'Guardar acta de recibo') . '</button>'
       . ($context['acts'] !== [] ? '<button type="button" class="scm-acta-button scm-acta-secondary" data-receipt-act-list>Volver</button>' : '')
       . '<span data-corrective-review-message aria-live="polite"></span></div></form>';

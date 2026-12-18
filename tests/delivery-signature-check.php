@@ -190,6 +190,20 @@ $context = $call('deliveryActContext', 900);
 $form = $call('renderDeliveryActPanel', $context, 'new', 0);
 $assert(str_contains($form, 'data-delivery-act-form') && str_contains($form, 'value="Pedro Pérez"') && str_contains($form, 'Inventario sin novedades') && str_contains($form, 'value="32516"'), 'El formulario trae arrendatario, observaciones del inventario y lecturas del contrato.');
 $assert(str_contains($form, 'name="con_transporte"'), 'Con menos de 2 reportes pide el transporte.');
+// Acuerdos marcados en el contrato sin texto no se marcan en el acta: marcados y vacíos no la dejarían guardar.
+$emptyAgreements = $context;
+$emptyAgreements['contract']['acuerdos_precontractuales'] = serialize(['Propietario', 'Arrendatario']);
+$emptyAgreements['contract']['acuerdos_precontractuales_pro'] = '';
+$emptyAgreements['contract']['acuerdos_precontractuales_arre'] = 'Pintar la fachada';
+$agreementsForm = $call('renderDeliveryActPanel', $emptyAgreements, 'new', 0);
+$assert(!str_contains($agreementsForm, 'value="Propietario" checked') && str_contains($agreementsForm, 'value="Arrendatario" checked'), 'Acuerdos con propietario sin texto no salen marcados; los escritos sí.');
+try {
+  DeliveryActInput::parse(['acuerdos' => ['Propietario'], 'acuerdos_precontractuales_pro' => ''] + $actPost, ['parking' => []]);
+  $assert(false, 'Acuerdo marcado sin texto.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'no escribiste cuáles'), $error->getMessage());
+}
+$assert(!DeliverySignature::wasSent(['se_envio' => 'Si', 'estado_firma' => DeliverySignature::NOT_SENT]), 'Un inventario corregido a No enviado no cuenta como enviado aunque se_envio diga Si.');
 
 // Regla: sin inventario enviado a firma no se crea el acta (ni sale el formulario).
 $assert(!DeliverySignature::wasSent([]) && DeliverySignature::wasSent(['se_envio' => 'Si']) && !DeliverySignature::wasSent(['se_envio' => 'Si', 'estado_firma' => DeliverySignature::WITHDRAWN]) && DeliverySignature::wasSent(['estado_firma' => DeliverySignature::SIGNED]), 'Enviado: pendiente, firmado o el envío del formulario anterior; anulado no cuenta.');
@@ -205,7 +219,9 @@ try {
 $db->update('wp_jet_cct_inventario', ['estado_firma' => DeliverySignature::SENT], ['_ID' => 31]);
 $assert(str_contains($call('renderDeliveryActPanel', $context, 'list', 0), 'data-delivery-act-new'), 'Con el inventario enviado sí se ofrece.');
 $_POST = $actPost;
+$before = time();
 $result = $call('deliveryActCreate', $context);
+$after = time();
 $act = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega LIMIT 1');
 $ticket = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 900');
 $contract = $db->getRow('SELECT * FROM wp_jet_cct_contratos_arrendamiento WHERE _ID = 796');
@@ -213,9 +229,10 @@ $assert(is_array($act) && $act['id_inventario'] === '31' && $act['cct_author_id'
 $assert($ticket['estado'] === 'Cerrado' && $ticket['estado_administrativo'] === 'Entregado' && $ticket['estado_acta_entrega'] === 'Si' && $ticket['id_acta_entrega'] === (string) $act['_ID'] && $ticket['reportes'] === '2', 'El caso queda cerrado como Entregado con su reporte contado.');
 $assert($db->getVar("SELECT estado FROM wp_jet_cct_tickets WHERE _ID = 901") === 'Cerrado' && $db->getVar("SELECT estado_comercial FROM wp_jet_cct_tickets WHERE _ID = 901") === 'Entregado', 'El caso del cliente queda Entregado.');
 $assert($contract['estado'] === 'Entregado' && $contract['id_acta_entrega'] === (string) $act['_ID'] && $contract['numero_parqueadero'] === '14' && $contract['documento_arrendatario'] === '1234567', 'El contrato queda Entregado con los datos del acta.');
-$assert($act['fecha_entrega'] === (string) DeliveryDate::parse('2026-12-12T09:30') && $contract['fecha_entrega'] === $act['fecha_entrega'] && $db->getVar('SELECT fecha_entrega FROM wp_jet_cct_inventario WHERE _ID = 31') === $act['fecha_entrega'], 'Acta, contrato e inventario guardan la misma fecha y hora de entrega.');
-$assert(str_contains($form, 'type="datetime-local" name="fecha_entrega"'), 'La fecha de entrega se pide con hora.');
-$assert($contract['mes_revision_servicios'] === '3' && $contract['mes_preventiva'] === '12', 'Meses del contrato desde la entrega (12/12/2026): ' . $contract['mes_revision_servicios'] . '/' . $contract['mes_preventiva']);
+$assert((int) $act['fecha_entrega'] >= $before && (int) $act['fecha_entrega'] <= $after && $contract['fecha_entrega'] === $act['fecha_entrega'] && $db->getVar('SELECT fecha_entrega FROM wp_jet_cct_inventario WHERE _ID = 31') === $act['fecha_entrega'], 'Acta, contrato e inventario guardan la misma fecha y hora de entrega: la de guardar el acta (cuando termina el proceso), no la escrita.');
+$assert(!str_contains($form, 'name="fecha_entrega"') && str_contains($form, 'se registran solas al guardar el acta'), 'Al crear, la fecha y hora de entrega no se piden: se toman al guardar.');
+$expectedMonths = ContractMonths::fromDelivery((string) $act['fecha_entrega']);
+$assert($contract['mes_revision_servicios'] === (string) $expectedMonths['mes_revision_servicios'] && $contract['mes_preventiva'] === (string) $expectedMonths['mes_preventiva'], 'Meses del contrato desde la entrega: ' . $contract['mes_revision_servicios'] . '/' . $contract['mes_preventiva']);
 $assert($contract['bandera'] === 'Si' && $contract['tarjeta_pph'] === '555' && $contract['nombre_pph'] === 'Referidor PPH', 'El contrato queda con la bandera del PPH.');
 $assert($db->getVar('SELECT total_puntos FROM wp_jet_cct_club_pph WHERE _ID = 40') === '130' && $db->getVar('SELECT membresia FROM wp_jet_cct_club_pph WHERE _ID = 40') === 'Bronce', 'Puntos del PPH.');
 $assert((float) $db->getVar('SELECT fondo_pph FROM wp_jet_cct_puntos_pph WHERE _ID = 1') === 108.0 && (float) $db->getVar('SELECT puntos_fondo FROM wp_jet_cct_club_pph WHERE _ID = 703') === 18.0, 'El fondo PPH y el fundador suman el fondo.');

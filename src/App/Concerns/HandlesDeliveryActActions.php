@@ -164,7 +164,20 @@ trait HandlesDeliveryActActions
     foreach (['tiene_parqueadero', 'tipo_parqueadero', 'parqueaderos', 'numero_parqueadero', 'tiene_deposito', 'depositos', 'arrendatario', 'correo_arrendatario', 'celular_arrendatario', 'tiene_delegado', 'delegado', 'correo_delegado', 'celular_delegado', 'servicios_publicos', 'luz', 'agua', 'gas', 'medidor_luz', 'medidor_agua', 'medidor_gas', 'lectura_inicial_luz', 'lectura_inicial_agua', 'lectura_inicial_gas', 'acuerdos_precontractuales', 'acuerdos_precontractuales_pro', 'acuerdos_precontractuales_inm', 'acuerdos_precontractuales_arre', 'acuerdos_precontractuales_ext', 'acuerdos_precontractuales_co'] as $key) {
       $defaults[$key] = $first([$contract[$key] ?? '', $inventory[$key] ?? '', $ticket[$key] ?? '']);
     }
+    // Un acuerdo marcado en el contrato sin texto no se marca: marcado y vacío no deja guardar el acta.
+    $defaults['acuerdos_precontractuales'] = serialize($this->deliveryActWrittenAgreements($defaults));
     return $defaults;
+  }
+
+  /** Acuerdos marcados que tienen texto escrito. @param array<string,mixed> $values @return list<string> */
+  private function deliveryActWrittenAgreements(array $values): array
+  {
+    $marked = DeliveryReviewForm::values($values['acuerdos_precontractuales'] ?? '');
+    $written = [];
+    foreach (InventorySchema::agreements() as $label => $column) {
+      if (in_array($label, $marked, true) && trim((string) ($values[$column] ?? '')) !== '') $written[] = $label;
+    }
+    return $written;
   }
 
   /** @param array<string,mixed> $context */
@@ -208,7 +221,7 @@ trait HandlesDeliveryActActions
     $v = static fn(string $key): string => trim((string) ($values[$key] ?? ''));
     $options = $this->deliveryActOptions();
     $services = DeliveryReviewForm::values($values['servicios_publicos'] ?? '');
-    $agreements = DeliveryReviewForm::values($values['acuerdos_precontractuales'] ?? '');
+    $agreements = $this->deliveryActWrittenAgreements($values);
     $choice = static function (string $name, string $label, string $current) use ($h): string {
       $out = '<fieldset class="scm-act-choice"><legend>' . $h($label) . '</legend>';
       foreach (['Si' => 'Sí', 'No' => 'No'] as $value => $text) {
@@ -267,7 +280,9 @@ trait HandlesDeliveryActActions
     return '<form data-delivery-act-form' . ($editing ? ' data-delivery-act-edit' : '') . ' data-delivery-act-version="' . $h((string) ($row['cct_modified'] ?? '')) . '" autocomplete="off" novalidate>'
       . '<input type="hidden" name="review_id" value="' . $h((string) ($row['_ID'] ?? '')) . '">'
       . '<h3>' . ($editing ? 'Editar acta de entrega #' . $h((string) $row['_ID']) : 'Nueva acta de entrega') . '</h3>' . $intro
-      . '<section class="scm-act-section"><h3>Entrega</h3><div class="scm-act-grid">' . $input('fecha_entrega', 'Fecha y hora de entrega (hora de Colombia)', $v('fecha_entrega'), 'datetime-local', true) . '</div>'
+      . '<section class="scm-act-section"><h3>Entrega</h3>' . ($editing
+        ? '<div class="scm-act-grid">' . $input('fecha_entrega', 'Fecha y hora de entrega (hora de Colombia)', $v('fecha_entrega'), 'datetime-local', true) . '</div>'
+        : '<p class="scm-inv-hint">La fecha y la hora de entrega se registran solas al guardar el acta, cuando termina el proceso.</p>')
       . $choice('tiene_parqueadero', '¿Tiene parqueadero?', $v('tiene_parqueadero'))
       . '<div class="scm-act-grid" data-act-when="tiene_parqueadero" data-act-value="Si">' . $parking . $input('parqueaderos', 'Parqueaderos', $v('parqueaderos'), 'text', true) . $input('numero_parqueadero', '# Parqueadero', $v('numero_parqueadero'), 'text', true) . '</div>'
       . $choice('tiene_deposito', '¿Tiene depósito?', $v('tiene_deposito'))
@@ -300,7 +315,8 @@ trait HandlesDeliveryActActions
     $property = $context['property'];
     $inventory = $context['inventory'];
     $this->correctiveReviewValidateContext($ticket, $contract, $property);
-    $input = DeliveryActInput::parse($_POST, $this->deliveryActOptions(), (string) ($GLOBALS['scmConfig']['timezone'] ?? 'America/Bogota'));
+    // La fecha y hora de entrega es la de guardar el acta (cuando termina el proceso).
+    $input = DeliveryActInput::parse($_POST, $this->deliveryActOptions(), (string) ($GLOBALS['scmConfig']['timezone'] ?? 'America/Bogota'), time());
     $columns = $input['columns'];
     $schema = new SchemaInspector($this->db);
     $table = $this->db->table('jet_cct_actas_de_entrega');

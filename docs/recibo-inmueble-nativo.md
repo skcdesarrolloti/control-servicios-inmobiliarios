@@ -48,14 +48,17 @@ Al guardar:
   propietario con el informe y el registro fotográfico.
 - El **acta de la revisión se envía a firma** al arrendatario (o su delegado) por correo y WhatsApp.
 
+La **fecha y hora de la revisión** no se pide al crearla: es la hora en que se guarda, cuando termina el proceso (al
+editarla sale el campo para corregirla). Las actas muestran esa fecha con la hora.
+
 Se puede editar mientras su acta no esté firmada (actualiza la revisión, el acta y el contrato; si el acta ya estaba
 enviada, se reenvía para que vea los cambios).
 
 ## Acta de recibo (`scm_acta_recibo`)
 
-Formulario: **fecha y hora de recibo** (hora de Colombia; antes solo fecha), **¿es cesión?**, parqueadero, depósito,
-arrendatario, delegado, servicios con medidor, lectura inicial (del contrato) y **lectura final** (obligatoria),
-observaciones y transporte. Pide confirmación antes de guardar.
+Formulario: **¿es cesión?**, parqueadero, depósito, arrendatario, delegado, servicios con medidor, lectura inicial (del
+contrato) y **lectura final** (obligatoria), observaciones, transporte y, **al final, fecha y hora de recibo** (hora de
+Colombia; antes solo fecha). Trae la hora actual y, si quien diligencia no la cambia, toma la de guardar el acta. Pide confirmación antes de guardar.
 
 Al guardar:
 
@@ -115,9 +118,14 @@ acta de la revisión) **abren en otra pestaña**, para no perder el documento qu
 
 ## Firmados en el proceso anterior
 
-Las 237 actas de revisión y 197 actas de recibo hechas en WordPress se firmaron en eSignatures: con
-`php bin/firmas-anteriores.php --aplicar` (17/12/2026) quedaron como «Firmado (proceso anterior)», sin botón de enviar a
-firma. Lista: `storage/data/firmas-anteriores-20261217-232603.json`.
+Las 237 actas de revisión y 197 actas de recibo hechas en WordPress se marcaron con
+`php bin/firmas-anteriores.php --aplicar` (17/12/2026) como «Firmado (proceso anterior)», sin botón de enviar a firma.
+Lista: `storage/data/firmas-anteriores-20261217-232603.json`.
+
+Corrección (18/12/2026): un acta de revisión solo cuenta como firmada en el proceso anterior si su caso ya tiene acta de
+recibo; sin ella el recibo no terminó (por ejemplo los casos 11335 y 11684, en proceso). `--corregir` dejó en
+**No enviado** las 39 actas de revisión sin acta de recibo, que se pueden enviar a firma. Lista:
+`storage/data/firmas-anteriores-20261218-084135.json`.
 ## Columnas nuevas
 
 `bin/add-receipt-fields.php` (con `CctFieldInstaller`; aplicado el 17/12/2026): `detalle_espacios` (texto largo) y

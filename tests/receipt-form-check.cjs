@@ -107,6 +107,7 @@ const shots = process.env.RECEIPT_SHOTS || '';
     const actCreate = posts.filter(p => p.operation === 'create').pop();
     assert.equal(actCreate.field('lectura_final_agua'), '187');
     assert.equal(actCreate.field('es_cesion'), 'No');
+    assert.equal(actCreate.field('fecha_recibo'), '2026-12-18T15:45', 'A changed receipt time is kept');
     assert.deepEqual(errors, [], 'No page errors');
     console.log('Receipt form checks passed: wizard steps, final state per item, same-as-inventory, furniture, services, act readings, confirmation, mobile.');
   } finally {

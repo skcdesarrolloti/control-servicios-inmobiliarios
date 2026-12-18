@@ -96,11 +96,17 @@ plantilla de autenticación del acta de satisfacción (`scm_acta_firma_otp_v1`).
 
 ## Fecha y hora de entrega (hora de Colombia)
 
-El acta pide **fecha y hora de entrega** (campo `datetime-local`, por defecto la hora actual) y la guarda como
+Al crear el acta, la **fecha y hora de entrega** no se pide: es la hora en que se guarda el acta, cuando termina el
+proceso (lo pidió el equipo, 18/12/2026). Al editarla sale el campo `datetime-local` para corregirla. Se guarda como
 timestamp real en hora de Colombia (`SCM\\Modules\\DeliveryAct\\DeliveryDate`) en el acta, el contrato y su
 inventario; al editar el acta se actualizan los tres. En los documentos de firma sale como
 "13 de diciembre de 2026, 3:45 p. m.". Las actas del formulario de WordPress guardaban solo el día (medianoche UTC):
-se muestran sin hora y sin correrse al día anterior.
+se muestran sin hora y sin correrse al día anterior. El inventario también muestra su fecha con la hora en que se
+guardó (`fecha`), en la grilla y en el cierre.
+
+Acuerdos precontractuales: el acta trae marcados solo los acuerdos del contrato o del inventario que tienen texto. Un
+contrato con «Propietario» marcado y sin texto no deja guardar el acta («Marcaste Acuerdos con propietario pero no
+escribiste cuáles»), así que ya no sale marcado.
 
 ## Acta de entrega nativa
 
@@ -161,7 +167,12 @@ El hook `entregar-inmueble` ya no existe y no se portó.
 firma propia: inventarios **Nuevo** con `se_envio = Si` (los **Anterior** no se tocan) y actas hechas con el formulario de
 WordPress (antes del 13/12/2026, que las enviaba al crearlas). Solo toma registros publicados sin estado de firma ni envío
 propio, y guarda la lista de lo marcado en `storage/data/firmas-anteriores-*.json`. Se aplicó el 17/12/2026: 383
-inventarios (#1 a #607) y 413 actas (#1 a #442). En el panel salen **Firmado (proceso anterior)**
+inventarios (#1 a #607) y 413 actas (#1 a #442).
+
+Desde el 18/12/2026 un inventario solo se marca si ya tiene acta de entrega (del caso o del contrato): sin ella la
+entrega no terminó y no hay constancia de la firma. `--corregir` dejó en **No enviado** los 4 inventarios marcados sin
+acta (#159, #173, #229, #462) y se pueden enviar a firma (`estado_firma = No enviado` explícito: con `se_envio = Si` y
+sin estado contarían como enviados). Lista: `storage/data/firmas-anteriores-20261218-084135.json`. En el panel salen **Firmado (proceso anterior)**
 (`DeliverySignature::signedBefore`): no se editan ni eliminan, no se pueden enviar a firma y no tienen PDF firmado ni
 certificado en el panel.
 

@@ -3963,8 +3963,24 @@
     });
     if (typeof bindObservationDictation === "function") bindObservationDictation(form, helpers);
     if (!form.hasAttribute("data-receipt-act-form")) return;
+    // Fecha y hora de recibo (al final): trae la hora actual; si quien diligencia no la cambia, toma la de guardar.
+    var receivedAt = form.querySelector("[data-receipt-now]");
+    if (receivedAt) {
+      // Solo cuenta lo que cambia quien diligencia (el campo con el foco), no lo que restaura un borrador.
+      var markTouched = function () { if (document.activeElement === receivedAt) receivedAt._scmTouched = true; };
+      receivedAt.addEventListener("input", markTouched);
+      receivedAt.addEventListener("change", markTouched);
+    }
+    var refreshReceivedAt = function () {
+      if (!receivedAt || receivedAt._scmTouched) return;
+      var now = new Date();
+      var pad = function (n) { return String(n).padStart(2, "0"); };
+      receivedAt.value = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + "T" + pad(now.getHours()) + ":" + pad(now.getMinutes());
+    };
     form.addEventListener("submit", function (event) {
-      if (form.hasAttribute("data-receipt-act-edit") || form._scmReceiptConfirmed) return;
+      if (form.hasAttribute("data-receipt-act-edit")) return;
+      refreshReceivedAt();
+      if (form._scmReceiptConfirmed) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       var proceed = function () {

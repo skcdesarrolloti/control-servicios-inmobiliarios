@@ -29,7 +29,7 @@ $insert = static function (array $row) use ($db): int {
   return (int) $db->lastInsertId();
 };
 $furnished = $insert([
-  'cct_status' => 'publish', 'fecha' => (string) strtotime('2026-10-02'), 'propietario' => 'Propietaria <script>x</script>', 'contrato' => '900', 'arrendatario' => 'Arrendatario Prueba', 'inmueble' => '77',
+  'cct_status' => 'publish', 'fecha' => (string) \SCM\Modules\DeliveryAct\DeliveryDate::parse('2026-10-02T15:20'), 'propietario' => 'Propietaria <script>x</script>', 'contrato' => '900', 'arrendatario' => 'Arrendatario Prueba', 'inmueble' => '77',
   'tipo_de_inmueble' => 'Apartamento', 'categoria_inventario' => 'Amoblado', 'tipo_inventario' => 'Nuevo', 'cantidad_pisos' => '2', 'sucursal' => 'SUCURSAL-OCULTA',
   'inmueble_lin' => serialize([['norte_inmueble' => 'Pasillo', 'sur_inmueble' => 'Zona verde']]),
   'sala' => serialize([['descripcion_sala' => 'Puertas', 'cantidad_sala' => '2', 'texto_cantidad_sala' => '', 'tipo_de_material_sala' => 'Madera', 'estado_sala' => 'Bueno', 'observaciones_sala' => 'Ninguna', 'ninguna_sala' => '']]),
@@ -52,6 +52,7 @@ $assert(!str_contains($html, 'SUCURSAL-OCULTA'), 'El documento no debe mostrar l
 $assert(str_contains($html, 'Coordinadora Prueba') && str_contains($html, 'Coordinador contractual') && strpos($html, 'Funcionaria Que Lo Hizo') < strpos($html, 'Coordinadora Prueba'), 'Firman quien hizo el inventario y el coordinador contractual.');
 $assert(str_contains((string) $view->render($legacy)['content'], 'Verificador de inmuebles'), 'Sin creador conserva la firma del verificador.');
 $assert(!str_contains($html, '<script>x'), 'El documento debe escapar los datos.');
+$assert(str_contains($html, '02/10/2026 3:20 p. m.') && str_contains($html, 'el día 2 de octubre de 2026, 3:20 p. m.'), 'El inventario muestra la fecha con la hora en que se guardó.');
 $assert(!str_contains($html, 'Tipo de material</th><th>Estado</th><th>Observaciones</th></tr></thead><tbody><tr><td>Sofá'), 'Muebles no lleva columna de material.');
 $assert(!str_contains($html, 'Habitación 1'), 'Las secciones vacías no se muestran.');
 

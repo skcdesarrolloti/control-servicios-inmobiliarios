@@ -121,6 +121,7 @@ $assert(count($electricalRows) === 1 && $electricalRows[0]['d'] === 'Tomas', 'Si
 $form = $call('renderReceiptReviewPanel', $context, 'new', 0);
 $assert(str_contains($form, 'data-receipt-review-form') && str_contains($form, 'name="espacios[sala][f][1]"') && str_contains($form, 'data-prev-step="muebles"') && str_contains($form, 'name="espacios[sala][mf][0]"') && str_contains($form, 'data-receipt-same'), 'Formulario de la revisión con estado final, muebles y «Todo igual».');
 $assert(str_contains($form, 'value="Ana Inquilina"') && str_contains($form, 'name="con_transporte"'), 'Trae al arrendatario y pide el transporte.');
+$assert(!str_contains($form, 'name="fecha"') && str_contains($form, 'se registran solas al guardar'), 'Al crear la revisión, la fecha y hora no se piden: se toman al guardar.');
 
 $reviewPost = [
   'fecha' => '2026-12-17T10:30', 'registro_fotografico' => 'https://drive.google.com/drive/folders/recibo',
@@ -143,11 +144,14 @@ try {
 
 // 3. Revisión: revisión + acta, contrato Por recibir, caso en ejecución, cobro doble (amoblado) y envío a firma.
 $_POST = $reviewPost;
+$before = time();
 $result = $call('receiptReviewCreate', $context);
+$after = time();
 $review = $db->getRow('SELECT * FROM wp_jet_cct_revision_recibo LIMIT 1');
 $act = $db->getRow('SELECT * FROM wp_jet_cct_actas_revision_desocupacion LIMIT 1');
 $assert($review !== null && $act !== null && $act['id_revision'] === (string) $review['_ID'], 'Crea la revisión y su acta: ' . $result['message']);
 $assert(str_contains((string) $review['sala'], 'estado_sala_final') && str_contains((string) $review['sala_muebles'], 'estado_sala_final_muebles') && $review['observaciones_encontradas_sala'] === 'Ventana rota' && $review['observaciones_encontradas_balcon'] === 'Ninguna', 'Columnas del JetForm con el estado final y lo encontrado.');
+$assert((int) $review['fecha'] >= $before && (int) $review['fecha'] <= $after, 'La revisión guarda la hora en que se guarda (cuando termina), no la escrita.');
 $detail = json_decode((string) $review['detalle_espacios'], true);
 $assert(count($detail['espacios']) === 3 && $detail['espacios'][array_search('sala', array_column($detail['espacios'], 'key'), true)]['rows'][1]['f'] === 'Malo', 'Detalle completo en JSON.');
 $assert($act['observaciones_encontradas_sala'] === 'Ventana rota' && $act['observaciones_encontradas_sala_muebles'] === 'Sofá manchado' && $review['resultado_revision'] === 'Requiere intervencion' && $review['observaciones'] === 'Ninguna', 'El acta lleva lo encontrado.');
@@ -183,6 +187,7 @@ $assert(str_contains($doc, 'ACTA DE REVISIÓN ANTES DE LA DESOCUPACIÓN #' . $ac
 $context = $call('receiptContext', 950);
 $actForm = $call('renderReceiptActPanel', $context, 'new', 0);
 $assert(str_contains($actForm, 'data-receipt-act-form') && str_contains($actForm, 'name="fecha_recibo"') && str_contains($actForm, 'name="lectura_final_agua"') && str_contains($actForm, 'value="120"'), 'Formulario del acta con la hora y las lecturas.');
+$assert(strpos($actForm, 'name="fecha_recibo"') > strpos($actForm, 'name="observaciones"') && str_contains($actForm, 'data-receipt-now'), 'La fecha y hora de recibo va al final y trae la hora actual.');
 $_POST = [
   'fecha_recibo' => '2026-12-18T15:45', 'es_cesion' => 'No', 'tiene_parqueadero' => 'No', 'tiene_deposito' => 'No', 'tiene_delegado' => 'No',
   'arrendatario' => 'Ana Inquilina', 'cedula_arrendatario' => '1047387746', 'correo_arrendatario' => 'ana@example.test', 'celular_arrendatario' => '3001234567',

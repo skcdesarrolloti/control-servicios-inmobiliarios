@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SCM\Modules\Inventory;
 
 use SCM\Core\Database;
+use SCM\Modules\DeliveryAct\DeliveryDate;
 use SCM\Modules\DeliveryReview\DeliveryReviewForm;
 
 /** Documento nativo del inventario (reemplaza la página "inventario-inmueble" de WordPress). */
@@ -50,7 +51,7 @@ final class InventoryPublicView
     $profile = InventorySchema::profile($type);
     $title = 'Inventario #' . $inventoryId;
     $meta = [
-      'Fecha' => $this->date($row['fecha'] ?? '', $row['fecha_entrega'] ?? ''),
+      'Fecha y hora' => $this->dateTime($row),
       'Propietario' => $this->text($row['propietario'] ?? ''),
       'Dirección' => $this->text($row['direccion'] ?? ''),
       'Contrato' => $this->hash($this->text($row['contrato'] ?? '')),
@@ -266,7 +267,7 @@ final class InventoryPublicView
   /** @param array<string,mixed> $row */
   private function closing(array $row): string
   {
-    $date = $this->date($row['fecha'] ?? '', $row['fecha_entrega'] ?? '');
+    $date = $this->dateTime($row, true);
     $delegated = strcasecmp($this->text($row['tiene_delegado'] ?? ''), 'Si') === 0 && $this->text($row['delegado'] ?? '') !== '';
     // Firman quien hizo el inventario y el coordinador contractual de la sucursal; si son la misma persona, una sola vez.
     $creator = $this->text($row['creador'] ?? '');
@@ -315,6 +316,19 @@ final class InventoryPublicView
       $html .= '<div><span>' . $this->h($label) . '</span><strong>' . $this->h($value !== '' ? $value : '-') . '</strong></div>';
     }
     return $html;
+  }
+
+  /**
+   * Fecha y hora del inventario: la de guardarlo (cuando terminó), en hora de Colombia. Los del formulario de WordPress
+   * que solo guardaban el día salen sin hora. @param array<string,mixed> $row
+   */
+  private function dateTime(array $row, bool $long = false): string
+  {
+    foreach ([$row['fecha'] ?? '', $row['fecha_entrega'] ?? ''] as $raw) {
+      $text = $long ? DeliveryDate::long($raw) : DeliveryDate::short($raw);
+      if ($text !== '') return $text;
+    }
+    return '';
   }
 
   private function date(mixed $primary, mixed $fallback): string
