@@ -461,6 +461,10 @@ final class GenericTicketsCardView
     $dataAttrs .= ' data-empleado-id="' . esc_attr($empleadoIdRaw) . '"';
     $dataAttrs .= ' data-id-estudio-aseguradora="' . esc_attr($idEstudioAseguradoraRaw) . '"';
     $dataAttrs .= ' data-anexos-entrega="' . esc_attr($anexosEntregaRaw) . '"';
+    // Sin anexos_entrega, «Documentos para entrega» abre la vista nueva del estudio en el panel comercial (enlace firmado).
+    if ($anexosEntregaRaw === '' && preg_match('/^[1-9][0-9]{0,17}$/D', $idEstudioAseguradoraRaw) === 1) {
+      $dataAttrs .= ' data-estudio-url="' . esc_attr(\SCM\Support\CommercialStudyLink::url((int) $idEstudioAseguradoraRaw)) . '"';
+    }
     $dataAttrs .= ' data-consultor-entrega="' . esc_attr($consultorEntregaRaw) . '"';
     $dataAttrs .= ' data-consultor-entrega-celular="' . esc_attr($consultorEntregaCelularRaw) . '"';
     $dataAttrs .= ' data-consultor-entrega-correo="' . esc_attr($consultorEntregaCorreoRaw) . '"';

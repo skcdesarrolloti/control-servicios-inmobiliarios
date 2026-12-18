@@ -11171,9 +11171,9 @@
                 escHtml(deliveryIdVal) +
                 '" data-iframe-url="' +
                 escHtml(previewDeliveryReviewUrl(deliveryIdVal)) +
-                '"><span class="material-symbols-outlined scm-btn-icon">key</span><div class="scm-btn-text"><span class="scm-btn-label">Revisi&oacute;n antes de la ocupaci&oacute;n</span><span class="scm-btn-sub">Informe #' +
+                '"><span class="material-symbols-outlined scm-btn-icon">visibility</span><div class="scm-btn-text"><span class="scm-btn-label">Ver revisi&oacute;n antes de la ocupaci&oacute;n</span><span class="scm-btn-sub">Revisi&oacute;n #' +
                 escHtml(deliveryIdVal) +
-                "</span></div></button>",
+                " · solo consulta</span></div></button>",
             );
           }
         }
@@ -11974,12 +11974,7 @@
             headActions.innerHTML +=
               '<button type="button" class="scm-case-side-link" data-scm-open-damage="preventiva"><span class="material-symbols-outlined text-[16px]">shield</span> Magnitud preventiva</button>';
           }
-          if ((btn.dataset.idRevisionEntrega || "").trim()) {
-            headActions.innerHTML +=
-              '<button type="button" class="scm-case-side-link" data-scm-open-iframe data-iframe-title="Revisión antes de la ocupación" data-iframe-url="' +
-              escHtml(previewDeliveryReviewUrl((btn.dataset.idRevisionEntrega || "").trim())) +
-              '"><span class="material-symbols-outlined text-[16px]">key</span> Ver revisión antes de la ocupación</button>';
-          }
+          // La revisión antes de la ocupación se abre solo desde Acciones del caso › Complementarias.
           topActionButtons.forEach(function (rawBtn) {
             var sectionId = rawBtn.getAttribute("data-scm-open-section") || "";
             var label = (rawBtn.textContent || "").trim() || "Ver detalle";
@@ -12006,21 +12001,18 @@
               "</button>";
           });
           var tabKeyHead = (btn.dataset.tabKey || "").trim();
-          var idEstudioHead = (btn.dataset.idEstudioAseguradora || "").trim();
           var anexosHead = (btn.dataset.anexosEntrega || "").trim();
           var ubicLlavesHead = (btn.dataset.ubicacionLlaves || "").trim();
           var personaLlavesHead = (btn.dataset.personaLlaves || "").trim();
           var contactoLlavesHead = (btn.dataset.contactoLlaves || "").trim();
           // Un solo botón «Documentos para entrega»: los estudios del panel comercial guardan en anexos_entrega su página
           // de documentos (estudio.php?d=), que ya trae el asegurable y los demás documentos; se abre con el asegurable a la
-          // vista. Los anteriores siguen en sus anexos o, sin anexos, en la página del estudio de WordPress.
+          // vista. Los anteriores siguen en sus anexos o, sin anexos, en la vista nueva del estudio del panel comercial
+          // (data-estudio-url, firmado en el servidor con CommercialStudyLink).
           var documentosEstudioHead = /\/estudio\.php\?d=/.test(anexosHead);
           var documentosEntregaUrlHead = documentosEstudioHead
             ? anexosHead + "&ver=asegurable"
-            : anexosHead ||
-              (idEstudioHead
-                ? "https://sucasainmobiliaria.com.co/estudio-aseguradora/?id_estudio=" + encodeURIComponent(idEstudioHead)
-                : "");
+            : anexosHead || (btn.dataset.estudioUrl || "").trim();
           if (tabKeyHead === "entrega" && documentosEntregaUrlHead) {
             headActions.innerHTML +=
               '<button type="button" class="scm-case-side-link" data-scm-open-iframe data-iframe-title="Documentos para entrega" data-iframe-url="' +

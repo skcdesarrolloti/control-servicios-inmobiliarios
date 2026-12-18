@@ -8,6 +8,11 @@ Guarda en el mismo CCT `revision_entrega`, así que las revisiones antiguas se v
 - **Panel**: en un caso de entrega de inmueble, *Acciones del caso → Complementarias → Crear / Gestionar revisión antes
   de la ocupación*. Desde ahí se crea, se ve el informe (popup), se **edita** y se **elimina** (pide escribir ELIMINAR y
   deja historial). Un caso tiene una sola revisión.
+  Es el único botón de la revisión en el caso (no sale arriba, entre los botones del encabezado). Con el caso cerrado (o
+  sin permiso de gestionarla) cambia a **Ver revisión antes de la ocupación** (solo consulta, abre el informe).
+- **Documentos para entrega** (encabezado del caso): abre `anexos_entrega` (la página de documentos del estudio del
+  panel comercial o el enlace anterior). Si el caso no tiene anexos, abre la vista nueva del estudio de aseguradora del
+  panel comercial (`estudio.php?e=`, firmada con `SCM\Support\CommercialStudyLink`), no la de WordPress.
 - **Página propia**: `revision.php?tipo=entrega&ticket_pk=<_ID del caso>` (mismo editor, sin cargar el panel).
 - **Desde WordPress**: `https://<panel>/puente-funcionario.php?accion=revision_entrega&ticket_pk=<_ID del caso>`.
 - **Informe**: `revision-entrega.php?numero=ID`. Con sesión del panel abre directo; sin sesión exige el enlace firmado
