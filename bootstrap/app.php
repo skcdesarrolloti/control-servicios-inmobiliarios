@@ -148,4 +148,6 @@ define('SCM_MANUAL_URL', (string) ($scmConfig['manual_url'] ?? ''));
 // MANUAL_TOKEN: el mismo valor en el .env del manual y del panel comercial; firma el autologin del botón «Ver guía».
 // REPORTES_ENLACE_SECRET: el mismo valor del config.php de Reportes gerenciales y del .env del panel comercial; firma el
 // enlace «Reportes gerenciales» del menú de usuario (SCM\Support\ReportesGerencialesLink). Vacía = enlace sin firma.
+// REPORTES_API_TOKEN: token de este panel para la API de Reportes (el mismo que «panel inmobiliario=…» en REPORTES_API_TOKENS
+// del config.php de Reportes); lo envía EmployeeBudgetReport en X-Reportes-Token. Vacío = sin token, como antes.
 define('SCM_MANUAL_TOKEN', trim((string) ($scmConfig['manual_token'] ?? '')));

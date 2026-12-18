@@ -263,7 +263,7 @@ final class EmployeeBudgetReport
       $handles = [];
       foreach ($chunk as $index => $params) {
         $handle = curl_init(self::API_URL . '?' . http_build_query($params));
-        curl_setopt_array($handle, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => self::TIMEOUT_SECONDS, CURLOPT_CONNECTTIMEOUT => 5]);
+        curl_setopt_array($handle, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => self::TIMEOUT_SECONDS, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_HTTPHEADER => self::apiHeaders()]);
         curl_multi_add_handle($multi, $handle);
         $handles[$index] = $handle;
       }
@@ -281,5 +281,16 @@ final class EmployeeBudgetReport
       curl_multi_close($multi);
     }
     return $responses;
+  }
+
+  /**
+   * Token de este panel para la API de Reportes gerenciales (REPORTES_API_TOKEN en .env; en Reportes va en
+   * REPORTES_API_TOKENS de su config.php). Sin token, el pedido sale como antes.
+   * @return array<int,string>
+   */
+  private static function apiHeaders(): array
+  {
+    $token = trim((string) (getenv('REPORTES_API_TOKEN') ?: ($_ENV['REPORTES_API_TOKEN'] ?? '')));
+    return $token !== '' ? ['X-Reportes-Token: ' . $token] : [];
   }
 }
