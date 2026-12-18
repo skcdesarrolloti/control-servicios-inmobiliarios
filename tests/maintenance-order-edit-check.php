@@ -54,6 +54,7 @@ namespace {
   require dirname(__DIR__) . '/src/App/Concerns/RendersDashboard.php';
   require dirname(__DIR__) . '/src/Support/MaintenanceOrderInvoice.php';
   require dirname(__DIR__) . '/src/Support/DashboardAlertTabs.php';
+  require dirname(__DIR__) . '/src/Support/DashboardPopupSettings.php';
   define('SCM_DEFAULT_PORTAL_LOGO_URL', 'https://example.com/logo.png');
   function esc_html($v): string { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
   function esc_attr($v): string { return esc_html($v); }
@@ -135,8 +136,10 @@ namespace {
     private function dashboardAlertCatalog(): array { return [['label'=>'Popups','items'=>['admin_due'=>['label'=>'Vencimientos','hint'=>'General'],'recordatorio_correo'=>['label'=>'Correo','hint'=>'Diario']]]]; }
     private function dashboardPopupAlertKeys(): array { return ['admin_due']; }
     private function dashboardAlertTabs(): array { return ['11'=>['admin_due'=>['abiertos']]]; }
-    private function adminDueTypeLabelsByTheme(): array { return []; }
-    private function adminDueAllTypes(): array { return []; }
+    private function adminDueTypeLabelsByTheme(): array { return ['Mantenimiento'=>['cotizacion_sin_enviar'=>'Cotización sin enviar']]; }
+    private function adminDueAllTypes(): array { return ['cotizacion_sin_enviar']; }
+    private function dashboardPopupBehaviorMap(): array { return []; }
+    private function dashboardPopupGeneral(): array { return \SCM\Support\DashboardPopupSettings::sanitizeGeneral([]); }
     private function adminDueTypesConfiguredFor(string $setting, string $cargo, array $types): array { return $types; }
     private function verifyCsrf(): void {}
     private function canUseDashboardAction($action): bool { return true; }
@@ -200,7 +203,7 @@ namespace {
   $permissionsHtml = $view->permissionsModal();
   $check(substr_count($permissionsHtml, 'data-scm-alert-tabs-open') === 2 && str_contains($permissionsHtml, 'También en: Casos') && str_contains($permissionsHtml, 'data-cargo="11" data-alert="admin_due" value="abiertos"') && substr_count($permissionsHtml, 'data-scm-alert-tab>') === 1, 'each popup alert has its tab picker button, and reminders do not');
   $check(str_contains($permissionsHtml, 'id="scm-permissions-cargo"') && str_contains($permissionsHtml, 'value="11" selected'), 'permission editor selects the current cargo');
-  $check(substr_count($permissionsHtml, 'data-permission-cargo="25" hidden') === 4 && str_contains($permissionsHtml, 'name="action_permissions[25][]"'), 'only selected cargo is visible while other cargo inputs remain available for saving');
+  $check(substr_count($permissionsHtml, 'data-permission-cargo="25" hidden') === 3 && str_contains($permissionsHtml, 'name="action_permissions[25][]"'), 'only selected cargo is visible while other cargo inputs remain available for saving');
   $view->actionPermissions = [];
   $view->admin = false;
   $check(!$view->canRespond() && !str_contains($view->detail(), 'data-scm-respond-cotizacion-order'), 'cargo without explicit grant cannot respond or see the button');

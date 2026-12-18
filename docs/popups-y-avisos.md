@@ -1,6 +1,6 @@
 # Popups y avisos
 
-Se configura en **Configuración › Popups y avisos**. Es la pestaña de mismo nombre de Permisos por cargo, abierta sola.
+Se configura en **Configuración › Permisos y popups**, pestaña **Popups y avisos** (el mismo modal de los permisos por cargo).
 
 ## Qué popup ve cada cargo
 

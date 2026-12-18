@@ -12271,7 +12271,7 @@
 
     function bindDashboardPermissions() {
       var permConfig = runtime.dashboardPermissions || {};
-      // Popups y avisos vive en Permisos: sin ese permiso la opción del menú Configuración no se muestra.
+      // Opciones del menú Configuración que dependen de administrar permisos: sin ese permiso no se muestran.
       document.querySelectorAll("[data-scm-config-requires-permissions]").forEach(function (item) {
         item.style.display = permConfig.canManage ? "" : "none"; // la clase flex ganaría al atributo hidden
       });
@@ -12288,13 +12288,9 @@
         return;
       }
 
-      var permissionsTitle = modal.querySelector("#scm-permissions-title");
-      var permissionsTitleText = permissionsTitle ? permissionsTitle.textContent : "";
+      // Un solo modal (Configuración › Permisos y popups); "alerts" lo abre directo en Popups y avisos.
       function openModal(mode) {
-        var alertsOnly = mode === "alerts";
-        modal.classList.toggle("is-alerts-only", alertsOnly);
-        if (permissionsTitle) permissionsTitle.textContent = alertsOnly ? "Popups y avisos" : permissionsTitleText;
-        var paneButton = modal.querySelector('[data-scm-perm-pane="' + (alertsOnly ? "alerts" : "tabs") + '"]');
+        var paneButton = modal.querySelector('[data-scm-perm-pane="' + (mode === "alerts" ? "alerts" : "tabs") + '"]');
         if (paneButton) paneButton.click();
         modal.classList.add("open");
         modal.setAttribute("aria-hidden", "false");

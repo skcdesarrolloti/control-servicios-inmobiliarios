@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  // Mejora de interfaz para Permisos por cargo y Temas de Casos. El guardado sigue en
+  // Mejora de interfaz para Permisos y popups por cargo y Temas de Casos. El guardado sigue en
   // admin-dashboard-runtime.js: aquí solo se navega, filtra y se mantienen sincronizados
   // los mismos inputs (checkboxes y textareas) que ese archivo envía.
 
@@ -37,17 +37,33 @@
       return on + "/" + checks.length;
     }
 
+    // Pestañas y acciones comparten tarjeta: se cuentan por el nombre del campo.
+    var countFields = { tabs: "permissions[", actions: "action_permissions[" };
+    function checksOfKind(id, kind) {
+      var cardKind = kind === "alerts" ? "alerts" : "tabs";
+      var card = form.querySelector('.scm-permission-card[data-scm-perm-kind="' + cardKind + '"][data-permission-cargo="' + id + '"]');
+      if (!card) return null;
+      return checksOf(card).filter(function (input) {
+        return !countFields[kind] || input.name.indexOf(countFields[kind]) === 0;
+      });
+    }
+
     function refreshCounts() {
       var id = cargo();
       each(form, "[data-scm-perm-cargo-summary]", function (badge) {
-        var cardId = badge.getAttribute("data-scm-perm-cargo-summary");
-        var card = form.querySelector('.scm-permission-card[data-scm-perm-kind="tabs"][data-permission-cargo="' + cardId + '"]');
-        badge.textContent = card ? countLabel(checksOf(card)) + " pestañas" : "";
+        var checks = checksOfKind(badge.getAttribute("data-scm-perm-cargo-summary"), "tabs");
+        badge.textContent = checks ? countLabel(checks) + " pestañas" : "";
       });
       ["tabs", "actions", "alerts"].forEach(function (kind) {
-        var card = form.querySelector('.scm-permission-card[data-scm-perm-kind="' + kind + '"][data-permission-cargo="' + id + '"]');
+        var checks = checksOfKind(id, kind);
         var target = form.querySelector('[data-scm-perm-pane-count="' + kind + '"]');
-        if (target) target.textContent = card ? countLabel(checksOf(card)) : "";
+        if (target) target.textContent = checks ? countLabel(checks) + (kind === "actions" ? " acciones" : "") : "";
+      });
+      each(form, "[data-scm-perm-actions-count]", function (badge) {
+        badge.textContent = countLabel(checksOf(badge.closest("details")));
+      });
+      each(form, "[data-scm-perm-group-count]", function (badge) {
+        badge.textContent = countLabel(checksOf(badge.closest("[data-scm-perm-group]")));
       });
       each(form, ".scm-permission-card", function (card) {
         var checks = checksOf(card);
@@ -62,6 +78,9 @@
         var toggle = group.querySelector("[data-scm-perm-group-all]");
         if (toggle) toggle.textContent = checks.every(function (input) { return input.checked; }) ? "Quitar grupo" : "Marcar grupo";
       });
+      each(form, "[data-scm-perm-row-all]", function (toggle) {
+        toggle.textContent = checksOf(toggle.closest("details")).every(function (input) { return input.checked; }) ? "Quitar todas" : "Marcar todas";
+      });
       each(form, ".scm-permissions-check", function (label) {
         var input = label.querySelector('input[type="checkbox"]');
         label.classList.toggle("is-checked", !!(input && input.checked));
@@ -72,11 +91,27 @@
       var query = fold(filterInput ? filterInput.value : "");
       var id = cargo();
       var visible = 0;
+      function matches(node) {
+        return !query || fold(node.textContent).indexOf(query) !== -1;
+      }
       each(form, '.scm-permission-card[data-permission-cargo="' + id + '"][data-scm-perm-kind="' + pane + '"] [data-scm-perm-group]', function (group) {
         var shown = 0;
-        each(group, ".scm-permissions-check", function (label) {
-          var match = !query || fold(label.textContent).indexOf(query) !== -1;
-          label.hidden = !match;
+        var items = group.querySelectorAll("[data-scm-perm-item]");
+        if (!items.length) items = group.querySelectorAll(".scm-permissions-check");
+        Array.prototype.forEach.call(items, function (item) {
+          // Una pestaña que coincide muestra todas sus acciones; si no, solo las acciones que coinciden.
+          var title = item.querySelector("[data-scm-perm-title]");
+          var titleMatch = matches(title || item);
+          var subMatches = 0;
+          each(item, "[data-scm-perm-subitem]", function (sub) {
+            var subMatch = titleMatch || matches(sub);
+            sub.hidden = !subMatch;
+            if (subMatch) subMatches += 1;
+          });
+          var match = titleMatch || subMatches > 0;
+          item.hidden = !match;
+          var details = item.querySelector("details");
+          if (details && query && !titleMatch && subMatches) details.open = true;
           if (match) shown += 1;
         });
         each(group, ".scm-permissions-subgroup", function (title) { title.hidden = !!query; });
@@ -187,10 +222,11 @@
         showPane(paneButton.getAttribute("data-scm-perm-pane"));
         return;
       }
-      var groupToggle = event.target.closest("[data-scm-perm-group-all]");
+      var groupToggle = event.target.closest("[data-scm-perm-group-all], [data-scm-perm-row-all]");
       if (groupToggle) {
-        var checks = checksOf(groupToggle.closest("[data-scm-perm-group]")).filter(function (input) {
-          return !input.closest(".scm-permissions-check").hidden;
+        var scope = groupToggle.closest(groupToggle.hasAttribute("data-scm-perm-row-all") ? "details" : "[data-scm-perm-group]");
+        var checks = checksOf(scope).filter(function (input) {
+          return !input.closest(".scm-permissions-check[hidden], [data-scm-perm-item][hidden], [data-scm-perm-subitem][hidden]");
         });
         var shouldCheck = checks.some(function (input) { return !input.checked; });
         checks.forEach(function (input) { input.checked = shouldCheck; });

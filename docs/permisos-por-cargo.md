@@ -1,6 +1,11 @@
 # Permisos por cargo
 
-El modal **Permisos por cargo** tiene tres secciones:
+Se abre en **Configuración › Permisos y popups** (una sola entrada del menú: antes Permisos y Popups y avisos eran dos). El modal tiene dos pestañas:
+
+- **Pestañas y acciones**: las secciones del menú del header (Inicio, Gestión de casos, Actividades administrativas con sus subgrupos, cartera, contractuales, Notificaciones, Herramientas y Métricas). Cada pestaña lleva debajo, en «Acciones», los botones de su tema, como las subpestañas del panel comercial. Las acciones que no son de una pestaña tienen fila propia: **Ficha del caso**, **Registros que ve** (Mantenimiento) y **Gestor organizacional**. La ubicación de cada acción está en `dashboardActionTabMap()` y las secciones las arma `dashboardPermissionSections()` (`RendersDashboard`); una acción nueva sin ubicar sale en **Otras acciones** hasta agregarla al mapa. Ubicarla bajo una pestaña es solo visual: la acción sigue siendo independiente y funciona donde aparezca su botón aunque la pestaña esté apagada. Dentro de su pestaña se quita el prefijo «Tema: » de la etiqueta (la completa queda en el `title`).
+- **Popups y avisos**: ver `docs/popups-y-avisos.md`. Los tipos de vencimiento salen en una sola tabla con dos columnas, **Atiende** y **Recordatorio**.
+
+Detalles de cada parte:
 
 - **Pestañas**: una por opción del menú del header (también Ocupaciones, Desocupaciones y Ocupaciones vs Desocupaciones por separado), en sus mismos grupos (Inicio, Gestión de casos, Actividades administrativas, Actividades de cartera, Actividades contractuales, Notificaciones y Métricas). La lista está en `dashboardPermissionTabs()` y los grupos en `renderDashboardPermissionsModal()`. Las claves internas `calendario_actividades` (panel Inicio), `actividades_contractuales` y `metricas` ya no se marcan: se activan si alguna de sus opciones lo está (`DERIVED_DASHBOARD_TABS`). Los permisos guardados con el formato anterior se traducen a lo que el cargo veía (`expandLegacyDashboardTabs()`) hasta que se guarden de nuevo, cuando se registra `dashboard_tab_permissions_known_keys`. Desde entonces cada opción es independiente: por ejemplo, **Casos abiertos** ya no habilita Inicio ni las solicitudes contractuales, y **Cotizaciones** ya no añade **Órdenes** si se desmarca.
 - **Acciones**: el catálogo está en `dashboardActionPermissionCatalog()`. Cada acción se valida en el servidor con `canUseDashboardAction()` o `requireDashboardAction()`. `tests/dashboard-action-permissions-check.php` falla si el código exige una acción que no está en el catálogo.
@@ -71,7 +76,7 @@ Cuando se agrega una acción al catálogo, los cargos conservan lo que podían h
 - Si antes solo se exigía la pestaña, queda permitida.
 - Las acciones sensibles (`SENSITIVE_DEFAULT_ACTIONS`) solo las conservan los cargos administradores.
 
-Al guardar permisos se registra `dashboard_action_permissions_known_keys` y desde ahí lo guardado es la configuración real. Si agregas una acción, añádela al catálogo; `LEGACY_DASHBOARD_ACTION_KEYS` no se modifica.
+Al guardar permisos se registra `dashboard_action_permissions_known_keys` y desde ahí lo guardado es la configuración real. Si agregas una acción, añádela al catálogo y a `dashboardActionTabMap()` (bajo la pestaña de su tema); `LEGACY_DASHBOARD_ACTION_KEYS` no se modifica.
 
 ## Botones en el panel
 

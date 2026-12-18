@@ -2190,6 +2190,7 @@ trait RendersDashboard
     if ($ungroupedTabs) {
       $tabGroups[] = ['label' => 'Otras pestañas', 'hint' => '', 'items' => array_map(static fn(string $label): array => ['label' => $label, 'hint' => ''], $ungroupedTabs)];
     }
+    $permSections = $this->dashboardPermissionSections($tabGroups, $tabs, $actionCatalog);
     $selectedEmployeeCargoIds = [];
     foreach ($employeeCargoIds as $cargoId) {
       $cargoId = trim((string) $cargoId);
@@ -2213,9 +2214,9 @@ trait RendersDashboard
         <div class="scm-permissions-head scm-tw-head bg-[#0f1e36] text-white px-6 py-5">
           <div>
             <span class="scm-config-head-icon material-symbols-outlined" aria-hidden="true">admin_panel_settings</span>
-            <h3 id="scm-permissions-title" class="text-2xl font-bold text-white">Permisos por cargo</h3>
+            <h3 id="scm-permissions-title" class="text-2xl font-bold text-white">Permisos y popups por cargo</h3>
             <span class="scm-config-head-badge inline-flex rounded-full text-[10px] font-bold uppercase">Control de accesos &amp; roles</span>
-            <p>Elige un cargo y define qu&eacute; pesta&ntilde;as ve, qu&eacute; botones puede usar y si aparece como funcionario operativo. Los cambios se aplican al guardar.</p>
+            <p>Elige un cargo y define qu&eacute; pesta&ntilde;as ve, qu&eacute; botones usa en cada una y qu&eacute; popups y avisos recibe. Los cambios se aplican al guardar.</p>
           </div>
         </div>
         <form class="scm-permissions-form scm-perm-form" id="scm-permissions-form" data-scm-perm-form>
@@ -2265,13 +2266,8 @@ trait RendersDashboard
               <div class="scm-perm-toolbar">
                 <div class="scm-perm-panes" role="tablist" aria-label="Tipo de permiso">
                   <button type="button" role="tab" class="scm-perm-pane-btn is-active" aria-selected="true" data-scm-perm-pane="tabs">
-                    <span class="material-symbols-outlined" aria-hidden="true">tab</span>Pesta&ntilde;as <em data-scm-perm-pane-count="tabs"></em>
+                    <span class="material-symbols-outlined" aria-hidden="true">tab</span>Pesta&ntilde;as y acciones <em data-scm-perm-pane-count="tabs" title="Pesta&ntilde;as activas"></em><?php if (!empty($actionCatalog)): ?><em class="is-soft" data-scm-perm-pane-count="actions" title="Acciones activas"></em><?php endif; ?>
                   </button>
-                  <?php if (!empty($actionCatalog)): ?>
-                    <button type="button" role="tab" class="scm-perm-pane-btn" aria-selected="false" data-scm-perm-pane="actions">
-                      <span class="material-symbols-outlined" aria-hidden="true">smart_button</span>Acciones <em data-scm-perm-pane-count="actions"></em>
-                    </button>
-                  <?php endif; ?>
                   <button type="button" role="tab" class="scm-perm-pane-btn" aria-selected="false" data-scm-perm-pane="alerts">
                     <span class="material-symbols-outlined" aria-hidden="true">notifications_active</span>Popups y avisos <em data-scm-perm-pane-count="alerts"></em>
                   </button>
@@ -2282,59 +2278,61 @@ trait RendersDashboard
                 </label>
               </div>
 
+              <?php // Pestañas y acciones juntas: cada acción va debajo de la pestaña de su tema (como las subpestañas del panel comercial). ?>
               <div class="scm-perm-pane" data-scm-perm-pane-body="tabs">
-                <?php foreach ($cargos as $cargo): $cargoId = trim((string) ($cargo['id'] ?? '')); if ($cargoId === '') continue; $allowed = $permissions[$cargoId] ?? array_keys($tabs); ?>
-                  <section class="scm-permission-card" data-scm-perm-kind="tabs" data-permission-cargo="<?php echo esc_attr($cargoId); ?>" <?php if ($cargoId !== $selectedPermissionCargo) echo 'hidden'; ?>>
+                <?php foreach ($cargos as $cargo): $cargoId = trim((string) ($cargo['id'] ?? '')); if ($cargoId === '') continue; $allowed = $permissions[$cargoId] ?? array_keys($tabs); $allowedActions = array_key_exists($cargoId, $actionPermissions) ? (array) $actionPermissions[$cargoId] : $allActionKeys; ?>
+                  <section class="scm-permission-card scm-perm-tree-card" data-scm-perm-kind="tabs" data-permission-cargo="<?php echo esc_attr($cargoId); ?>" <?php if ($cargoId !== $selectedPermissionCargo) echo 'hidden'; ?>>
                     <div class="scm-permission-card-head">
-                      <p>Pesta&ntilde;as que ver&aacute; este cargo en el panel. <span data-scm-perm-card-count></span></p>
+                      <p>Marca las pesta&ntilde;as que ver&aacute; en el men&uacute;. Bajo cada una est&aacute;n sus botones: funcionan donde aparezca el bot&oacute;n (por ejemplo, en la ficha del caso) aunque la pesta&ntilde;a est&eacute; apagada.</p>
                       <button type="button" class="scm-permission-select-all" data-scm-perm-all="<?php echo esc_attr($cargoId); ?>">Marcar todo</button>
                     </div>
                     <div class="scm-permission-options">
-                      <?php foreach ($tabGroups as $tabGroup): ?>
-                        <div class="scm-permissions-option-group" data-scm-perm-group>
-                          <div class="scm-permissions-option-group-title"><span><?php echo esc_html($tabGroup['label']); ?><?php if ($tabGroup['hint'] !== ''): ?> <small><?php echo esc_html($tabGroup['hint']); ?></small><?php endif; ?></span><button type="button" class="scm-perm-group-toggle" data-scm-perm-group-all>Marcar grupo</button></div>
-                          <div class="scm-permissions-option-group-grid">
-                            <?php foreach ($tabGroup['items'] as $tabKey => $tabItem): $isChecked = in_array($tabKey, $allowed, true); ?>
-                              <label class="scm-permissions-check<?php echo $isChecked ? ' is-checked' : ''; ?>"<?php if ($tabItem['hint'] !== ''): ?> title="<?php echo esc_attr($tabItem['hint']); ?>"<?php endif; ?>>
-                                <input type="checkbox" name="permissions[<?php echo esc_attr($cargoId); ?>][]" value="<?php echo esc_attr($tabKey); ?>" <?php checked($isChecked); ?>>
-                                <span><?php echo esc_html($tabItem['label']); ?><?php if ($tabItem['hint'] !== ''): ?><small class="scm-permissions-check-hint"><?php echo esc_html($tabItem['hint']); ?></small><?php endif; ?></span>
-                              </label>
-                            <?php endforeach; ?>
+                      <?php foreach ($permSections as $section): ?>
+                        <div class="scm-permissions-option-group scm-perm-section" data-scm-perm-group>
+                          <div class="scm-permissions-option-group-title">
+                            <span class="scm-perm-section-name"><span class="material-symbols-outlined" aria-hidden="true"><?php echo esc_html($section['icon']); ?></span><?php echo esc_html($section['label']); ?> <em data-scm-perm-group-count></em></span>
+                            <button type="button" class="scm-perm-group-toggle" data-scm-perm-group-all>Marcar grupo</button>
                           </div>
+                          <?php foreach ($section['subgroups'] as $subgroup): ?>
+                            <?php if ($subgroup['hint'] !== ''): ?><div class="scm-permissions-subgroup"><?php echo esc_html($subgroup['hint']); ?></div><?php endif; ?>
+                            <div class="scm-perm-rows">
+                              <?php foreach ($subgroup['rows'] as $row): ?>
+                                <div class="scm-perm-row<?php echo $row['tab'] === '' ? ' is-pseudo' : ''; ?>" data-scm-perm-item>
+                                  <?php if ($row['tab'] !== ''): $isChecked = in_array($row['tab'], $allowed, true); ?>
+                                    <label class="scm-permissions-check scm-perm-tab-check<?php echo $isChecked ? ' is-checked' : ''; ?>" data-scm-perm-title<?php if ($row['hint'] !== ''): ?> title="<?php echo esc_attr($row['hint']); ?>"<?php endif; ?>>
+                                      <input type="checkbox" name="permissions[<?php echo esc_attr($cargoId); ?>][]" value="<?php echo esc_attr($row['tab']); ?>" <?php checked($isChecked); ?>>
+                                      <span><?php echo esc_html($row['label']); ?><?php if ($row['hint'] !== ''): ?><small class="scm-permissions-check-hint"><?php echo esc_html($row['hint']); ?></small><?php endif; ?></span>
+                                    </label>
+                                  <?php else: ?>
+                                    <div class="scm-perm-row-title">
+                                      <span class="material-symbols-outlined" aria-hidden="true"><?php echo esc_html($row['icon']); ?></span>
+                                      <span data-scm-perm-title><?php echo esc_html($row['label']); ?><?php if ($row['hint'] !== ''): ?><small class="scm-permissions-check-hint"><?php echo esc_html($row['hint']); ?></small><?php endif; ?></span>
+                                    </div>
+                                  <?php endif; ?>
+                                  <?php if ($row['actions'] !== []): ?>
+                                    <details class="scm-perm-row-actions">
+                                      <summary><span class="material-symbols-outlined" aria-hidden="true">smart_button</span>Acciones <em data-scm-perm-actions-count></em></summary>
+                                      <div class="scm-perm-action-list">
+                                        <?php foreach ($row['actions'] as $actionKey => $actionItem): $isChecked = in_array((string) $actionKey, $allowedActions, true); ?>
+                                          <label class="scm-permissions-check scm-perm-action<?php echo $isChecked ? ' is-checked' : ''; ?>" data-scm-perm-subitem<?php if ($actionItem['full'] !== $actionItem['label']): ?> title="<?php echo esc_attr($actionItem['full']); ?>"<?php endif; ?>>
+                                            <input type="checkbox" name="action_permissions[<?php echo esc_attr($cargoId); ?>][]" value="<?php echo esc_attr((string) $actionKey); ?>" <?php checked($isChecked); ?>>
+                                            <span><?php echo esc_html($actionItem['label']); ?></span>
+                                          </label>
+                                        <?php endforeach; ?>
+                                        <?php if (count($row['actions']) > 2): ?><button type="button" class="scm-perm-row-all" data-scm-perm-row-all>Marcar todas</button><?php endif; ?>
+                                      </div>
+                                    </details>
+                                  <?php endif; ?>
+                                </div>
+                              <?php endforeach; ?>
+                            </div>
+                          <?php endforeach; ?>
                         </div>
                       <?php endforeach; ?>
                     </div>
                   </section>
                 <?php endforeach; ?>
               </div>
-
-              <?php if (!empty($actionCatalog)): ?>
-                <div class="scm-perm-pane" data-scm-perm-pane-body="actions" hidden>
-                  <?php foreach ($cargos as $cargo): $cargoId = trim((string) ($cargo['id'] ?? '')); if ($cargoId === '') continue; $allowedActions = array_key_exists($cargoId, $actionPermissions) ? (array) $actionPermissions[$cargoId] : $allActionKeys; ?>
-                    <section class="scm-permission-card scm-permission-action-card" data-scm-perm-kind="actions" data-permission-cargo="<?php echo esc_attr($cargoId); ?>" <?php if ($cargoId !== $selectedPermissionCargo) echo 'hidden'; ?>>
-                      <div class="scm-permission-card-head">
-                        <p>Botones del caso, cotizaciones, &oacute;rdenes, actas, actividades administrativas, cartera, notificaciones y contratos. <span data-scm-perm-card-count></span></p>
-                        <button type="button" class="scm-permission-select-all" data-scm-perm-all="<?php echo esc_attr($cargoId); ?>">Marcar todo</button>
-                      </div>
-                      <div class="scm-permission-options">
-                        <?php foreach ($actionCatalog as $group): $items = (array) ($group['items'] ?? []); if (empty($items)) continue; ?>
-                          <div class="scm-permissions-option-group" data-scm-perm-group>
-                            <div class="scm-permissions-option-group-title"><span><?php echo esc_html((string) ($group['label'] ?? 'Acciones')); ?></span><button type="button" class="scm-perm-group-toggle" data-scm-perm-group-all>Marcar grupo</button></div>
-                            <div class="scm-permissions-option-group-grid">
-                              <?php foreach ($items as $actionKey => $actionLabel): $isChecked = in_array((string) $actionKey, $allowedActions, true); ?>
-                                <label class="scm-permissions-check<?php echo $isChecked ? ' is-checked' : ''; ?>">
-                                  <input type="checkbox" name="action_permissions[<?php echo esc_attr($cargoId); ?>][]" value="<?php echo esc_attr((string) $actionKey); ?>" <?php checked($isChecked); ?>>
-                                  <span><?php echo esc_html((string) $actionLabel); ?></span>
-                                </label>
-                              <?php endforeach; ?>
-                            </div>
-                          </div>
-                        <?php endforeach; ?>
-                      </div>
-                    </section>
-                  <?php endforeach; ?>
-                </div>
-              <?php endif; ?>
               <div class="scm-perm-pane" data-scm-perm-pane-body="alerts" hidden>
                 <?php $popupAlertKeys = $this->dashboardPopupAlertKeys(); $alertTabsConfig = $this->dashboardAlertTabs(); $popupBehaviorMap = $this->dashboardPopupBehaviorMap(); $popupGeneral = $this->dashboardPopupGeneral(); ?>
                 <section class="scm-popup-general" data-scm-popup-general-box aria-labelledby="scm-popup-general-title">
@@ -2413,8 +2411,8 @@ trait RendersDashboard
                           <div class="scm-permissions-option-group-title"><span><?php echo esc_html($alertGroup['label']); ?></span><button type="button" class="scm-perm-group-toggle" data-scm-perm-group-all>Marcar grupo</button></div>
                           <div class="scm-permissions-option-group-grid">
                             <?php foreach ($alertGroup['items'] as $alertKey => $alertItem): $isDueAlert = $alertKey === self::ALERT_ADMIN_DUE; $isChecked = $isDueAlert ? in_array($cargoId, $adminDuePopupCargoIds, true) : in_array($alertKey, $allowedAlerts, true); $picksTabs = in_array((string) $alertKey, $popupAlertKeys, true); $alertTabKeys = $alertTabsConfig[$cargoId][$alertKey] ?? []; ?>
-                              <?php if ($picksTabs): ?><div class="scm-alert-option"><?php endif; ?>
-                              <label class="scm-permissions-check<?php echo $isChecked ? ' is-checked' : ''; ?>" title="<?php echo esc_attr($alertItem['hint']); ?>">
+                              <?php if ($picksTabs): ?><div class="scm-alert-option" data-scm-perm-item><?php endif; ?>
+                              <label class="scm-permissions-check<?php echo $isChecked ? ' is-checked' : ''; ?>" title="<?php echo esc_attr($alertItem['hint']); ?>"<?php echo $picksTabs ? '' : ' data-scm-perm-item'; ?>>
                                 <input type="checkbox" name="<?php echo $isDueAlert ? 'admin_due_popup_cargo_ids[]' : 'alert_permissions[' . esc_attr($cargoId) . '][]'; ?>" value="<?php echo esc_attr($isDueAlert ? $cargoId : $alertKey); ?>" <?php checked($isChecked); ?>>
                                 <span><?php echo esc_html($alertItem['label']); ?><small class="scm-permissions-check-hint"><?php echo esc_html($alertItem['hint']); ?></small></span>
                               </label>
@@ -2426,22 +2424,29 @@ trait RendersDashboard
                           </div>
                         </div>
                       <?php endforeach; ?>
-                      <?php foreach (['due_type_permissions' => [self::ADMIN_DUE_TYPE_SETTING, 'Vencimientos que atiende · calendario, filtros y popup', 'También requiere ver la pestaña de ese tipo.'], 'due_reminder_types' => [self::ADMIN_DUE_REMINDER_SETTING, 'Tipos que entran en el recordatorio diario', 'Solo aplica a los vencimientos que atiende el cargo.']] as $dueField => [$dueSetting, $dueTitle, $dueHint]): $dueSelected = $this->adminDueTypesConfiguredFor($dueSetting, $cargoId, $this->adminDueAllTypes()); ?>
-                        <div class="scm-permissions-option-group" data-scm-perm-group>
-                          <div class="scm-permissions-option-group-title"><span><?php echo esc_html($dueTitle); ?></span><button type="button" class="scm-perm-group-toggle" data-scm-perm-group-all>Marcar grupo</button></div>
-                          <div class="scm-permissions-option-group-grid">
-                            <?php foreach ($this->adminDueTypeLabelsByTheme() as $dueTheme => $dueThemeLabels): ?>
-                              <div class="scm-permissions-subgroup"><?php echo esc_html($dueTheme); ?></div>
-                              <?php foreach ($dueThemeLabels as $dueType => $dueLabel): $isChecked = in_array($dueType, $dueSelected, true); ?>
-                                <label class="scm-permissions-check<?php echo $isChecked ? ' is-checked' : ''; ?>" title="<?php echo esc_attr($dueHint); ?>">
-                                  <input type="checkbox" name="<?php echo esc_attr($dueField . '[' . $cargoId . '][]'); ?>" value="<?php echo esc_attr($dueType); ?>" <?php checked($isChecked); ?>>
-                                  <span><?php echo esc_html($dueLabel); ?></span>
-                                </label>
-                              <?php endforeach; ?>
+                      <?php // Una fila por tipo con sus dos casillas: lo que atiende y lo que entra en el recordatorio diario. ?>
+                      <?php $dueColumns = ['due_type_permissions' => ['Atiende', $this->adminDueTypesConfiguredFor(self::ADMIN_DUE_TYPE_SETTING, $cargoId, $this->adminDueAllTypes())], 'due_reminder_types' => ['Recordatorio', $this->adminDueTypesConfiguredFor(self::ADMIN_DUE_REMINDER_SETTING, $cargoId, $this->adminDueAllTypes())]]; ?>
+                      <div class="scm-permissions-option-group" data-scm-perm-group>
+                        <div class="scm-permissions-option-group-title"><span>Vencimientos por tipo</span><button type="button" class="scm-perm-group-toggle" data-scm-perm-group-all>Marcar grupo</button></div>
+                        <p class="scm-perm-group-note"><b>Atiende</b>: calendario, filtros, contador y popup (tambi&eacute;n requiere ver la pesta&ntilde;a del tipo). <b>Recordatorio</b>: entra en el correo y el WhatsApp diario; solo aplica a lo que atiende.</p>
+                        <div class="scm-due-matrix" role="table" aria-label="Vencimientos por tipo">
+                          <div class="scm-due-matrix-head" role="row"><span role="columnheader">Tipo de vencimiento</span><span role="columnheader">Atiende</span><span role="columnheader">Recordatorio</span></div>
+                          <?php foreach ($this->adminDueTypeLabelsByTheme() as $dueTheme => $dueThemeLabels): ?>
+                            <div class="scm-permissions-subgroup" role="row"><span role="cell"><?php echo esc_html($dueTheme); ?></span></div>
+                            <?php foreach ($dueThemeLabels as $dueType => $dueLabel): ?>
+                              <div class="scm-due-matrix-row" role="row" data-scm-perm-item>
+                                <span role="cell" data-scm-perm-title><?php echo esc_html($dueLabel); ?></span>
+                                <?php foreach ($dueColumns as $dueField => [$dueColumnLabel, $dueSelected]): $isChecked = in_array($dueType, $dueSelected, true); ?>
+                                  <label role="cell" class="scm-permissions-check scm-perm-mini<?php echo $isChecked ? ' is-checked' : ''; ?>" title="<?php echo esc_attr($dueColumnLabel . ': ' . $dueLabel); ?>">
+                                    <input type="checkbox" name="<?php echo esc_attr($dueField . '[' . $cargoId . '][]'); ?>" value="<?php echo esc_attr($dueType); ?>" <?php checked($isChecked); ?>>
+                                    <span class="scm-perm-mini-text"><?php echo esc_html($dueColumnLabel); ?></span>
+                                  </label>
+                                <?php endforeach; ?>
+                              </div>
                             <?php endforeach; ?>
-                          </div>
+                          <?php endforeach; ?>
                         </div>
-                      <?php endforeach; ?>
+                      </div>
                     </div>
                   </section>
                 <?php endforeach; ?>
@@ -2481,6 +2486,101 @@ trait RendersDashboard
     </div>
 <?php
     return (string) ob_get_clean();
+  }
+
+  /**
+   * Permisos por cargo › Pestañas y acciones: las secciones del menú, cada pestaña con las acciones de su tema debajo.
+   * Las acciones que no son de una pestaña van en filas propias (ficha del caso, registros que ve, gestor organizacional);
+   * una acción nueva sin ubicar sale en «Otras acciones» hasta que se agregue a dashboardActionTabMap().
+   * @param list<array{label:string,hint:string,items:array<string,array{label:string,hint:string}>}> $tabGroups
+   * @param array<string,string> $tabs @param array<string,array{label:string,items:array<string,string>}> $actionCatalog
+   * @return list<array{label:string,icon:string,subgroups:list<array{hint:string,rows:list<array<string,mixed>>}>}>
+   */
+  private function dashboardPermissionSections(array $tabGroups, array $tabs, array $actionCatalog): array
+  {
+    $pseudoRows = [
+      '@caso' => ['section' => 'Gestión de casos', 'hint' => '', 'label' => 'Ficha del caso', 'desc' => 'Botones del caso en cualquier lista donde se abra', 'icon' => 'folder_open'],
+      '@mantenimiento' => ['section' => 'Actividades administrativas', 'hint' => 'Mantenimiento', 'label' => 'Registros que ve', 'desc' => 'Cotizaciones, órdenes, actas y preventivas', 'icon' => 'visibility'],
+      '@gestor' => ['section' => 'Gestor organizacional', 'hint' => '', 'label' => 'Áreas, cargos, políticas y funcionarios', 'desc' => 'Mi gestión la tienen todos; esto es lo adicional', 'icon' => 'badge'],
+      '@otras' => ['section' => 'Otras acciones', 'hint' => '', 'label' => 'Sin pestaña propia', 'desc' => 'Acciones nuevas aún sin ubicar en el menú', 'icon' => 'more_horiz'],
+    ];
+    $sectionIcons = [
+      'Inicio' => 'home', 'Gestión de casos' => 'folder_open', 'Actividades administrativas' => 'assignment',
+      'Actividades de cartera' => 'account_balance_wallet', 'Actividades contractuales' => 'contract',
+      'Notificaciones' => 'notifications', 'Herramientas' => 'construction', 'Métricas' => 'monitoring',
+      'Gestor organizacional' => 'account_tree',
+    ];
+    // Dentro de su pestaña sobra el prefijo «Tema: …» de la etiqueta completa (queda en el title).
+    $shortLabel = static function (string $label): string {
+      $pos = mb_strpos($label, ': ');
+      if ($pos === false || $pos > 40) return $label;
+      $rest = mb_substr($label, $pos + 2);
+      return mb_strtoupper(mb_substr($rest, 0, 1)) . mb_substr($rest, 1);
+    };
+    $map = $this->dashboardActionTabMap();
+    $actionsByRow = [];
+    foreach ($actionCatalog as $group) {
+      foreach ((array) ($group['items'] ?? []) as $actionKey => $actionLabel) {
+        $target = $map[(string) $actionKey] ?? '@otras';
+        if ($target[0] === '@' ? !isset($pseudoRows[$target]) : !isset($tabs[$target])) $target = '@otras';
+        $full = (string) $actionLabel;
+        $actionsByRow[$target][(string) $actionKey] = ['label' => $target === '@otras' ? $full : $shortLabel($full), 'full' => $full];
+      }
+    }
+
+    $sections = [];
+    $addRow = static function (string $section, string $hint, array $row) use (&$sections, $sectionIcons): void {
+      if (!isset($sections[$section])) $sections[$section] = ['label' => $section, 'icon' => $sectionIcons[$section] ?? 'more_horiz', 'subgroups' => []];
+      if (!isset($sections[$section]['subgroups'][$hint])) $sections[$section]['subgroups'][$hint] = ['hint' => $hint, 'rows' => []];
+      $sections[$section]['subgroups'][$hint]['rows'][] = $row;
+    };
+    foreach ($tabGroups as $tabGroup) {
+      foreach ($tabGroup['items'] as $tabKey => $tabItem) {
+        $addRow($tabGroup['label'], $tabGroup['hint'], ['tab' => (string) $tabKey, 'label' => $tabItem['label'], 'hint' => $tabItem['hint'], 'icon' => '', 'actions' => $actionsByRow[$tabKey] ?? []]);
+      }
+    }
+    foreach ($pseudoRows as $rowKey => $pseudo) {
+      if (empty($actionsByRow[$rowKey])) continue;
+      $addRow($pseudo['section'], $pseudo['hint'], ['tab' => '', 'label' => $pseudo['label'], 'hint' => $pseudo['desc'], 'icon' => $pseudo['icon'], 'actions' => $actionsByRow[$rowKey]]);
+    }
+    return array_values(array_map(static function (array $section): array {
+      $section['subgroups'] = array_values($section['subgroups']);
+      return $section;
+    }, $sections));
+  }
+
+  /** Pestaña (o fila propia, con @) bajo la que se muestra cada acción de dashboardActionPermissionCatalog(). @return array<string,string> */
+  private function dashboardActionTabMap(): array
+  {
+    $map = [];
+    $put = static function (string $target, array $keys) use (&$map): void {
+      foreach ($keys as $key) $map[$key] = $target;
+    };
+    $put('@caso', ['case_followup', 'case_schedule', 'case_note', 'case_postpone', 'case_respond', 'contract_history_manage', 'case_transfer', 'case_activate', 'case_close', 'case_edit_magnitude', 'case_edit_data', 'case_edit_executor', 'case_completion_act', 'corrective_review_manage', 'case_contacts_edit', 'case_link_property', 'case_magnitude_calculate', 'case_export_excel', 'followup_reminder_manage']);
+    $put('preventivas_pendientes', ['preventive_review_manage', 'preventive_review_send']);
+    $put('revisiones_ocupacion', ['delivery_review_manage']);
+    $put('inventarios_entrega', ['inventory_manage', 'inventory_delete']);
+    $put('actas_satisfaccion', ['act_resend', 'act_cancel', 'quote_acta_create']);
+    $put('cotizaciones_mantenimiento', ['quote_manage', 'quote_create', 'quote_edit', 'quote_financing', 'quote_send', 'quote_fee_configure', 'quote_respond', 'quote_approve', 'quote_delete', 'quote_repair_followup', 'quote_reset_dev']);
+    $put('ordenes_mantenimiento', ['quote_order_view', 'quote_order_create', 'quote_order_edit', 'quote_order_respond', 'quote_order_delete']);
+    $put('@mantenimiento', ['maintenance_view_all']);
+    $put('vencimientos', ['admin_case_create']);
+    $put('reportes_administrativos_pendientes', ['admin_report_review', 'admin_report_pending_view', 'admin_report_own', 'admin_report_manage', 'admin_report_payments', 'admin_report_accounts']);
+    $put('servicios_publicos_pendientes', ['public_services_review_save']);
+    $put('liquidador_servicios_publicos', ['public_services_liquidation_generate']);
+    $put('cartas_aumento', ['rent_increase_letter_create']);
+    $put('credito_propietario', ['owner_credit_decide', 'owner_credit_manage', 'owner_credit_configure', 'owner_credit_accounting']);
+    $put('mi_calendario', ['calendar_categories_configure']);
+    $put('herramienta_mercado', ['market_stats_admin']);
+    $put('herramienta_aseo', ['cleaning_internal_view', 'cleaning_configure']);
+    $put('gestiones_cobro', ['collection_import', 'collection_action']);
+    $put('auditoria_canon_aseguradoras', ['canon_audit_import', 'canon_audit_edit']);
+    $put('notificaciones', ['notifications_send', 'notifications_import', 'notifications_queue_delete', 'notifications_community_edit']);
+    $put('contratos_arrendamiento', ['contract_annexes_send', 'contract_desist', 'contract_vacate_notice', 'contract_create', 'contract_owner_change', 'contract_documents_manage']);
+    $put('hojas_cierre', ['closing_sheet_create', 'closing_sheet_edit', 'closing_sheet_review', 'closing_sheet_respond', 'closing_sheet_desist', 'closing_sheet_policy_configure']);
+    $put('casos_juridicos', ['legal_case_manage', 'legal_case_send', 'legal_case_config', 'legal_case_export']);
+    $put('@gestor', ['org_manager_view', 'org_manager_manage', 'org_manager_delete', 'org_manager_transfer', 'org_manager_export']);
+    return $map;
   }
 
   private function current_employee_id(): string

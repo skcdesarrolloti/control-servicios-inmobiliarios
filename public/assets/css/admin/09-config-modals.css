@@ -882,9 +882,100 @@
   letter-spacing: 0 !important;
 }
 
-/* Configuración › Popups y avisos (pestaña de Permisos por cargo). */
-#scm-app #scm-permissions-modal.is-alerts-only .scm-perm-pane-btn,
-#scm-app #scm-permissions-modal.is-alerts-only .scm-perm-switches { display: none !important; }
+/* Configuración › Permisos y popups › Pestañas y acciones: cada pestaña con sus acciones debajo. */
+#scm-app #scm-permissions-form.scm-perm-form [data-scm-perm-item][hidden],
+#scm-app #scm-permissions-form.scm-perm-form [data-scm-perm-subitem][hidden],
+#scm-app #scm-permissions-form.scm-perm-form .scm-permissions-subgroup[hidden] { display: none !important; }
+#scm-app .scm-perm-pane-btn em.is-soft { margin-left: -2px; background: #fef3c7; color: #92400e; }
+#scm-app .scm-perm-pane-btn.is-active em.is-soft { background: #f8cf4a; color: #061d49; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-section { padding: 14px 16px 16px; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-section-name { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-section-name > .material-symbols-outlined {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  border-radius: 8px; background: #061d49; color: #f8cf4a; font-size: 17px;
+}
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-section-name em,
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row-actions summary em {
+  padding: 1px 7px; border-radius: 99px; background: #eef2f8; color: #475569;
+  font-size: 10px; font-style: normal; font-weight: 700;
+}
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-section .scm-permissions-subgroup {
+  display: flex; align-items: center; gap: 8px; margin: 12px 0 6px;
+  color: #64748b; font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
+}
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-section .scm-permissions-subgroup::after { content: ""; flex: 1; height: 1px; background: #e2e8f0; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-rows {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); align-items: start; gap: 8px;
+}
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row {
+  min-width: 0; border: 1px solid #e2e8f0; border-radius: 11px; background: #f8fafc;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row:has(> .scm-perm-tab-check.is-checked) { border-color: #9dacc7; background: #edf4ff; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row.is-pseudo { grid-column: 1 / -1; border-style: dashed; background: #fff; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-permission-options .scm-perm-row > .scm-perm-tab-check {
+  min-height: 38px; padding: 8px 10px; border: 0; border-radius: 11px; background: transparent; color: #1e293b; font-size: 12.5px;
+}
+#scm-app #scm-permissions-form.scm-perm-form .scm-permission-options .scm-perm-row > .scm-perm-tab-check.is-checked { color: #061d49; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-permission-options .scm-perm-row > .scm-perm-tab-check.is-checked > span { font-weight: 600 !important; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row-title { display: flex; align-items: center; gap: 8px; padding: 9px 10px 4px; color: #061d49; font-size: 12.5px; font-weight: 700; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row-title > .material-symbols-outlined { color: #4b5d8c; font-size: 18px; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row-title .scm-permissions-check-hint { display: block; margin-top: 1px; font-weight: 500; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row-actions { margin: 0 8px 8px; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row-actions summary {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px 3px 6px; border: 1px solid #dbe3ee; border-radius: 8px;
+  background: #fff; color: #1e3c76; font-size: 11px; font-weight: 700; list-style: none; cursor: pointer; user-select: none;
+}
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row-actions summary::-webkit-details-marker { display: none; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row-actions summary::after { content: "expand_more"; font-family: "Material Symbols Outlined"; font-size: 16px; line-height: 1; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row-actions[open] summary::after { content: "expand_less"; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row-actions summary .material-symbols-outlined { font-size: 15px; color: #4b5d8c; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row-actions summary:hover { border-color: #061d49; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row-actions summary:focus-visible { outline: 2px solid #bfdbfe; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-action-list { display: grid; gap: 4px; margin-top: 6px; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row.is-pseudo .scm-perm-action-list { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+#scm-app #scm-permissions-form.scm-perm-form .scm-permission-options .scm-perm-action {
+  align-items: flex-start; min-height: 0; padding: 5px 8px; border-color: #e8edf4; border-radius: 8px; background: #fff; font-size: 11.5px; line-height: 1.35;
+}
+#scm-app #scm-permissions-form.scm-perm-form .scm-permission-options .scm-perm-action input { margin-top: 1px; flex: 0 0 auto; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-permission-options .scm-perm-action.is-checked { background: #f3f7fd; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-row-all {
+  justify-self: start; grid-column: 1 / -1; padding: 2px 4px; border: 0; background: none;
+  color: #1e3c76; font: inherit; font-size: 11px; font-weight: 700; text-decoration: underline; cursor: pointer;
+}
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-group-note { margin: -4px 0 10px; color: #64748b; font-size: 11.5px; line-height: 1.45; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-group-note b { color: #061d49; }
+
+/* Popups y avisos › Vencimientos por tipo: una fila por tipo con «Atiende» y «Recordatorio». */
+#scm-app #scm-permissions-form.scm-perm-form .scm-due-matrix { border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-due-matrix-head,
+#scm-app #scm-permissions-form.scm-perm-form .scm-due-matrix-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 96px 110px; align-items: center; gap: 8px; padding: 6px 12px;
+}
+#scm-app #scm-permissions-form.scm-perm-form .scm-due-matrix-head { background: #061d49; color: #fff; font-size: 11px; font-weight: 700; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-due-matrix-head span:not(:first-child) { text-align: center; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-due-matrix-row { border-top: 1px solid #eef2f7; color: #1e293b; font-size: 12px; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-due-matrix-row:hover { background: #f8fafc; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-due-matrix .scm-permissions-subgroup {
+  margin: 0; padding: 7px 12px 5px; border-top: 1px solid #e2e8f0; background: #f1f5f9;
+  color: #4b5d8c; font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
+}
+#scm-app #scm-permissions-form.scm-perm-form .scm-permission-options .scm-perm-mini {
+  justify-content: center; min-height: 0; padding: 4px; border: 0; background: transparent;
+}
+#scm-app #scm-permissions-form.scm-perm-form .scm-permission-options .scm-perm-mini,
+#scm-app #scm-permissions-form.scm-perm-form .scm-permission-options .scm-perm-mini.is-checked { background: transparent !important; box-shadow: none !important; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-mini input { width: 17px; height: 17px; }
+#scm-app #scm-permissions-form.scm-perm-form .scm-perm-mini-text {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+@media (max-width: 560px) {
+  #scm-app #scm-permissions-form.scm-perm-form .scm-due-matrix-head,
+  #scm-app #scm-permissions-form.scm-perm-form .scm-due-matrix-row { grid-template-columns: minmax(0, 1fr) 64px 84px; gap: 4px; padding: 6px 8px; }
+  #scm-app #scm-permissions-form.scm-perm-form .scm-perm-rows { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Configuración › Permisos y popups › Popups y avisos. */
 #scm-app #scm-permissions-form.scm-perm-form .scm-popup-general,
 #scm-app #scm-permissions-form.scm-perm-form .scm-popup-behavior {
   margin: 0 0 14px;
