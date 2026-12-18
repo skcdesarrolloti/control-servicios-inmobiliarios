@@ -70,7 +70,7 @@ trait HandlesManualCaseCharges
     $reports = $this->table_exists($reportsTable)
       ? $this->db->getResults("SELECT `_ID`, `categoria`, `valor`, `transporte`, `descripcion`, `fecha`, `cct_created`, `creador` FROM `{$reportsTable}` WHERE `id_ticket` = ? AND COALESCE(`cct_status`, 'publish') = 'publish' ORDER BY `_ID` ASC", [(string) $ticketId])
       : [];
-    return $context + ['kind' => $kind, 'reports' => $reports, 'report_count' => (int) ($context['ticket']['reportes'] ?? 0)];
+    return $context + ['kind' => $kind, 'reports' => $reports, 'report_count' => (int) ($context['ticket']['reportes'] ?? 0), 'closed' => $this->adminDueStatusBucket($ticket) === 'cerrados'];
   }
 
   /** Tipos de reporte del cobro según el caso (los mismos de sus formularios). @return list<string> */
@@ -95,6 +95,9 @@ trait HandlesManualCaseCharges
     $existing = '<div class="scm-svc-look"><fieldset class="scm-prev-block"><legend>Reportes del caso (' . $count . ' de ' . self::$manualChargeMaxReports . ')</legend>'
       . ($list !== '' ? '<ul class="scm-charge-reports">' . $list . '</ul>' : '<p class="scm-prev-muted">Este caso aún no tiene reportes administrativos.</p>') . '</fieldset></div>';
     $wrap = static fn(string $inner, bool $message = false): string => '<div class="scm-acta scm-corrective-review scm-preventive-review scm-delivery-act">' . $inner . ($message ? '<span data-corrective-review-message aria-live="polite"></span>' : '') . '</div>';
+    if (!empty($context['closed'])) {
+      return $wrap(($created ? '' : '<p class="scm-prev-warning">El caso está cerrado: ya no se puede crear un cobro manual.</p>') . $existing, true);
+    }
     if ($count >= self::$manualChargeMaxReports) {
       return $wrap(($created ? '' : '<p class="scm-prev-warning">Este caso ya tiene ' . $count . ' reportes administrativos, el máximo por caso: no se puede crear otro cobro.</p>') . $existing, true);
     }
@@ -135,6 +138,9 @@ trait HandlesManualCaseCharges
   /** @param array<string,mixed> $context @return array{message:string,report_id:string} */
   private function manualChargeCreate(array $context): array
   {
+    if (!empty($context['closed'])) {
+      throw new \DomainException('El caso está cerrado: ya no se puede crear un cobro manual.');
+    }
     $mode = (string) ($_POST['cobro'] ?? '');
     if (!in_array($mode, ['servicio_transporte', 'servicio', 'transporte'], true)) {
       throw new \DomainException('Elige qué se cobra: servicio y transporte, solo servicio o solo transporte.');

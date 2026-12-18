@@ -7,6 +7,8 @@ editor del caso en `scm-admin.js`).
 
 - **Permiso:** `admin_report_manage` («Reportes administrativos: crear reportes desde un caso…»), el mismo del formulario
   de *Reportes administrativos*. Además el funcionario debe poder ver el caso.
+- **Solo con el caso abierto:** con el caso cerrado (estado o estado administrativo Cerrado/Resuelto/Finalizado) el
+  botón no sale y el servidor rechaza el cobro.
 - **Qué se cobra:** en los casos de **entrega, solo transporte** (el servicio lo cobran el inventario, la revisión y el
   acta; el servidor rechaza otro cobro). En los de **recibo**, servicio y transporte, solo servicio o solo transporte.
   El servicio sugerido es la tarifa del caso

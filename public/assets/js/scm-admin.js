@@ -11601,8 +11601,8 @@
             );
           }
         }
-        // Entrega y recibo: cobro manual de servicio y/o transporte (máximo 2 reportes por caso).
-        if (!isPublicPqr && (isEntregaCase(btn) || isReciboCase(btn)) && canUseDashboardAction("admin_report_manage")) {
+        // Entrega y recibo: cobro manual de servicio y/o transporte (máximo 2 reportes por caso), solo con el caso abierto.
+        if (!isPublicPqr && statusBucket !== "cerrados" && (isEntregaCase(btn) || isReciboCase(btn)) && canUseDashboardAction("admin_report_manage")) {
           complementaryActionButtons.push(
             '<button type="button" class="scm-case-work-btn" data-scm-open-manual-charge><span class="material-symbols-outlined scm-btn-icon">request_quote</span><div class="scm-btn-text"><span class="scm-btn-label">Cobro manual</span>' +
               '<span class="scm-btn-sub">' + (isEntregaCase(btn) ? "Transporte" : "Servicio y/o transporte") + ' · reporte administrativo</span></div></button>',

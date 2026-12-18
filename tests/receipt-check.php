@@ -301,7 +301,16 @@ try {
   $assert(str_contains($error->getMessage(), 'ya tiene el acta de recibo'), $error->getMessage());
 }
 
-// 9. Cobro manual en casos de entrega y de recibo: máximo 2 reportes por caso.
+// 9. Cobro manual en casos de entrega y de recibo: solo con el caso abierto y máximo 2 reportes por caso.
+$closedCase = $call('manualChargeContext', 951);
+$assert($closedCase['closed'] === true && str_contains($call('renderManualChargePanel', $closedCase, false), 'El caso está cerrado') && !str_contains($call('renderManualChargePanel', $closedCase, false), 'data-manual-charge-form'), 'Con el caso cerrado no ofrece el cobro.');
+try {
+  $call('manualChargeCreate', $closedCase);
+  $assert(false, 'Bloquea el cobro con el caso cerrado.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'está cerrado'), $error->getMessage());
+}
+$pdo->exec("UPDATE wp_jet_cct_tickets SET estado = 'En proceso', estado_administrativo = 'En proceso' WHERE _ID = 951");
 $capped = $call('manualChargeContext', 951);
 $assert($capped['kind'] === 'recibo' && str_contains($call('renderManualChargePanel', $capped, false), 'el máximo por caso') && !str_contains($call('renderManualChargePanel', $capped, false), 'data-manual-charge-form'), 'Con 2 reportes no ofrece el cobro.');
 $pdo->exec("UPDATE wp_jet_cct_tickets SET reportes = '1' WHERE _ID = 951");
