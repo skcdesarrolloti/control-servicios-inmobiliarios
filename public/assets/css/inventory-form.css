@@ -452,3 +452,30 @@
 :is(#scm-app, body) .scm-svc-look :is(.scm-delivery-grid, .scm-act-grid) > :only-child:has(input[type="datetime-local"]) { max-width: 360px; }
 /* Las grillas de tarjetas (parqueadero y depósito, Sí/No) se alinean arriba: solo los campos sueltos van abajo. */
 :is(#scm-app, body) .scm-svc-look :is(.scm-delivery-grid, .scm-act-grid, .scm-inv-grid):has(> :is(.scm-prev-block, fieldset, .scm-inv-sub)) { align-items: start; }
+/* Revisión antes de la ocupación: cada piso es un bloque propio con franja azul oscuro, separado del siguiente. */
+:is(#scm-app, body) .scm-svc-look .scm-delivery-floor {
+  gap: 16px;
+  padding: 0 0 18px;
+  overflow: hidden;
+  border: 1px solid #d9e0ee;
+  border-radius: 18px;
+  background: var(--svc-bg);
+  box-shadow: 0 4px 20px -2px rgba(6, 29, 73, .06);
+}
+:is(#scm-app, body) .scm-svc-look .scm-delivery-floor + .scm-delivery-floor { margin-top: 28px; }
+:is(#scm-app, body) .scm-svc-look .scm-delivery-floor > header { padding: 14px 20px; background: var(--svc-navy); }
+:is(#scm-app, body) .scm-svc-look .scm-delivery-floor > header h3 { display: flex; align-items: center; gap: 8px; color: #fff; font-size: 16px; }
+:is(#scm-app, body) .scm-svc-look .scm-delivery-floor > header h3 .material-symbols-outlined { color: var(--svc-yellow); }
+:is(#scm-app, body) .scm-svc-look .scm-delivery-floor > header p { color: #c9d3ea; }
+:is(#scm-app, body) .scm-svc-look .scm-delivery-floor > :not(header) { margin-right: 18px; margin-left: 18px; }
+:is(#scm-app, body) .scm-svc-look .scm-delivery-floor .scm-delivery-floor-space + .scm-delivery-floor-space { margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--svc-line); }
+/* «+ Otros»: misma forma que los demás chips (salía redondo). */
+:is(#scm-app, body) .scm-svc-look .scm-delivery-chips .scm-delivery-chip-other {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  line-height: 1.2;
+}
