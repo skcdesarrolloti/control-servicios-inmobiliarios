@@ -4009,7 +4009,8 @@
     var digits = function (value) { return Number(String(value || "").replace(/\D+/g, "")) || 0; };
     var money = function (value) { return "$" + String(value).replace(/\B(?=(\d{3})+(?!\d))/g, "."); };
     function sync() {
-      var picked = form.querySelector('input[name="cobro"]:checked');
+      // Entrega: solo transporte (campo oculto); recibo: el elegido.
+      var picked = form.querySelector('input[name="cobro"]:checked') || form.querySelector('input[type="hidden"][name="cobro"]');
       var mode = picked ? picked.value : "servicio_transporte";
       var total = 0;
       form.querySelectorAll("[data-charge-when]").forEach(function (label) {
@@ -11604,7 +11605,7 @@
         if (!isPublicPqr && (isEntregaCase(btn) || isReciboCase(btn)) && canUseDashboardAction("admin_report_manage")) {
           complementaryActionButtons.push(
             '<button type="button" class="scm-case-work-btn" data-scm-open-manual-charge><span class="material-symbols-outlined scm-btn-icon">request_quote</span><div class="scm-btn-text"><span class="scm-btn-label">Cobro manual</span>' +
-              '<span class="scm-btn-sub">Servicio y/o transporte · reporte administrativo</span></div></button>',
+              '<span class="scm-btn-sub">' + (isEntregaCase(btn) ? "Transporte" : "Servicio y/o transporte") + ' · reporte administrativo</span></div></button>',
           );
         }
         if (!isPublicPqr && (cotizacionUrl || cotizacionId)) {          if (canUseDashboardAction("quote_manage")) {

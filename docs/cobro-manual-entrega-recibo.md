@@ -7,7 +7,9 @@ editor del caso en `scm-admin.js`).
 
 - **Permiso:** `admin_report_manage` («Reportes administrativos: crear reportes desde un caso…»), el mismo del formulario
   de *Reportes administrativos*. Además el funcionario debe poder ver el caso.
-- **Qué se cobra:** servicio y transporte, solo servicio o solo transporte. El servicio sugerido es la tarifa del caso
+- **Qué se cobra:** en los casos de **entrega, solo transporte** (el servicio lo cobran el inventario, la revisión y el
+  acta; el servidor rechaza otro cobro). En los de **recibo**, servicio y transporte, solo servicio o solo transporte.
+  El servicio sugerido es la tarifa del caso
   (doble si es amoblado, de 2 pisos o más o de más de 3 habitaciones, con el inventario del contrato) y el transporte el
   configurado (`valor_transporte` × 2); los dos se pueden cambiar.
 - **Tipo de reporte:** en entrega `Entrega` o `Revision antes de la ocupacion`; en recibo `Recibo` o

@@ -319,7 +319,15 @@ try {
 }
 $pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, id_contrato, reportes) VALUES (952, '952', 'Entrega de inmuebles', 'Nuevo', '801', '0'), (953, '953', 'Reparaciones necesarias', 'Nuevo', '801', '0')");
 $delivery = $call('manualChargeContext', 952);
-$assert($delivery['kind'] === 'entrega' && str_contains($call('renderManualChargePanel', $delivery, false), '<option value="Entrega" selected>'), 'En entrega los tipos son Entrega y Revisión antes de la ocupación.');
+$deliveryPanel = $call('renderManualChargePanel', $delivery, false);
+$assert($delivery['kind'] === 'entrega' && str_contains($deliveryPanel, '<option value="Entrega" selected>') && str_contains($deliveryPanel, '<input type="hidden" name="cobro" value="transporte">') && !str_contains($deliveryPanel, 'value="servicio_transporte"') && !str_contains($deliveryPanel, 'name="servicio"'), 'En entrega el cobro manual es solo de transporte (tipos Entrega y Revisión antes de la ocupación).');
+$_POST = ['cobro' => 'servicio_transporte', 'servicio' => '50000', 'transporte' => '8000', 'categoria' => 'Entrega', 'descripcion' => 'Intento con servicio'];
+try {
+  $call('manualChargeCreate', $delivery);
+  $assert(false, 'En entrega no se cobra servicio a mano.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'solo de transporte'), $error->getMessage());
+}
 $_POST = ['cobro' => 'transporte', 'servicio' => '', 'transporte' => '8000', 'categoria' => 'Entrega', 'descripcion' => 'Segunda visita'];
 $deliveryCharge = $db->getRow('SELECT * FROM wp_jet_cct_reportes_administrativos WHERE _ID = ?', [(int) $call('manualChargeCreate', $delivery)['report_id']]);
 $assert((int) $deliveryCharge['valor'] === 8000 && (int) $deliveryCharge['valor_revision'] === 0, 'Solo transporte en un caso de entrega.');

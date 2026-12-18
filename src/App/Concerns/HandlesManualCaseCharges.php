@@ -107,17 +107,25 @@ trait HandlesManualCaseCharges
     $choice = static fn(string $value, string $label, bool $checked): string => '<label><input type="radio" name="cobro" value="' . $value . '" required' . ($checked ? ' checked' : '') . '><span>' . $label . '</span></label>';
     $field = static fn(string $name, string $label, int $value, string $when): string => '<label class="scm-delivery-field" data-charge-when="' . $when . '"><span>' . $h($label) . '</span><input type="text" inputmode="numeric" name="' . $name . '" data-charge-money value="' . $h(number_format($value, 0, ',', '.')) . '"></label>';
     $ticket = $context['ticket'];
+    $transportOnly = $context['kind'] === 'entrega';
     $form = '<form class="scm-svc-look scm-charge-form" data-manual-charge-form autocomplete="off" novalidate>'
       . '<input type="hidden" name="ticket_pk" value="' . $h((string) ($ticket['_ID'] ?? '')) . '">'
       . '<h3>Cobro manual del caso #' . $h(trim((string) ($ticket['id_ticket'] ?? '')) ?: (string) ($ticket['_ID'] ?? '')) . '</h3>'
       . '<p class="scm-inv-hint">Crea un reporte administrativo para cobrar lo que el caso no cobró solo. Cuenta para el máximo de ' . self::$manualChargeMaxReports . ' reportes por caso (este lleva ' . $count . ').</p>'
-      . '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>¿Qué se cobra? *</legend><div class="scm-prev-choice" role="radiogroup" aria-label="Qué se cobra">'
-      . $choice('servicio_transporte', 'Servicio y transporte', true) . $choice('servicio', 'Solo servicio', false) . $choice('transporte', 'Solo transporte', false) . '</div>'
-      . '<div class="scm-delivery-grid">'
-      . $field('servicio', 'Valor del servicio', $amounts['servicio'], 'servicio')
-      . $field('transporte', 'Valor del transporte', $transport, 'transporte') . '</div>'
-      . '<p class="scm-prev-muted">Tarifa sugerida: ' . $h($money($amounts['servicio'])) . ($amounts['doble'] ? ' (doble: ' . $h(implode(', ', $amounts['motivos'])) . ')' : '') . ' · transporte ' . $h($money($transport)) . '. Puedes cambiarlos.</p>'
-      . '<p class="scm-charge-total">Total del reporte: <strong data-charge-total>' . $h($money($amounts['servicio'] + $transport)) . '</strong></p></fieldset>'
+      . ($transportOnly
+        // Entrega: el cobro manual es solo de transporte (el servicio lo cobran el inventario, la revisión y el acta).
+        ? '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>Cobro de transporte</legend><input type="hidden" name="cobro" value="transporte">'
+          . '<p class="scm-prev-muted">En los casos de entrega el cobro manual es solo de transporte.</p>'
+          . '<div class="scm-delivery-grid">' . $field('transporte', 'Valor del transporte', $transport, 'transporte') . '</div>'
+          . '<p class="scm-prev-muted">Transporte configurado: ' . $h($money($transport)) . '. Puedes cambiarlo.</p>'
+          . '<p class="scm-charge-total">Total del reporte: <strong data-charge-total>' . $h($money($transport)) . '</strong></p></fieldset>'
+        : '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>¿Qué se cobra? *</legend><div class="scm-prev-choice" role="radiogroup" aria-label="Qué se cobra">'
+          . $choice('servicio_transporte', 'Servicio y transporte', true) . $choice('servicio', 'Solo servicio', false) . $choice('transporte', 'Solo transporte', false) . '</div>'
+          . '<div class="scm-delivery-grid">'
+          . $field('servicio', 'Valor del servicio', $amounts['servicio'], 'servicio')
+          . $field('transporte', 'Valor del transporte', $transport, 'transporte') . '</div>'
+          . '<p class="scm-prev-muted">Tarifa sugerida: ' . $h($money($amounts['servicio'])) . ($amounts['doble'] ? ' (doble: ' . $h(implode(', ', $amounts['motivos'])) . ')' : '') . ' · transporte ' . $h($money($transport)) . '. Puedes cambiarlos.</p>'
+          . '<p class="scm-charge-total">Total del reporte: <strong data-charge-total>' . $h($money($amounts['servicio'] + $transport)) . '</strong></p></fieldset>')
       . '<div class="scm-delivery-grid"><label class="scm-delivery-field"><span>Tipo de reporte *</span><select name="categoria" required>' . $categories . '</select></label></div>'
       . '<div class="scm-delivery-obs"><label class="scm-prev-observation"><span>Evidencia escrita: qué se hizo y por qué el cobro es manual *</span><textarea name="descripcion" rows="3" maxlength="2000" required placeholder="Ej.: visita adicional para recibir llaves; el recibo se hizo con la aseguradora."></textarea></label></div>'
       . '<div class="scm-acta-actions"><button type="submit" class="scm-acta-button">Crear reporte de cobro</button><span data-corrective-review-message aria-live="polite"></span></div></form>';
@@ -130,6 +138,9 @@ trait HandlesManualCaseCharges
     $mode = (string) ($_POST['cobro'] ?? '');
     if (!in_array($mode, ['servicio_transporte', 'servicio', 'transporte'], true)) {
       throw new \DomainException('Elige qué se cobra: servicio y transporte, solo servicio o solo transporte.');
+    }
+    if ($context['kind'] === 'entrega' && $mode !== 'transporte') {
+      throw new \DomainException('En los casos de entrega el cobro manual es solo de transporte.');
     }
     $digits = static fn(string $key): int => (int) preg_replace('/\D+/', '', is_scalar($_POST[$key] ?? null) ? (string) $_POST[$key] : '');
     $service = $mode === 'transporte' ? 0 : $digits('servicio');
