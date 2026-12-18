@@ -32,7 +32,8 @@ Asistente de 4 pasos (3 si no es amoblado):
 - **Cierre**: observaciones generales, servicios públicos (NIC, póliza, contrato), **resultado de la revisión**
   (glosario 648) y, si el caso tiene menos de 2 reportes, si se cobra transporte.
 
-Los cuatro formularios (inventario, acta de entrega, revisión antes de la desocupación y acta de recibo) usan el estilo
+Los formularios de inventario, acta de entrega, revisión antes de la ocupación, revisión antes de la desocupación y acta
+de recibo usan el estilo
 de la revisión de servicios públicos: clase `scm-svc-look` (secciones grises, campos lila, etiquetas en mayúscula),
 en `public/assets/css/inventory-form.css`.
 

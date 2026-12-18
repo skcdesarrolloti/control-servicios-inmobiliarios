@@ -11,7 +11,7 @@ const start = source.indexOf('  var DAMAGE_REVIEW_KINDS = {');
 const editor = source.slice(start, source.indexOf('  function openTicketResponseEditor(', start));
 assert(start > 0 && editor.includes('function bindDeliveryReviewForm'), 'Delivery editor code was not found');
 const drafts = fs.readFileSync(path.join(__dirname, '../public/assets/js/ticket-completion-form-state.js'), 'utf8');
-const css = ['preventive-review.css', 'delivery-review.css'].map(file => fs.readFileSync(path.join(__dirname, '../public/assets/css/', file), 'utf8')).join('\n');
+const css = ['admin/10-review-forms.css', 'preventive-review.css', 'delivery-review.css', 'inventory-form.css'].map(file => fs.readFileSync(path.join(__dirname, '../public/assets/css/', file), 'utf8')).join('\n');
 const form = execFileSync('php', [path.join(__dirname, 'delivery-review-check.php')], { env: { ...process.env, DELIVERY_EMIT_FORM: '1' }, encoding: 'utf8' });
 const shots = process.env.DELIVERY_SHOTS || '';
 

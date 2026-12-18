@@ -450,3 +450,5 @@
 :is(#scm-app, body) .scm-svc-look .scm-act-choice label:has(input:focus-visible) { outline: 2px solid var(--svc-yellow); outline-offset: 2px; }
 /* Fecha y hora sola en su grilla: no ocupa todo el ancho. */
 :is(#scm-app, body) .scm-svc-look :is(.scm-delivery-grid, .scm-act-grid) > :only-child:has(input[type="datetime-local"]) { max-width: 360px; }
+/* Las grillas de tarjetas (parqueadero y depósito, Sí/No) se alinean arriba: solo los campos sueltos van abajo. */
+:is(#scm-app, body) .scm-svc-look :is(.scm-delivery-grid, .scm-act-grid, .scm-inv-grid):has(> :is(.scm-prev-block, fieldset, .scm-inv-sub)) { align-items: start; }
