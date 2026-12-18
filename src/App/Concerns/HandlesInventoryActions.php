@@ -9,6 +9,7 @@ use SCM\Modules\DeliveryReview\DeliveryReviewForm;
 use SCM\Modules\Inventory\DeliveryProcessView;
 use SCM\Modules\Inventory\InventoryBilling;
 use SCM\Modules\Inventory\InventoryDraftStore;
+use SCM\Modules\DeliverySignature\DeliverySignature;
 use SCM\Modules\Inventory\InventoryDuplicator;
 use SCM\Modules\Inventory\InventoryVoiceAssistant;
 use SCM\Modules\Inventory\InventoryInput;
@@ -744,22 +745,50 @@ trait HandlesInventoryActions
     }
     $row = $this->db->getRow("SELECT * FROM `{$this->db->table('jet_cct_inventario')}` WHERE `_ID` = ? LIMIT 1", [$sourceId]);
     $state = $this->inventoryState((array) $row);
-    return ['sections' => $state['sections'], 'furniture' => $state['furniture']];
+    // Copia del inventario anterior: elementos, muebles, linderos y cómo es el inmueble (tipo, categoría, pisos,
+    // habitaciones y baños por piso, tipos de espacio, parqueadero y depósito). Las partes, los servicios y los acuerdos
+    // siguen siendo los del contrato del caso; el formulario solo llena con esto los linderos y el parqueadero vacíos.
+    $data = array_intersect_key($state['data'], array_flip(['tipo_de_inmueble', 'categoria_inventario', 'cantidad_pisos', 'cantidad_habitaciones', 'cantidad_banos', 'habitacion_pisos', 'bano_pisos', 'tipos', 'tiene_parqueadero', 'tipo_parqueadero', 'parqueaderos', 'numero_parqueadero', 'tiene_deposito', 'depositos']));
+    return ['sections' => $state['sections'], 'furniture' => $state['furniture'], 'boundaries' => $state['boundaries'], 'data' => $data];
   }
 
   /** @param array<string,mixed> $context @return array<int,string> */
   private function inventoryPreviousOptions(array $context): array
   {
+    // Inventarios anteriores del mismo inmueble: por su código web (id_inmueble) y, para los que no lo traen, por su
+    // código SIMI. Incluye los hechos con el formulario anterior de WordPress (desde 2023).
     $property = $this->correctiveReviewDigits($this->correctiveReviewFirstText([$context['ticket']['id_inmueble'] ?? '', $context['contract']['id_inmueble'] ?? '']));
+    $simi = $this->correctiveReviewDigits($this->correctiveReviewFirstText([$context['contract']['inmueble'] ?? '', $context['ticket']['inmueble'] ?? '']));
     $out = [];
     foreach ($context['inventories'] as $row) {
       $out[(int) $row['_ID']] = 'Inventario #' . $row['_ID'] . ' · este contrato';
     }
+    $where = [];
+    $args = [];
     if ($property !== '') {
+      $where[] = '`id_inmueble` = ?';
+      $args[] = $property;
+    }
+    if ($simi !== '') {
+      $where[] = "(COALESCE(`id_inmueble`, '') IN ('', '0') AND `inmueble` = ?)";
+      $args[] = $simi;
+    }
+    if ($where !== []) {
       $table = $this->db->table('jet_cct_inventario');
-      foreach ($this->db->getResults("SELECT `_ID`, `fecha`, `tipo_inventario` FROM `{$table}` WHERE `id_inmueble` = ? AND COALESCE(`cct_status`, 'publish') = 'publish' ORDER BY `_ID` DESC LIMIT 8", [$property]) as $row) {
-        $date = (int) ($row['fecha'] ?? 0) > 0 ? date('d/m/Y', (int) $row['fecha']) : 'sin fecha';
-        $out[(int) $row['_ID']] = 'Inventario #' . $row['_ID'] . ' · ' . $date . ' · ' . trim((string) ($row['tipo_inventario'] ?? ''));
+      $rows = $this->db->getResults("SELECT `_ID`, `fecha`, `cct_created`, `tipo_inventario`, `categoria_inventario`, `contrato` FROM `{$table}` WHERE (" . implode(' OR ', $where) . ") AND COALESCE(`cct_status`, 'publish') = 'publish' ORDER BY `_ID` DESC LIMIT 60", $args);
+      foreach ($rows as $row) {
+        if (isset($out[(int) $row['_ID']])) {
+          continue;
+        }
+        $time = (int) ($row['fecha'] ?? 0) ?: (int) strtotime((string) ($row['cct_created'] ?? ''));
+        $contract = trim((string) ($row['contrato'] ?? ''));
+        $out[(int) $row['_ID']] = implode(' · ', array_filter([
+          'Inventario #' . $row['_ID'],
+          $time > 0 ? date('d/m/Y', $time) : 'sin fecha',
+          trim((string) ($row['tipo_inventario'] ?? '')),
+          trim((string) ($row['categoria_inventario'] ?? '')),
+          $contract !== '' && DeliverySignature::assigned($contract) ? 'contrato #' . ltrim($contract, '#') : '',
+        ]));
       }
     }
     return $out;

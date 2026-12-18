@@ -430,4 +430,18 @@ $_POST = ['payload' => json_encode(['sections' => ['sala' => ['rows' => [['d' =>
 $salaItems = array_column(unserialize((string) $db->getVar('SELECT meta_fields FROM wp_jet_post_types WHERE id = ?', [$salaGlossary])), 'value');
 $assert($salaItems === ['Puertas', 'Lampara de techo'], 'Glosario del espacio con lo escrito en Otros que sigue en el inventario, bien escrito: ' . json_encode($salaItems));
 
-echo "Inventory flow checks passed: fee, principal, second property, report cap, Anterior, edit, exported report, delete, validation, legacy, suggestions, drafts, notifications.\n";
+// Copiar un inventario anterior del mismo inmueble (por id_inmueble o, sin él, por el código SIMI), también los viejos.
+$oldWeb = $db->insert('wp_jet_cct_inventario', ['cct_status' => 'publish', 'cct_created' => '2023-09-16 10:00:00', 'id_inmueble' => '500', 'inmueble' => '77', 'contrato' => '408', 'tipo_inventario' => 'Nuevo', 'categoria_inventario' => 'Amoblado', 'tipo_de_inmueble' => 'Apartamento', 'cantidad_pisos' => '2', 'cantidad_habitaciones' => '2', 'tiene_parqueadero' => 'Si', 'tipo_parqueadero' => 'Comunal', 'inmueble_lin' => serialize([0 => ['norte_inmueble' => 'Calle 5']]), 'habitacion_tres' => serialize([0 => ['descripcion_habitacion_tres' => 'Puerta', 'cantidad_habitacion_tres' => '1', 'tipo_de_material_habitacion_tres' => 'Madera', 'estado_habitacion_tres' => 'Bueno', 'observaciones_habitacion_tres' => 'Ninguna']])]) ? (int) $db->lastInsertId() : 0;
+$oldSimi = $db->insert('wp_jet_cct_inventario', ['cct_status' => 'publish', 'cct_created' => '2024-01-10 10:00:00', 'id_inmueble' => '', 'inmueble' => '77', 'contrato' => 'No asignado', 'tipo_inventario' => 'Anterior']) ? (int) $db->lastInsertId() : 0;
+$other = $db->insert('wp_jet_cct_inventario', ['cct_status' => 'publish', 'id_inmueble' => '999', 'inmueble' => '12']) ? (int) $db->lastInsertId() : 0;
+$previousOptions = (new ReflectionMethod($app, 'inventoryPreviousOptions'))->invoke($app, (new ReflectionMethod($app, 'inventoryContext'))->invoke($app, 1));
+$assert(isset($previousOptions[$oldWeb], $previousOptions[$oldSimi]) && !isset($previousOptions[$other]) && str_contains($previousOptions[$oldWeb], '16/09/2023 · Nuevo · Amoblado · contrato #408') && !str_contains($previousOptions[$oldSimi], 'contrato'), 'Lista los anteriores del inmueble (código web o SIMI), no los de otro: ' . json_encode($previousOptions));
+$copied = (new ReflectionMethod($app, 'inventoryPreviousState'))->invoke($app, 1, $oldWeb);
+$assert($copied['data']['tipo_de_inmueble'] === 'Apartamento' && $copied['data']['categoria_inventario'] === 'Amoblado' && $copied['data']['cantidad_pisos'] === '2' && $copied['data']['cantidad_habitaciones'] === '3' && $copied['data']['tipo_parqueadero'] === 'Comunal' && $copied['sections']['habitacion_tres']['rows'][0]['m'] === 'Madera' && $copied['boundaries']['inmueble_lin'][0]['norte'] === 'Calle 5' && !isset($copied['data']['arrendatario']), 'Copia el inventario completo sin las partes del contrato anterior: ' . json_encode($copied['data']));
+try {
+  (new ReflectionMethod($app, 'inventoryPreviousState'))->invoke($app, 1, $other);
+  $assert(false, 'No copia el inventario de otro inmueble.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'no se puede usar'), $error->getMessage());
+}
+echo "Inventory flow checks passed: fee, principal, second property, report cap, Anterior, edit, exported report, delete, validation, legacy, suggestions, drafts, notifications, copy previous.\n";

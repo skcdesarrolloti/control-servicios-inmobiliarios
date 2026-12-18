@@ -312,9 +312,9 @@
         html += '<p class="scm-inv-hint">Caso de recibo: el contrato no tenía inventario. Se registra como <b>Anterior</b>, no genera cobro ni se envía.</p>';
       }
       if (config.previous && config.previous.length) {
-        html += '<div class="scm-inv-card scm-inv-base"><label class="scm-inv-field is-wide"><span>Empezar desde otro inventario de este inmueble</span><select data-previous-source><option value="">No, empezar desde cero</option>' +
+        html += '<div class="scm-inv-card scm-inv-base"><label class="scm-inv-field is-wide"><span>Copiar un inventario anterior de este inmueble</span><select data-previous-source><option value="">No, empezar desde cero</option>' +
           config.previous.map(function (item) { return '<option value="' + esc(item.id) + '">' + esc(item.label) + "</option>"; }).join("") +
-          '</select></label><button type="button" class="scm-acta-button scm-acta-secondary" data-load-previous>Cargar elementos</button></div>';
+          '</select></label><button type="button" class="scm-acta-button scm-acta-secondary" data-load-previous>Copiar este inventario</button></div>';
       }
       html += '<div class="scm-inv-card"><h4>Inventario</h4><div class="scm-inv-inline">' +
         choice("Tipo de inventario", "tipo_inventario", config.receipt ? ["Anterior"] : catalog.types, { required: true }) +
@@ -1501,22 +1501,34 @@
       if (button.hasAttribute("data-load-previous")) {
         var source = root.querySelector("[data-previous-source]").value;
         if (!source) { helpers.message("Elige el inventario base.", true); return; }
-        confirmAction("¿Cargar los elementos de ese inventario?", "Reemplaza los elementos y muebles registrados hasta ahora. Revisa el estado de cada uno, porque el inmueble pudo cambiar.", "Cargar").then(function (ok) {
+        confirmAction("¿Copiar ese inventario?", "Se copian sus elementos, muebles, pisos, habitaciones, baños y el tipo y la categoría del inmueble, y reemplazan lo registrado hasta ahora. Las partes, los servicios y los acuerdos siguen siendo los de este contrato; los linderos y el parqueadero solo se llenan si están vacíos. Revisa el estado de cada elemento, porque el inmueble pudo cambiar.", "Copiar").then(function (ok) {
           if (!ok) return;
           post((runtime.actions && runtime.actions.inventario) || "scm_inventario", { operation: "previous", source_id: source }).then(function (result) {
-            state.sections = result.state.sections;
-            state.furniture = result.state.furniture;
-            normalize();
-            var filled = catalog.sections.filter(function (s) { return s.group !== "general" && state.sections[s.key].rows.length; });
-            filled.forEach(function (s) {
-              var field = s.group === "habitacion" ? "cantidad_habitaciones" : "cantidad_banos";
-              if (Number(d(field)) < s.index) state.data[field] = String(s.index);
+            var copy = result.state || {};
+            state.sections = copy.sections || {};
+            state.furniture = copy.furniture || {};
+            var data = copy.data || {};
+            // Cómo es el inmueble: del inventario anterior (con sus pisos por habitación y baño).
+            ["tipo_de_inmueble", "categoria_inventario", "cantidad_pisos", "cantidad_habitaciones", "cantidad_banos", "habitacion_pisos", "bano_pisos", "tipos"].forEach(function (key) {
+              if (data[key] != null && data[key] !== "") state.data[key] = data[key];
             });
-            state.data.habitacion_pisos = null;
-            state.data.bano_pisos = null;
+            // Parqueadero y depósito: solo si este contrato no los trae.
+            if (!d("tiene_parqueadero")) ["tiene_parqueadero", "tipo_parqueadero", "parqueaderos", "numero_parqueadero"].forEach(function (key) { state.data[key] = data[key] || ""; });
+            if (!d("tiene_deposito")) ["tiene_deposito", "depositos"].forEach(function (key) { state.data[key] = data[key] || ""; });
+            // Linderos: solo los que están vacíos (los del contrato o de la revisión mandan).
+            var hasValues = function (rows) {
+              return (rows || []).some(function (row) { return Object.keys(row || {}).some(function (side) { return side !== "num" && String(row[side] || "").trim() !== ""; }); });
+            };
+            Object.keys(copy.boundaries || {}).forEach(function (key) {
+              if (!hasValues(state.boundaries[key]) && hasValues(copy.boundaries[key])) {
+                state.boundaries[key] = copy.boundaries[key];
+                if (state.boundaryShown) delete state.boundaryShown[key];
+              }
+            });
+            normalize();
             render();
             changed();
-            helpers.message("Elementos cargados. Revísalos antes de guardar.", false);
+            helpers.message("Inventario #" + source + " copiado. Revisa cada paso antes de guardar.", false);
           }).catch(function (error) { helpers.message(error.message, true); });
         });
         return;

@@ -39,6 +39,7 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     let serverDraft = null;
     let voiceReply = {};
     let audioHeader = '';
+    let previousReply = null;
     page.on('pageerror', e => errors.push(e.message));
     await page.route('https://panel.test/', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><head><meta charset="utf-8"><style>' + css + '</style></head><body><div id="app"><div id="modal"><div id="sub"><h3 class="scm-case-submodal-title"></h3><div class="scm-case-submodal-body"></div></div></div><button id="case" data-ticket-pk="5"></button></div></body></html>' }));
     await page.route('https://panel.test/api.php', async route => {
@@ -53,6 +54,10 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
         const at = buffer.indexOf('RIFF');
         audioHeader = at >= 0 ? buffer.slice(at, at + 4).toString() + buffer.slice(at + 8, at + 12).toString() : '';
         await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data: voiceReply }) });
+        return;
+      }
+      if (operation === 'previous') {
+        await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data: { state: previousReply } }) });
         return;
       }
       if (action === 'scm_inventario_borrador') {
@@ -399,6 +404,40 @@ const formHtml = cfg => '<div class="scm-acta scm-inventory-review"><form data-i
     // + Fila y Dictar quedan debajo de las filas.
     assert.ok(await page.evaluate(() => { const rows = document.querySelector('[data-rows="sections:sala"]'); const add = document.querySelector('[data-row-add]'); return !!(rows.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING); }), '+ Fila is below the rows');
     config.voice = false;
+
+    // Copiar un inventario anterior del inmueble: trae elementos, muebles y cómo es el inmueble; conserva las partes y
+    // los linderos ya llenos, y llena los vacíos.
+    config.previous = [{ id: 31, label: 'Inventario #31 · 16/09/2023 · Nuevo · Amoblado · contrato #408' }];
+    previousReply = {
+      sections: { sala: { rows: [{ d: 'Sofá cama', c: '1', m: 'Tela', e: 'Bueno', o: 'Ninguna' }] }, habitacion_dos: { rows: [{ d: 'Closet', c: '1', m: 'Madera', e: 'Regular', o: '' }], floor: '2' } },
+      furniture: { sala: [{ d: 'Mesa de centro', c: '1', m: 'Vidrio', e: 'Bueno', o: '' }] },
+      boundaries: { inmueble_lin: [{ norte: 'Calle 5' }], torre_lin: [{ norte: 'Torre B' }] },
+      data: { tipo_de_inmueble: 'Apartamento', categoria_inventario: 'Amoblado', cantidad_pisos: '2', cantidad_habitaciones: '2', cantidad_banos: '1', habitacion_pisos: [1, 1], bano_pisos: [1, 0], tipos: {}, tiene_parqueadero: 'Si', tipo_parqueadero: 'Privado' },
+    };
+    serverDraft = null;
+    page.removeAllListeners('dialog');
+    page.on('dialog', dialog => dialog.accept());
+    await open();
+    await go('Datos');
+    assert.ok((await page.textContent('.scm-inv-base')).includes('Copiar un inventario anterior de este inmueble'), 'Offers to copy a previous inventory of the property');
+    await page.selectOption('[data-previous-source]', '31');
+    await page.locator('[data-load-previous]').click();
+    await page.waitForFunction(() => (document.querySelector('[data-corrective-review-message]') || {}).textContent?.includes('Inventario #31 copiado'));
+    const copiedState = await page.evaluate(() => {
+      const form = document.querySelector('[data-inventory-form]');
+      return { categoria: form.querySelector('[data-choice="categoria_inventario"].is-on')?.dataset.value || '', pisos: form.querySelector('[data-b="cantidad_pisos"]')?.value || '', arrendatario: form.querySelector('[data-b="arrendatario"]')?.value || '' };
+    });
+    assert.equal(copiedState.categoria, 'Amoblado', 'Copies the category');
+    assert.equal(copiedState.pisos, '2', 'Copies the floors');
+    assert.equal(copiedState.arrendatario, 'A', 'Keeps the tenant of this contract');
+    await go('Linderos');
+    const boundaryValues = await page.evaluate(() => [...document.querySelectorAll('[data-inventory-root] input')].map(i => i.value).filter(Boolean));
+    assert.ok(boundaryValues.includes('Pasillo') && !boundaryValues.includes('Calle 5'), 'Keeps the boundaries already filled: ' + JSON.stringify(boundaryValues));
+    assert.ok(boundaryValues.includes('Torre B'), 'Fills the empty boundaries from the copy: ' + JSON.stringify(boundaryValues));
+    await go('Sala, comedor');
+    assert.ok((await page.locator('[data-rows="sections:sala"] [data-f="d"]').first().inputValue()) === 'Sofá cama', 'Copies the elements');
+    config.previous = [];
+    previousReply = null;
 
     // Computador, tablet horizontal/vertical y celular: sin desborde y con campos de ancho usable.
     await go('Sala, comedor');

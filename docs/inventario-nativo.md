@@ -31,6 +31,20 @@ Un contrato puede entregar más de un inmueble. El primer inventario es el **pri
 Todos los creados en el panel llevan `incluir_anexos = Si` y van en los anexos; los repetidos antiguos no se envían.
 Al eliminar el principal, otro inventario vigente del contrato toma su lugar.
 
+## Copiar un inventario anterior del inmueble
+
+Al crear un inventario, el paso **Datos** ofrece **Copiar un inventario anterior de este inmueble**: lista los del contrato
+y todos los del mismo inmueble (hasta 60, los más recientes primero) buscados por su código web (`id_inmueble`) o, si no
+lo traen, por su código SIMI (`inmueble`). Incluye los hechos con el formulario anterior de WordPress (desde 2023). Cada
+opción dice número, fecha, tipo, categoría y contrato.
+
+**Copiar este inventario** (`operation=previous`, `inventoryPreviousState`) carga en el formulario sus elementos, muebles,
+tipo de inmueble, categoría, pisos, habitaciones y baños por piso y tipos de espacio, y reemplaza lo registrado hasta
+ahora. Las partes, los servicios y los acuerdos siguen siendo los del contrato del caso; los linderos, el parqueadero y el
+depósito solo se toman del anterior si en este están vacíos (mandan los del contrato o de la revisión). Se revisa y se
+guarda como cualquier inventario: cobro, reporte y envío a firma normales. Solo se puede copiar un inventario de la lista
+(el servidor rechaza el de otro inmueble). Para copiar a un caso de otro contrato sin pasar por el formulario está
+**Herramientas › Duplicar inventario**.
 ## Cobro
 
 Solo en inventarios tipo Nuevo, máximo 2 reportes por caso, categoría `Revision antes de la ocupacion`.
