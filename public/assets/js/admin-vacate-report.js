@@ -46,6 +46,19 @@
     if ((data.atrasadas || []).length) {
       lines.push("   Pendientes de meses anteriores sin recibir: " + data.atrasadas.length + ".");
     }
+    // Salidas confirmadas de los meses siguientes (también del año que viene), agrupadas por mes.
+    if ((data.proximas || []).length) {
+      lines.push("   Próximas salidas confirmadas (meses siguientes): " + data.proximas.length + ", con un canon mensual de " + moneyFormat.format(t.canon_proximas || 0) + ".");
+      var lastMonth = "";
+      data.proximas.forEach(function (row) {
+        var key = String(row.fecha || "").slice(0, 7);
+        if (key !== lastMonth) {
+          lastMonth = key;
+          lines.push("   " + ((MONTHS[Number(key.slice(5, 7)) - 1] || "sin fecha").replace(/^./, function (c) { return c.toUpperCase(); })) + " de " + key.slice(0, 4) + ":");
+        }
+        lines.push("   - Contrato #" + row.contrato + " · " + (row.direccion || row.inmueble) + " · sale el " + dmy(row.fecha) + " (" + row.origen_label + ")" + (row.copropiedad ? " · copropiedad" : "") + ".");
+      });
+    }
     lines.push("");
     lines.push((occ ? "4" : "3") + ". Imprevistos: " + (t.imprevistos || 0) + ".");
     (data.imprevistos || []).forEach(function (row) {

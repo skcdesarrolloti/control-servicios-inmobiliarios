@@ -27,7 +27,7 @@ use SCM\Support\SchemaInspector;
 final class ContractVacatePlan
 {
   public const EARLY_EXIT_DAYS = 15;
-  private const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  public const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   private const LETTER_TOPICS = [
     'terminacion de contrato' => 'terminacion', 'terminación de contrato' => 'terminacion',
     'no prorroga de contrato' => 'no_prorroga', 'no prórroga de contrato' => 'no_prorroga',
@@ -358,12 +358,17 @@ final class ContractVacatePlan
     }
     $pending = [];
     $late = [];
+    // Próximas: salidas confirmadas de los meses siguientes (también del año que viene), para no pagar ni facturar
+    // lo que ya se sabe que sale aunque el informe sea del mes anterior.
+    $upcoming = [];
     foreach ($entries as $entry) {
       if (empty($entry['abierto'])) continue;
       $contract = $contracts[(int) $entry['id_contrato']] ?? [];
       $item = $row($contract, $entry) + ['fecha' => $entry['fin'], 'vencida' => $entry['fin'] < $todayIso, 'imprevisto' => !empty($entry['imprevisto']), 'imprevisto_motivo' => (string) $entry['imprevisto_motivo']];
       if ($entry['fin'] >= $from && $entry['fin'] <= $to) {
         $pending[] = $item;
+      } elseif ($entry['fin'] > $to) {
+        $upcoming[] = $item;
       } elseif ($entry['fin'] < $from && $entry['fin'] >= $lateFrom) {
         $late[] = $item;
       }
@@ -372,6 +377,7 @@ final class ContractVacatePlan
     usort($done, $byDate);
     usort($pending, $byDate);
     usort($late, $byDate);
+    usort($upcoming, $byDate);
     $unplanned = array_values(array_merge(
       array_map(static fn(array $item): array => $item + ['situacion' => 'Realizada'], array_filter($done, static fn(array $item): bool => $item['imprevisto'])),
       array_map(static fn(array $item): array => $item + ['situacion' => 'Pendiente'], array_filter($pending, static fn(array $item): bool => $item['imprevisto']))
@@ -385,15 +391,18 @@ final class ContractVacatePlan
       'realizadas' => $done,
       'pendientes' => $pending,
       'atrasadas' => $late,
+      'proximas' => $upcoming,
       'imprevistos' => $unplanned,
       'totales' => [
         'realizadas' => count($done),
         'pendientes' => count($pending),
         'atrasadas' => count($late),
+        'proximas' => count($upcoming),
         'imprevistos' => count($unplanned),
         'con_copropiedad' => count(array_filter($pending, static fn(array $item): bool => $item['copropiedad'] !== '')),
         'canon_realizadas' => $sum($done, 'canon'),
         'canon_pendientes' => $sum($pending, 'canon'),
+        'canon_proximas' => $sum($upcoming, 'canon'),
       ],
     ];
   }

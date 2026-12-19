@@ -366,6 +366,13 @@
       pending: null,
       detailEvents: [],
     };
+    if (initialView === "por_terminar") state.filters.year = "proximas";
+
+    // Actualizar la fecha fin de contratos renovados: con el permiso del cargo y la acción publicada en el runtime.
+    function canEditEnd() {
+      var allowed = runtime.actionPermissions && runtime.actionPermissions.actions;
+      return !!(allowed && allowed.contract_end_date_update && (runtime.actions || {}).contract_end_date);
+    }
 
     function setStatus(message, tone) {
       status.textContent = message || "";
@@ -425,7 +432,7 @@
 
     function applySnapshot(snapshot) {
       state.data = parseSnapshot(snapshot);
-      if (state.filters.year && viewYears().indexOf(Number(state.filters.year)) === -1 && viewYears().length) {
+      if (!validYear(state.filters.year) && viewYears().length) {
         state.filters.year = String(viewYears()[0]);
       }
       fillSelects();
@@ -442,8 +449,30 @@
       return state.data.years;
     }
 
+    // Por terminar: lo que importa es lo que viene, no el año. Abre en "Próximas salidas" (este mes y los siguientes,
+    // también del año que viene) y deja aparte las vencidas sin recibir (meses anteriores).
+    var ENDING_PERIODS = { proximas: "Próximas salidas", vencidas: "Vencidas sin recibir" };
+    function viewDefaultYear(view) {
+      return (view || state.view) === "por_terminar" ? "proximas" : String(new Date().getFullYear());
+    }
+    function validYear(value) {
+      if (!value) return true;
+      if (ENDING_PERIODS[value]) return state.view === "por_terminar";
+      return viewYears().indexOf(Number(value)) !== -1;
+    }
+    function specialPeriod() {
+      return state.view === "por_terminar" && ENDING_PERIODS[state.filters.year] ? state.filters.year : "";
+    }
+    function monthKeyNow() {
+      var now = new Date();
+      return now.getFullYear() * 100 + now.getMonth() + 1;
+    }
+
     function fillYears() {
-      selects.year.innerHTML = '<option value="">Todos los años</option>' + viewYears().map(function (year) {
+      var special = state.view === "por_terminar" ? Object.keys(ENDING_PERIODS).map(function (key) {
+        return '<option value="' + key + '">' + esc(ENDING_PERIODS[key]) + "</option>";
+      }).join("") : "";
+      selects.year.innerHTML = special + '<option value="">Todos los años</option>' + viewYears().map(function (year) {
         return '<option value="' + year + '">' + year + "</option>";
       }).join("");
     }
@@ -471,7 +500,7 @@
       selects.month.disabled = !selectedYear();
       var dirty = !!(state.filters.estado || state.filters.funcionario || state.filters.tipo || state.filters.destinacion || state.month ||
         TEXT_FILTERS.some(function (key) { return state.filters[key]; }) ||
-        state.filters.year !== String(new Date().getFullYear()));
+        state.filters.year !== viewDefaultYear());
       clearBtn.disabled = !dirty;
     }
 
@@ -637,7 +666,16 @@
     // Tocar un periodo abre su detalle debajo.
     function periodSummary(title, firstHint, year, items, columns) {
       var buckets;
-      if (year) {
+      if (year === "months") {
+        // Próximas salidas: un renglón por cada mes con contratos, aunque sean de años distintos.
+        var keys = {};
+        items.forEach(function (item) { if (item.y) keys[item.y * 100 + item.m] = true; });
+        buckets = Object.keys(keys).map(Number).sort(function (a, b) { return a - b; }).map(function (key) {
+          var y = Math.floor(key / 100);
+          var m = key % 100;
+          return { label: MONTHS_LONG[m - 1] + " " + y, value: y + "-" + String(m).padStart(2, "0"), pick: "ym", items: items.filter(function (item) { return item.y === y && item.m === m; }) };
+        });
+      } else if (year) {
         buckets = MONTHS_LONG.map(function (label, index) {
           return { label: label, value: index + 1, pick: "month", items: items.filter(function (item) { return item.y === year && item.m === index + 1; }) };
         });
@@ -662,7 +700,7 @@
         columns.map(function (column) { return '<td class="is-num">' + column.cell(shown) + "</td>"; }).join("") + "</tr></tfoot></table></div>";
       // Acordeón cerrado: lo principal es el detalle mes a mes; el resumen se abre si se quiere (y se recuerda abierto).
       return '<details class="scm-cm-card is-wide scm-cm-accordion" data-scm-cm-summary' + (state.summaryOpen ? " open" : "") + "><summary><h2>" +
-        esc((year ? "Resumen por mes · " + year : "Resumen por año") + (title ? " · " + title : "")) + '</h2><span class="scm-cm-summary-aside"><span class="scm-cm-hint">Toca un ' +
+        esc((year === "months" ? "Resumen por mes · próximas salidas" : year ? "Resumen por mes · " + year : "Resumen por año") + (title ? " · " + title : "")) + '</h2><span class="scm-cm-summary-aside"><span class="scm-cm-hint">Toca un ' +
         (year ? "mes" : "año") + " para ver su detalle" + (firstHint ? " · " + esc(firstHint) : "") + '</span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></span></summary>' +
         table + "</details>";
     }
@@ -706,6 +744,20 @@
     }
 
     function periodOf(list) {
+      var special = specialPeriod();
+      if (special) {
+        var start = monthKeyNow();
+        var now = new Date();
+        return {
+          year: 0,
+          special: special,
+          shown: list.filter(function (row) {
+            var key = row.periodY * 100 + row.periodM;
+            return special === "proximas" ? key >= start : key < start;
+          }),
+          label: special === "proximas" ? "próximas salidas desde " + MONTHS_LONG[now.getMonth()].toLowerCase() + " " + now.getFullYear() : "vencidas sin recibir",
+        };
+      }
       var year = selectedYear();
       var period = year ? list.filter(function (row) { return row.periodY === year; }) : list;
       return {
@@ -719,7 +771,11 @@
       var options = SUB_FILTERS[state.view];
       return '<div class="scm-cm-detail-tools"><select class="scm-cm-simi-filter" data-scm-cm-sub-filter aria-label="Filtrar el detalle">' + Object.keys(options).map(function (key) {
         return '<option value="' + key + '"' + (state.sub === key ? " selected" : "") + ">" + esc(options[key]) + "</option>";
-      }).join("") + "</select></div>";
+      }).join("") + "</select>" +
+        (state.view === "por_terminar" && canEditEnd()
+          ? '<button type="button" class="scm-cm-btn" data-scm-cm-end-import title="Sube un Excel con el contrato y su nueva fecha fin para actualizar varios renovados">' +
+            '<span class="material-symbols-outlined" aria-hidden="true">upload_file</span><span>Actualizar fechas con Excel</span></button>'
+          : "") + "</div>";
     }
 
     function renderEnding() {
@@ -731,7 +787,7 @@
       var expiring = all.filter(function (row) { return !row.salida; });
       var coprop = exits.filter(function (row) { return !!row.copropiedad; }).length;
       var kpis = '<div class="scm-cm-kpis scm-cm-kpis-6">';
-      kpis += kpi("Contratos por terminar", num(all.length), esc(scope.year ? scope.label : "Todos los años"), "desoc");
+      kpis += kpi("Contratos por terminar", num(all.length), esc(scope.special ? scope.label.charAt(0).toUpperCase() + scope.label.slice(1) : scope.year ? scope.label : "Todos los años"), "desoc");
       kpis += kpi("Con salida confirmada", num(exits.length), "Caso de recibo, carta contestada o aviso", "stock");
       kpis += kpi("Sin aviso de salida", num(expiring.length), "Vencen por fecha fin: confirmar renovación o salida");
       kpis += kpi("Canon que sale", compactMoney(sumOf(exits, "canon")), esc(money(sumOf(exits, "canon")) + " mensual con salida confirmada"));
@@ -756,7 +812,16 @@
           esc(num(stale.length) + (stale.length === 1 ? " contrato tiene" : " contratos tienen") + " la fecha fin vencida y sigue" + (stale.length === 1 ? "" : "n") +
           " vigente" + (stale.length === 1 ? "" : "s") + " sin aviso de salida: lo más probable es que se prorrogara" + (stale.length === 1 ? "" : "n") + "; actualiza la fecha fin en el contrato.") + "</p>";
       }
-      html += renderEndingSummary(list, scope.year);
+      if (scope.special === "proximas") {
+        var start = monthKeyNow();
+        var overdue = list.filter(function (row) { return row.periodY * 100 + row.periodM < start; }).length;
+        if (overdue) {
+          html += '<p class="scm-cm-note"><span class="material-symbols-outlined" aria-hidden="true">history</span>' +
+            esc(num(overdue) + (overdue === 1 ? " contrato tiene" : " contratos tienen") + " la fecha de salida en meses anteriores y sigue" + (overdue === 1 ? "" : "n") +
+            " sin recibir: están en Año › Vencidas sin recibir.") + "</p>";
+        }
+      }
+      html += renderEndingSummary(scope.special ? scope.shown : list, scope.special ? "months" : scope.year);
       html += card("Detalle · " + scope.label, "<div data-scm-cm-detail></div>", "is-wide", subFilterHtml());
       var undated = baseRows(state.data.endingUndated || []);
       if (undated.length) {
@@ -874,7 +939,12 @@
         row: function (event) {
           var row = event.row;
           var late = row.fin < today ? '<small class="scm-cm-source is-bad">' + (row.salida ? "Fecha vencida sin recibir" : "Vencido sin aviso · revisar prórroga") + "</small>" : "";
-          return '<tr' + (row.salida && row.copropiedad ? ' class="is-coprop"' : "") + "><td>" + esc(formatDate(row.fin)) + late +
+          // Solo los que no tienen salida confirmada pueden haberse renovado.
+          var edit = !row.salida && canEditEnd()
+            ? '<button type="button" class="scm-cm-end-btn" data-scm-cm-end="' + esc(row.id_contrato) + '" title="Si el contrato se renovó, pon su nueva fecha fin">' +
+              '<span class="material-symbols-outlined" aria-hidden="true">edit_calendar</span>Actualizar fecha fin</button>'
+            : "";
+          return '<tr' + (row.salida && row.copropiedad ? ' class="is-coprop"' : "") + "><td>" + esc(formatDate(row.fin)) + late + edit +
             (row.imprevisto ? '<span class="scm-cm-badge is-unplanned" title="' + esc(row.imprevisto_motivo) + '">Imprevisto</span>' : "") + "</td><td>" + originCell(row) + "</td><td>" + esc(row.contrato) + (row.estado === "por_recibir" ? '<small class="scm-cm-source">Por recibir</small>' : "") + "</td><td>" + esc(row.inmueble) +
             '</td><td class="is-address">' + esc(row.direccion) + (row.copropiedad ? (row.salida ? '<span class="scm-cm-badge is-coprop">Copropiedad · ' + esc(row.copropiedad) + "</span>" : '<small class="scm-cm-source">Copropiedad · ' + esc(row.copropiedad) + "</small>") : "") +
             '</td><td class="is-name">' + esc(row.arrendatario) + "</td><td>" + esc(row.tipo || "—") + "</td><td>" + esc(row.destinacion || "—") + "</td><td>" + esc(row.funcionarioNombre || "—") +
@@ -1017,7 +1087,7 @@
             "<span>" + esc(num(group.events.length) + (group.events.length === 1 ? " contrato" : " contratos")) + "</span></span></th></tr>" +
             group.events.map(spec.row).join("") + '<tr class="scm-cm-subtotal">' + totalCells(spec, group.events, "Total " + group.label) + "</tr>";
         }).join("");
-        grandLabel = selectedYear() ? "Total " + selectedYear() : "Total general";
+        grandLabel = selectedYear() ? "Total " + selectedYear() : specialPeriod() === "proximas" ? "Total próximas salidas" : specialPeriod() === "vencidas" ? "Total vencidas sin recibir" : "Total general";
       } else {
         pages = Math.max(1, Math.ceil(events.length / PAGE_SIZE));
         state.page = Math.min(Math.max(1, state.page), pages);
@@ -1052,6 +1122,156 @@
         ? '<small class="scm-cm-source">' + (row.dias_gracia_fuente === "cierre" ? "hoja de cierre" : "mandato") + "</small>"
         : "";
       return esc(row.dias_gracia === 1 ? "1 día" : num(row.dias_gracia) + " días") + source;
+    }
+
+    // Un contrato renovado: su nueva fecha fin (posterior a la actual). Al guardar se vuelve a consultar Cartera para que
+    // el contrato pase al mes de su nueva fecha.
+    function openEndDate(contractId) {
+      var row = state.data.ending.find(function (item) { return item.id_contrato === String(contractId); });
+      var endAction = (runtime.actions || {}).contract_end_date || "";
+      if (!row || !window.Swal || !endAction) return;
+      var nextYear = row.fin_contrato ? String(Number(row.fin_contrato.slice(0, 4)) + 1) + row.fin_contrato.slice(4) : "";
+      window.Swal.fire({
+        title: "Actualizar fecha fin · contrato " + row.contrato,
+        html: '<div class="scm-cm-simi-form scm-cm-end-form"><p>Inmueble <strong>' + esc(row.inmueble || "—") + "</strong> · " + esc(row.direccion || "") + "<br>" + esc(row.arrendatario || "") + "</p>" +
+          '<p class="scm-cm-end-current">Fecha fin actual: <strong>' + esc(row.fin_contrato ? formatDate(row.fin_contrato) : "sin fecha") + "</strong></p>" +
+          '<label class="scm-cm-simi-obs"><span>Nueva fecha fin</span><input type="date" data-scm-cm-end-date value="' + esc(nextYear) + '"' + (row.fin_contrato ? ' min="' + esc(row.fin_contrato) + '"' : "") + "></label>" +
+          '<label class="scm-cm-simi-obs"><span>Motivo (opcional)</span><textarea rows="2" maxlength="300" data-scm-cm-end-reason placeholder="Ej.: prórroga automática por 12 meses, otrosí firmado"></textarea></label>' +
+          "<small>Úsalo solo si el contrato se renovó. Queda en el historial del contrato y del inmueble con la fecha anterior y la nueva.</small></div>",
+        width: "min(560px, 96vw)",
+        showCloseButton: true,
+        showCancelButton: true,
+        confirmButtonText: "Guardar nueva fecha",
+        cancelButtonText: "Cancelar",
+        focusConfirm: false,
+        customClass: { popup: "scm-cm-simi-swal" },
+        preConfirm: function () {
+          var popup = window.Swal.getPopup();
+          var date = popup.querySelector("[data-scm-cm-end-date]").value;
+          if (!date) {
+            window.Swal.showValidationMessage("Escribe la nueva fecha fin.");
+            return false;
+          }
+          return request(endAction, { mode: "update", contract_id: row.id_contrato, fecha: date, motivo: popup.querySelector("[data-scm-cm-end-reason]").value })
+            .catch(function (error) {
+              window.Swal.showValidationMessage(error.message || "No se pudo actualizar la fecha fin.");
+              return false;
+            });
+        },
+      }).then(function (result) {
+        if (!result.isConfirmed || !result.value) return;
+        load(true);
+        window.Swal.fire({ icon: "success", title: result.value.message, timer: 2600, showConfirmButton: false });
+      });
+    }
+
+    // Plantilla con los contratos sin aviso del detalle que se está viendo; "Nueva fecha fin" queda vacía para llenarla.
+    function downloadEndTemplate() {
+      var rows = visibleEvents().map(function (event) { return event.row; }).filter(function (row) { return !row.salida; });
+      var text = function (value) { return '<td style="mso-number-format:\'\\@\';">' + esc(value == null ? "" : value) + "</td>"; };
+      var dmy = function (iso) { return iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : ""; };
+      var html = '<html><head><meta charset="UTF-8"><style>td,th{border:1px solid #b7b7b7;padding:6px}th{background:#0f1e36;color:#fff}</style></head><body><table><thead><tr>' +
+        ["Contrato", "Inmueble", "Direccion", "Arrendatario", "Fin actual", "Nueva fecha fin"].map(function (title) { return "<th>" + title + "</th>"; }).join("") + "</tr></thead><tbody>" +
+        rows.map(function (row) { return "<tr>" + text(row.contrato) + text(row.inmueble) + text(row.direccion) + text(row.arrendatario) + text(dmy(row.fin_contrato)) + text("") + "</tr>"; }).join("") +
+        "</tbody></table></body></html>";
+      var link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob(["\ufeff" + html], { type: "application/vnd.ms-excel;charset=utf-8" }));
+      link.download = "actualizar-fecha-fin.xls";
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 0);
+    }
+
+    // Varios renovados con Excel: 1) subir y ver qué se actualizaría y qué no (y por qué); 2) confirmar.
+    function openEndImport() {
+      var endAction = (runtime.actions || {}).contract_end_date || "";
+      if (!window.Swal || !endAction) return;
+      var checked = null;
+      var previewHtml = function (data) {
+        var rows = data.rows || [];
+        return '<p class="scm-cm-end-count"><strong>' + esc(num(data.ok)) + "</strong> listo" + (data.ok === 1 ? "" : "s") + " para actualizar · <strong>" + esc(num(data.skipped)) + "</strong> omitido" + (data.skipped === 1 ? "" : "s") + "</p>" +
+          '<div class="scm-cm-table-wrap scm-cm-end-preview"><table class="scm-cm-table"><thead><tr><th>Fila</th><th>Contrato</th><th>Arrendatario</th><th>Fin actual</th><th>Nueva fecha fin</th><th>Resultado</th></tr></thead><tbody>' +
+          rows.map(function (row) {
+            var ok = row.estado === "ok";
+            return '<tr class="' + (ok ? "is-ok" : "is-skip") + '"><td>' + esc(row.fila) + "</td><td>" + esc(row.contrato || "—") + "</td><td>" + esc(row.arrendatario || "—") + "</td><td>" + esc(row.anterior ? formatDate(row.anterior) : "—") +
+              "</td><td>" + esc(row.nueva ? formatDate(row.nueva) : row.fecha_texto || "—") + "</td><td>" + (ok ? '<span class="scm-cm-badge is-simi-ok">Se actualiza</span>' : '<span class="scm-cm-badge is-simi-bad">Omitido</span><small class="scm-cm-source">' + esc(row.motivo) + "</small>") + "</td></tr>";
+          }).join("") + "</tbody></table></div>";
+      };
+      window.Swal.fire({
+        title: "Actualizar fechas fin con Excel",
+        html: '<div class="scm-cm-simi-form scm-cm-end-form">' +
+          "<p>Para contratos renovados que siguen vigentes. El archivo necesita las columnas <strong>Contrato</strong> y <strong>Nueva fecha fin</strong> (día/mes/año). Los que tienen salida confirmada, no están vigentes o tendrían una fecha anterior se omiten.</p>" +
+          '<button type="button" class="scm-cm-btn" data-scm-cm-end-template><span class="material-symbols-outlined" aria-hidden="true">download</span><span>Descargar plantilla con los contratos sin aviso de esta vista</span></button>' +
+          '<div class="scm-cm-drop" data-scm-cm-drop tabindex="0" role="button" aria-label="Elegir el archivo de Excel">' +
+          '<span class="material-symbols-outlined" aria-hidden="true">upload_file</span><strong data-scm-cm-drop-name>Arrastra aquí el Excel o haz clic para elegirlo</strong><small>.xlsx, .xls o .csv · hasta 5 MB</small>' +
+          '<input type="file" accept=".xlsx,.xls,.csv" data-scm-cm-drop-input hidden></div>' +
+          '<div data-scm-cm-end-preview></div>' +
+          '<label class="scm-cm-simi-obs" data-scm-cm-end-reason-wrap hidden><span>Motivo (opcional, para todos)</span><textarea rows="2" maxlength="300" data-scm-cm-end-reason placeholder="Ej.: renovaciones automáticas de diciembre"></textarea></label></div>',
+        width: "min(900px, 96vw)",
+        showCloseButton: true,
+        showCancelButton: true,
+        confirmButtonText: "Revisa el archivo primero",
+        cancelButtonText: "Cancelar",
+        focusConfirm: false,
+        customClass: { popup: "scm-cm-simi-swal" },
+        didOpen: function (popup) {
+          var input = popup.querySelector("[data-scm-cm-drop-input]");
+          var drop = popup.querySelector("[data-scm-cm-drop]");
+          var confirm = window.Swal.getConfirmButton();
+          // SweetAlert habilita sus botones al terminar de abrir: se deshabilita después, hasta revisar un archivo.
+          setTimeout(function () { if (!checked) confirm.disabled = true; }, 0);
+          var upload = function (file) {
+            if (!file) return;
+            popup.querySelector("[data-scm-cm-drop-name]").textContent = file.name;
+            popup.querySelector("[data-scm-cm-end-preview]").innerHTML = '<p class="scm-cm-hint">Revisando el archivo…</p>';
+            checked = null;
+            confirm.disabled = true;
+            window.Swal.resetValidationMessage();
+            request(endAction, { mode: "preview", file: file }).then(function (data) {
+              checked = data;
+              popup.querySelector("[data-scm-cm-end-preview]").innerHTML = previewHtml(data);
+              popup.querySelector("[data-scm-cm-end-reason-wrap]").hidden = !data.ok;
+              confirm.disabled = !data.ok;
+              confirm.textContent = data.ok ? "Actualizar " + num(data.ok) + (data.ok === 1 ? " contrato" : " contratos") : "Nada para actualizar";
+            }).catch(function (error) {
+              popup.querySelector("[data-scm-cm-end-preview]").innerHTML = "";
+              window.Swal.showValidationMessage(error.message || "No se pudo leer el archivo.");
+            });
+          };
+          popup.querySelector("[data-scm-cm-end-template]").addEventListener("click", downloadEndTemplate);
+          drop.addEventListener("click", function () { input.click(); });
+          drop.addEventListener("keydown", function (event) { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); input.click(); } });
+          input.addEventListener("change", function () { upload(input.files[0]); });
+          drop.addEventListener("dragover", function (event) { event.preventDefault(); drop.classList.add("is-over"); });
+          drop.addEventListener("dragleave", function () { drop.classList.remove("is-over"); });
+          drop.addEventListener("drop", function (event) {
+            event.preventDefault();
+            drop.classList.remove("is-over");
+            upload(event.dataTransfer.files[0]);
+          });
+        },
+        preConfirm: function () {
+          if (!checked || !checked.ok) {
+            window.Swal.showValidationMessage("Sube el Excel y revisa la vista previa antes de actualizar.");
+            return false;
+          }
+          var rows = checked.rows.filter(function (row) { return row.estado === "ok"; }).map(function (row) { return { contrato: row.contrato, fecha: row.nueva }; });
+          return request(endAction, { mode: "import", rows: JSON.stringify(rows), motivo: window.Swal.getPopup().querySelector("[data-scm-cm-end-reason]").value })
+            .catch(function (error) {
+              window.Swal.showValidationMessage(error.message || "No se pudieron actualizar las fechas.");
+              return false;
+            });
+        },
+      }).then(function (result) {
+        if (!result.isConfirmed || !result.value) return;
+        load(true);
+        var errors = result.value.errors || [];
+        window.Swal.fire({
+          icon: errors.length ? "warning" : "success",
+          title: result.value.message,
+          html: errors.length ? "<ul class=\"scm-cm-end-errors\">" + errors.map(function (error) { return "<li>Contrato " + esc(error.contrato) + ": " + esc(error.motivo) + "</li>"; }).join("") + "</ul>" : "",
+        });
+      });
     }
 
     function openSimiAudit(rowId) {
@@ -1435,7 +1655,11 @@
       }
       if (state.data) {
         // Al pasar de realizadas a pendientes se conserva el periodo si esa parte tiene datos en ese año.
-        if (state.filters.year && viewYears().indexOf(Number(state.filters.year)) === -1) {
+        // Por terminar siempre abre en las próximas salidas, aunque sean del año que viene.
+        if (view === "por_terminar") {
+          state.filters.year = "proximas";
+          state.month = 0;
+        } else if (!validYear(state.filters.year)) {
           state.filters.year = String(new Date().getFullYear());
           state.month = 0;
         }
@@ -1468,6 +1692,15 @@
         exportExcel();
         return;
       }
+      var endButton = event.target.closest("[data-scm-cm-end]");
+      if (endButton) {
+        openEndDate(endButton.getAttribute("data-scm-cm-end"));
+        return;
+      }
+      if (event.target.closest("[data-scm-cm-end-import]")) {
+        openEndImport();
+        return;
+      }
       var simiButton = event.target.closest("[data-scm-cm-simi]");
       if (simiButton) {
         openSimiAudit(Number(simiButton.getAttribute("data-scm-cm-simi")));
@@ -1479,7 +1712,8 @@
       }
       if (event.target.closest("[data-scm-cm-clear]")) {
         state.filters = emptyFilters();
-        if (viewYears().indexOf(Number(state.filters.year)) === -1) state.filters.year = String(viewYears()[0] || "");
+        state.filters.year = viewDefaultYear();
+        if (!validYear(state.filters.year)) state.filters.year = String(viewYears()[0] || "");
         state.month = 0;
         resetDrill();
         render();
@@ -1488,7 +1722,12 @@
       var pick = event.target.closest("[data-scm-cm-pick]");
       if (pick) {
         var value = Number(pick.getAttribute("data-value"));
-        if (pick.getAttribute("data-scm-cm-pick") === "month") {
+        if (pick.getAttribute("data-scm-cm-pick") === "ym") {
+          // Un mes de las próximas salidas: abre ese mes de su año.
+          var ym = pick.getAttribute("data-value");
+          state.filters.year = ym.slice(0, 4);
+          state.month = Number(ym.slice(5, 7));
+        } else if (pick.getAttribute("data-scm-cm-pick") === "month") {
           state.month = state.month === value ? 0 : value;
         } else {
           state.filters.year = String(value);

@@ -702,6 +702,7 @@ trait RendersDashboard
         'dashboard_metrics' => self::AJAX_DASHBOARD_METRICS,
         'contract_movements' => self::AJAX_CONTRACT_MOVEMENTS,
         'contract_simi_audit' => self::AJAX_CONTRACT_SIMI_AUDIT,
+        'contract_end_date' => self::AJAX_CONTRACT_END_DATE,
         'case_metrics' => self::AJAX_CASE_METRICS,
         'quote_metrics' => self::AJAX_QUOTE_METRICS,
         'maintenance_metrics' => self::AJAX_MAINTENANCE_METRICS,
@@ -2580,6 +2581,7 @@ trait RendersDashboard
     $put('auditoria_canon_aseguradoras', ['canon_audit_import', 'canon_audit_edit']);
     $put('notificaciones', ['notifications_send', 'notifications_import', 'notifications_queue_delete', 'notifications_community_edit']);
     $put('contratos_arrendamiento', ['contract_annexes_send', 'contract_desist', 'contract_vacate_notice', 'contract_create', 'contract_owner_change', 'contract_documents_manage']);
+    $put('cartera_desocupaciones', ['contract_end_date_update']);
     $put('hojas_cierre', ['closing_sheet_create', 'closing_sheet_edit', 'closing_sheet_review', 'closing_sheet_respond', 'closing_sheet_desist', 'closing_sheet_policy_configure']);
     $put('casos_juridicos', ['legal_case_manage', 'legal_case_send', 'legal_case_config', 'legal_case_export']);
     $put('@gestor', ['org_manager_view', 'org_manager_manage', 'org_manager_delete', 'org_manager_transfer', 'org_manager_export']);

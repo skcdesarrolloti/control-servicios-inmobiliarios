@@ -19,7 +19,9 @@ const vacate = (id, fin, abierto, origen, extra = {}) => ({ caso: origen.startsW
 const increase = (id, fecha, tipo, anterior, nuevo, extra = {}) => ({ fecha, vigencia: '', tipo_aumento: tipo, id_contrato: String(id), contrato: String(1000 + id), inmueble: String(500 + id), direccion: 'CL ' + id, arrendatario: 'Inquilino ' + id, anterior, nuevo, diferencia: nuevo - anterior, porcentaje: 5, calculado: false, retroactivo: '', ...extra });
 const snapshot = {
   columns,
-  rows: [contract(1, '7', 2000000), contract(2, '7', 1500000), contract(3, '8', 1000000), contract(4, '8', 900000), Object.assign(contract(5, '8', 800000), { 2: 'recibido' })],
+  rows: [contract(1, '7', 2000000), contract(2, '7', 1500000), contract(3, '8', 1000000), contract(4, '8', 900000), Object.assign(contract(5, '8', 800000), { 2: 'recibido' }),
+    // Vigente con la fecha fin vencida hace un año y sin aviso (seguramente renovado): sale en "Vencidas sin recibir".
+    Object.assign(contract(6, '7', 1200000), { 3: iso(year - 3, 1, 10), 5: iso(year - 1, 3, 1), 14: iso(year - 3, 1, 10), 15: iso(year - 3, 1, 10) })],
   vacates: [
     vacate(1, iso(year, month, 15), true, 'Caso de recibo #9001'),
     vacate(2, iso(year, month, 16), false, 'Caso de recibo #9002'),
@@ -60,13 +62,42 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.route('**/ajax', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data: snapshot }) }));
+  // El servidor de pruebas: la consulta de Cartera y la acción de fecha fin (vista previa del Excel, importación y un contrato).
+  const endCalls = [];
+  let snapshotLoads = 0;
+  await page.route('**/ajax', (route) => {
+    const body = route.request().postData() || '';
+    const field = (name) => { const match = body.match(new RegExp('name="' + name + '"\\r\\n\\r\\n([^\\r]*)')); return match ? match[1] : ''; };
+    const reply = (data, success = true) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success, data }) });
+    if (field('action') !== 'scm_contrato_fecha_fin') {
+      snapshotLoads += 1;
+      return reply(snapshot);
+    }
+    const call = { mode: field('mode'), contract_id: field('contract_id'), fecha: field('fecha'), rows: field('rows'), motivo: field('motivo'), file: /filename="fechas\.xlsx"/.test(body) };
+    endCalls.push(call);
+    if (call.mode === 'update') return reply({ contract_id: 6, contrato: '1006', anterior: iso(year - 1, 3, 1), nueva: call.fecha, message: 'Fecha fin del contrato #1006 actualizada.' });
+    if (call.mode === 'preview') {
+      return reply({ ok: 1, skipped: 1, rows: [
+        { fila: 2, contrato: '1006', arrendatario: 'Inquilino 6', anterior: iso(year - 1, 3, 1), nueva: iso(year + 1, 3, 1), fecha_texto: '01/03/' + (year + 1), estado: 'ok', motivo: '' },
+        { fila: 3, contrato: '1001', arrendatario: 'Inquilino 1', anterior: iso(year + 1, 1, 1), nueva: iso(year + 2, 1, 1), fecha_texto: '01/01/' + (year + 2), estado: 'skip', motivo: 'Tiene salida confirmada: no se renovó.' },
+      ] });
+    }
+    return reply({ updated: [{ contract_id: 6, contrato: '1006' }], errors: [], message: '1 contrato(s) actualizado(s).' });
+  });
   await page.route('https://panel.test/', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body></body></html>' }));
-  const open = async (view) => {
+  // canEdit: el cargo tiene el permiso de actualizar la fecha fin (y la página trae SweetAlert2 para sus popups).
+  const open = async (view, canEdit = false) => {
     await page.goto('https://panel.test/');
     await page.evaluate(() => window.sessionStorage.clear());
     await page.setContent('<!doctype html><html><body>' + shell(view) + '</body></html>');
-    await page.evaluate(() => { window.SCMAdminCore = { parseRuntime: () => ({ actions: { contract_movements: 'scm_contract_movements' }, nonce: 'n', ajaxUrl: '/ajax' }) }; });
+    if (canEdit) await page.addScriptTag({ url: 'https://cdn.jsdelivr.net/npm/sweetalert2@11' });
+    await page.evaluate((edit) => {
+      window.SCMAdminCore = { parseRuntime: () => ({
+        actions: Object.assign({ contract_movements: 'scm_contract_movements' }, edit ? { contract_end_date: 'scm_contrato_fecha_fin' } : {}),
+        actionPermissions: { actions: edit ? { contract_end_date_update: true } : {} },
+        nonce: 'n', ajaxUrl: '/ajax',
+      }) };
+    }, canEdit);
     await page.addScriptTag({ path: path.join(root, 'public/assets/js/admin-contract-movements.js') });
     await page.waitForFunction(() => document.querySelector('[data-scm-cm-kpis]').textContent !== '');
   };
@@ -88,7 +119,18 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   await open('por_terminar');
   assert.equal(await page.textContent('[data-scm-cm-title]'), 'Desocupaciones', 'Por terminar is a part of Desocupaciones');
   assert.deepEqual(await parts(), ['logoutRealizadas', 'event_busyPor terminar*'], 'the parts switch shows done and pending exits');
-  assert.equal(await page.inputValue('[data-scm-cm-filter="month"]'), '', 'it opens on the whole year');
+  // Abre en las próximas salidas: este mes y los siguientes, también los del año que viene, mes a mes.
+  assert.equal(await page.inputValue('[data-scm-cm-filter="year"]'), 'proximas', 'it opens on the upcoming exits, whatever the year');
+  assert.equal(await page.inputValue('[data-scm-cm-filter="month"]'), '');
+  const upcomingBands = (await groups()).filter((text) => !text.startsWith('Total'));
+  assert.ok(upcomingBands.some((text) => text.startsWith('Enero ' + (year + 1))), 'next year months are listed with this one');
+  assert.ok(!upcomingBands.some((text) => text.includes(String(year - 1))), 'past months are not mixed in');
+  assert.equal((await groups()).pop(), 'Total próximas salidas · 4 contratos', 'the upcoming exits close with their total');
+  assert.match(await page.textContent('[data-scm-cm-content]'), /1 contrato tiene la fecha de salida en meses anteriores/, 'it points to the overdue ones');
+  assert.equal(await page.locator('[data-scm-cm-end], [data-scm-cm-end-import]').count(), 0, 'without the permission there is no button to change the end date');
+  await page.selectOption('[data-scm-cm-filter="year"]', 'vencidas');
+  assert.match((await dataRows()).join(' '), /Vencido sin aviso · revisar prórroga[\s\S]*1006/, 'the overdue list has the contract that was probably renewed');
+  await page.selectOption('[data-scm-cm-filter="year"]', String(year));
   let rows = await summaryRows();
   assert.equal(rows.length, 12, 'the year shows its twelve months, also the empty ones');
   assert.deepEqual(rows[month - 1].slice(0, 3), [['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'][month - 1], '2', '2'], 'the current month has its two exits');
@@ -191,7 +233,7 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   assert.deepEqual(rows[0].slice(0, 4), ['Enero', '5', '5', '0'], 'January has the five deliveries, all housing');
   assert.equal(rows[10][6], '1', 'the pending deliveries column counts the expected delivery of November');
   await page.selectOption('[data-scm-cm-filter="year"]', '');
-  assert.deepEqual((await summaryRows()).map((row) => row[0]), [String(year - 1), String(year + 1)], 'with every year it summarises year by year, pending ones included');
+  assert.deepEqual((await summaryRows()).map((row) => row[0]), [String(year - 3), String(year - 1), String(year + 1)], 'with every year it summarises year by year, pending ones included');
   await pick('year', year - 1);
   assert.equal(await page.inputValue('[data-scm-cm-filter="year"]'), String(year - 1), 'a year in the summary opens it');
   assert.deepEqual(await groups(), ['Enero ' + (year - 1) + '5 contratos', 'Total Enero ' + (year - 1) + ' · 5 contratos', 'Total ' + (year - 1) + ' · 5 contratos'], 'done deliveries go month by month with their totals');
@@ -247,6 +289,47 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   await partButton('desocupaciones');
   assert.equal(await tabParam(), 'desocupaciones', 'the metrics route is kept');
   console.log('OK the cartera options keep their own route');
+
+  // Actualizar la fecha fin: un contrato renovado y varios con Excel (vista previa, luego confirmar).
+  await open('por_terminar', true);
+  await page.waitForFunction(() => !!window.Swal);
+  await page.selectOption('[data-scm-cm-filter="year"]', 'vencidas');
+  assert.equal(await page.locator('[data-scm-cm-end]').count(), 1, 'only contracts without a confirmed exit can be renewed');
+  const loadsBefore = snapshotLoads;
+  await page.click('[data-scm-cm-end="6"]');
+  assert.match(await page.textContent('.swal2-popup'), /Fecha fin actual: 01 Mar/, 'the popup shows the current end date');
+  assert.equal(await page.inputValue('[data-scm-cm-end-date]'), iso(year, 3, 1), 'it proposes one more year');
+  await page.fill('[data-scm-cm-end-date]', iso(year + 1, 3, 1));
+  await page.fill('[data-scm-cm-end-reason]', 'Prórroga automática');
+  await page.click('.swal2-confirm');
+  await page.waitForFunction(() => /actualizada/.test((document.querySelector('.swal2-title') || {}).textContent || ''));
+  assert.deepEqual(endCalls.pop(), { mode: 'update', contract_id: '6', fecha: iso(year + 1, 3, 1), rows: '', motivo: 'Prórroga automática', file: false });
+  for (let i = 0; i < 40 && snapshotLoads <= loadsBefore; i += 1) await page.waitForTimeout(50);
+  assert.ok(snapshotLoads > loadsBefore, 'after saving it reloads the contracts so the contract moves to its new month');
+  await page.evaluate(() => window.Swal.close());
+
+  await page.click('[data-scm-cm-end-import]');
+  await page.waitForSelector('[data-scm-cm-drop]');
+  await page.waitForFunction(() => window.Swal.getConfirmButton().disabled, null, { timeout: 2000 });
+  assert.equal(await page.isDisabled('.swal2-confirm'), true, 'nothing is saved before reviewing the file');
+  assert.equal(await page.locator('input[type="file"][data-scm-cm-drop-input]:visible').count(), 0, 'the native file input stays hidden behind the drop box');
+  const template = page.waitForEvent('download');
+  await page.click('[data-scm-cm-end-template]');
+  const templateText = fs.readFileSync(await (await template).path(), 'utf8');
+  assert.match(templateText, /<th>Contrato<\/th>[\s\S]*<th>Nueva fecha fin<\/th>[\s\S]*1006[\s\S]*01\/03\/\d{4}/, 'the template lists the contracts of the view with their current end date');
+  await page.setInputFiles('[data-scm-cm-drop-input]', { name: 'fechas.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('x') });
+  await page.waitForSelector('.scm-cm-end-preview');
+  const preview = await page.textContent('.scm-cm-end-preview');
+  assert.match(preview, /1006[\s\S]*Se actualiza/);
+  assert.match(preview, /1001[\s\S]*Omitido[\s\S]*salida confirmada/, 'skipped rows say why');
+  assert.equal(await page.textContent('.swal2-confirm'), 'Actualizar 1 contrato', 'the button says how many will change');
+  assert.equal(endCalls.pop().file, true, 'the file goes to the preview');
+  await page.click('.swal2-confirm');
+  await page.waitForFunction(() => /actualizado/.test((document.querySelector('.swal2-title') || {}).textContent || ''));
+  const imported = endCalls.pop();
+  assert.equal(imported.mode, 'import');
+  assert.deepEqual(JSON.parse(imported.rows), [{ contrato: '1006', fecha: iso(year + 1, 3, 1) }], 'only the rows ready in the preview are sent');
+  console.log('OK renewed contracts get their new end date one by one or with Excel');
 
   assert.deepEqual(errors, []);
   await browser.close();

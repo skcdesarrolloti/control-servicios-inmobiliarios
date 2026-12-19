@@ -85,6 +85,24 @@ $check($report['pendientes'][0]['vencida'] === true && $report['pendientes'][3][
 $check(array_column($report['atrasadas'], 'contrato') === ['705'], 'atrasadas: debían salir en los 90 días anteriores y siguen sin recibir');
 $check(array_column($report['imprevistos'], 'contrato') === ['702', '700'] && $report['imprevistos'][0]['situacion'] === 'Realizada' && $report['imprevistos'][1]['situacion'] === 'Pendiente', 'imprevistos: realizadas y pendientes no planeadas');
 $check($report['totales']['con_copropiedad'] === 2 && $report['totales']['canon_realizadas'] === 900000 && $report['periodo'] === 'diciembre de 2026', 'totales del mes');
+$check($report['proximas'] === [] && $report['totales']['proximas'] === 0, 'sin salidas confirmadas después del mes no hay próximas');
+
+// Próximas: salidas confirmadas de los meses siguientes, también del año que viene (para no pagar lo que ya sale).
+$later = $contracts + [
+  17 => ['_ID' => 17, 'contrato' => '706', 'estado' => 'Entregado', 'fin_contrato' => $ts('2027-01-31'), 'arrendatario' => 'Luis', 'direccion' => 'CL 7', 'inmueble' => '507', 'valor_canon' => '1.500.000', 'propiedad_horizontal' => 'Si', 'copropiedad' => 'Edificio Sol'],
+  18 => ['_ID' => 18, 'contrato' => '707', 'estado' => 'Entregado', 'fin_contrato' => $ts('2027-03-15'), 'valor_canon' => '800.000'],
+  19 => ['_ID' => 19, 'contrato' => '708', 'estado' => 'Entregado', 'fin_contrato' => $ts('2027-02-28'), 'valor_canon' => '700.000'],
+];
+$laterNotices = array_merge($notices, [
+  ['id' => 3, 'contract_id' => 17, 'contrato' => '706', 'vacate_date' => '2027-01-20', 'reason' => 'fin_contrato', 'note' => '', 'created_by_name' => 'Cartera', 'created_at' => strtotime('2026-12-12 08:00:00')],
+  ['id' => 4, 'contract_id' => 18, 'contrato' => '707', 'vacate_date' => '2027-03-15', 'reason' => 'fin_contrato', 'note' => '', 'created_by_name' => 'Cartera', 'created_at' => strtotime('2026-12-12 08:00:00')],
+]);
+$laterReport = ContractVacatePlan::monthReport(ContractVacatePlan::merge($later, $receipts, $letters, $laterNotices), $later, 2026, 12, $today);
+$check(array_column($laterReport['proximas'], 'contrato') === ['706', '707'] && $laterReport['proximas'][0]['fecha'] === '2027-01-20', 'próximas: salidas confirmadas de enero y marzo de 2027 en el informe de diciembre; sin aviso (708) no entra');
+$check($laterReport['totales']['proximas'] === 2 && $laterReport['totales']['canon_proximas'] === 2300000 && array_column($laterReport['pendientes'], 'contrato') === ['688', '701', '700', '703'], 'las próximas no se mezclan con las pendientes del mes y suman su canon');
+$laterHtml = VacateReportDocument::sections($laterReport);
+$check(str_contains($laterHtml, 'Próximas salidas confirmadas') && str_contains($laterHtml, 'Enero de 2027 · 1 contrato') && str_contains($laterHtml, 'Marzo de 2027 · 1 contrato'), 'el informe las lista mes a mes, con la cantidad y el canon de cada mes');
+$check(!str_contains(VacateReportDocument::sections(array_diff_key($laterReport, ['proximas' => true])), 'Próximas salidas confirmadas'), 'los informes guardados antes de esta sección se ven como se enviaron');
 
 $popup = ContractVacatePlan::moveOutAlertGroups($list, $contracts, $today);
 $check(count($popup) === 2 && $popup[0]['count'] === 4 && $popup[1]['label'] === 'Ya recibidos este mes' && $popup[0]['popup_action'] === null, 'el popup del mes lista por recibir y recibidos; sin permiso no hay botón a la vista');

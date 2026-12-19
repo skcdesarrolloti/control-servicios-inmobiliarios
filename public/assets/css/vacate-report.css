@@ -19,7 +19,7 @@
 .vr-table{width:100%;border-collapse:collapse;font-size:12px}.vr-table th{background:var(--navy);color:#fff;text-align:left;padding:7px 9px;font-weight:600;white-space:nowrap}
 .vr-table td{padding:7px 9px;border-top:1px solid var(--line);vertical-align:top}.vr-table td small{display:block;font-size:.9em;color:var(--muted)}
 .vr-table .is-num{text-align:right;white-space:nowrap}.vr-table tr{break-inside:avoid;page-break-inside:avoid}
-.vr-table tr.is-coprop td{background:#fef3c7}.vr-table small.vr-coprop{color:#b45309;font-weight:700}.vr-table small.vr-unplanned{color:#6d28d9;font-weight:700}.vr-table small.is-bad{color:#be123c;font-weight:600}
+.vr-table tr.vr-month td{background:#e2e8f0;color:#0f172a;font-weight:700}.vr-table tr.is-coprop td{background:#fef3c7}.vr-table small.vr-coprop{color:#b45309;font-weight:700}.vr-table small.vr-unplanned{color:#6d28d9;font-weight:700}.vr-table small.is-bad{color:#be123c;font-weight:600}
 .vr-body .vr-text{padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#f8fafc;font-size:13px;line-height:1.65}
 .vr-sign{margin-top:26px;padding-top:12px;border-top:1px dashed #cbd5e1;display:flex;flex-direction:column;align-items:flex-end;gap:2px;break-inside:avoid;page-break-inside:avoid}
 .vr-sign span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}.vr-sign strong{font-size:14px;color:var(--navy)}.vr-sign small{font-size:11px;color:var(--muted)}
@@ -41,6 +41,7 @@
   .vr-kpis{gap:6px;margin-bottom:10px}.vr-kpi{padding:6px 8px}.vr-kpi strong{font-size:17px}
   .vr-section{margin-top:10px}.vr-table{font-size:10px}.vr-table.is-detail{font-size:8px}.vr-table.is-detail th,.vr-table.is-detail td{padding:3px 4px}.vr-kpis.is-five{grid-template-columns:repeat(5,minmax(0,1fr))}.vr-mini{font-size:10px;margin-bottom:4px}.vr-table th,.vr-table td{padding:4px 6px}
   .vr-table-wrap{overflow:visible;border-radius:0}
-  .vr-table th,.vr-kpi.is-coprop,.vr-table tr.is-coprop td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .vr-table th,.vr-kpi.is-coprop,.vr-table tr.is-coprop td,.vr-table tr.vr-month td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .vr-table tr.vr-month{break-after:avoid;page-break-after:avoid}
   .vr-body .vr-text{font-size:11px;padding:8px 10px}
 }

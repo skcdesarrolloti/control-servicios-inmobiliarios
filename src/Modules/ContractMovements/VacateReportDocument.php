@@ -75,6 +75,10 @@ final class VacateReportDocument
     }
     $html .= self::table('Contratos pendientes por desocupar', 'Salida prevista en el mes por caso de recibo, carta de terminación o no prórroga contestada o aviso de desocupación.', (array) ($data['pendientes'] ?? []), 'Fecha prevista', true);
     $html .= self::table('Imprevistos del mes', 'Salidas que no estaban planeadas al fin del contrato: multa de tres cánones, permiso del propietario, mutuo acuerdo o salida anticipada.', (array) ($data['imprevistos'] ?? []), 'Fecha', false, true);
+    // Informes generados antes de esta sección no la tienen.
+    if (isset($data['proximas'])) {
+      $html .= self::table('Próximas salidas confirmadas', 'Salidas de los meses siguientes, también del año que viene, por caso de recibo, carta contestada o aviso de desocupación: tenerlas en cuenta para pagos y facturación.', (array) $data['proximas'], 'Fecha prevista', true, false, true);
+    }
     if (!empty($data['atrasadas'])) {
       $html .= self::table('Pendientes de meses anteriores', 'Debían salir en los 90 días anteriores y el contrato aún no figura como recibido.', (array) $data['atrasadas'], 'Fecha prevista', true);
     }
@@ -146,8 +150,10 @@ final class VacateReportDocument
   }
 
   /** @param list<array<string,mixed>> $rows */
-  private static function table(string $title, string $hint, array $rows, string $dateLabel, bool $showOrigin, bool $unplanned = false): string
+  private static function table(string $title, string $hint, array $rows, string $dateLabel, bool $showOrigin, bool $unplanned = false, bool $byMonth = false): string
   {
+    $columns = 4 + ($unplanned ? 2 : ($showOrigin ? 1 : 0));
+    $month = null;
     $html = '<section class="vr-section"><h2>' . self::e($title) . ' <em>' . count($rows) . '</em></h2><p class="vr-hint">' . self::e($hint) . '</p>';
     if ($rows === []) {
       return $html . '<p class="vr-empty">Sin registros en el periodo.</p></section>';
@@ -155,6 +161,15 @@ final class VacateReportDocument
     $html .= '<div class="vr-table-wrap"><table class="vr-table"><thead><tr><th>' . self::e($dateLabel) . '</th>' . ($unplanned ? '<th>Situación</th>' : '') . '<th>Contrato</th><th>Inmueble y dirección</th><th>Arrendatario</th>'
       . ($unplanned ? '<th>Motivo</th>' : ($showOrigin ? '<th>Origen</th>' : '')) . '<th class="is-num">Canon</th></tr></thead><tbody>';
     foreach ($rows as $row) {
+      // Por mes: una franja con el mes, sus contratos y su canon antes de las filas de ese mes.
+      $key = substr((string) ($row['fecha'] ?? ''), 0, 7);
+      if ($byMonth && $key !== $month) {
+        $month = $key;
+        $inMonth = array_values(array_filter($rows, static fn(array $item): bool => substr((string) ($item['fecha'] ?? ''), 0, 7) === $key));
+        $label = strlen($key) === 7 ? ContractVacatePlan::MONTHS[(int) substr($key, 5, 2) - 1] . ' de ' . substr($key, 0, 4) : 'Sin fecha';
+        $html .= '<tr class="vr-month"><td colspan="' . $columns . '">' . self::e(ucfirst($label)) . ' · ' . count($inMonth) . (count($inMonth) === 1 ? ' contrato' : ' contratos') . '</td><td class="is-num">'
+          . self::e(self::money(array_sum(array_map(static fn(array $item): int => (int) ($item['canon'] ?? 0), $inMonth)))) . '</td></tr>';
+      }
       $coprop = trim((string) ($row['copropiedad'] ?? ''));
       $html .= '<tr' . ($coprop !== '' ? ' class="is-coprop"' : '') . '><td>' . self::e(ContractVacatePlan::dmy((string) ($row['fecha'] ?? ''))) . (!empty($row['vencida']) ? '<small class="is-bad">Fecha vencida</small>' : '') . '</td>'
         . ($unplanned ? '<td>' . self::e($row['situacion'] ?? '') . '</td>' : '')

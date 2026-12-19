@@ -628,3 +628,29 @@
 .swal2-popup.scm-cm-simi-swal .scm-vr-person strong em { font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: 99px; background: #fef3c7; color: #b45309; }
 .swal2-popup.scm-cm-simi-swal .scm-vr-person small { display: block; font-size: 11px; color: #64748b; }
 .swal2-popup.scm-cm-simi-swal .scm-vr-send > small { font-size: 11px; color: #64748b; }
+
+/* Desocupaciones › Por terminar: actualizar la fecha fin de contratos renovados (uno a uno o con Excel). */
+#scm-app .scm-cm-end-btn { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 3px 8px; border: 1px solid #bfdbfe; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font: inherit; font-size: 11px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+#scm-app .scm-cm-end-btn .material-symbols-outlined { font-size: 15px; }
+#scm-app .scm-cm-end-btn:hover { background: #dbeafe; }
+#scm-app .scm-cm-detail td > .scm-cm-end-btn { display: flex; width: fit-content; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-form { display: grid; gap: 12px; text-align: left; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-form > p { margin: 0; font-size: 13px; line-height: 1.55; color: #334155; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-form input[type="date"] { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 10px; font: inherit; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-form .scm-cm-btn { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 7px 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #0f172a; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-drop { display: grid; justify-items: center; gap: 4px; padding: 18px; border: 2px dashed #cbd5e1; border-radius: 14px; background: #f8fafc; color: #334155; text-align: center; cursor: pointer; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-drop:hover, .swal2-popup.scm-cm-simi-swal .scm-cm-drop.is-over, .swal2-popup.scm-cm-simi-swal .scm-cm-drop:focus-visible { border-color: #1d4ed8; background: #eff6ff; outline: none; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-drop .material-symbols-outlined { font-size: 28px; color: #1d4ed8; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-drop small { color: #64748b; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-count { margin: 0; font-size: 13px; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-preview { max-height: 320px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 12px; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-preview table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-preview th { position: sticky; top: 0; padding: 8px; background: #f1f5f9; color: #475569; font-size: 11px; text-align: left; white-space: nowrap; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-preview td:nth-child(-n+2), .swal2-popup.scm-cm-simi-swal .scm-cm-end-preview td:nth-child(4), .swal2-popup.scm-cm-simi-swal .scm-cm-end-preview td:nth-child(5) { white-space: nowrap; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-preview td { padding: 7px 8px; border-top: 1px solid #e2e8f0; vertical-align: top; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-preview tr.is-skip td { background: #fff7f7; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-preview .scm-cm-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-preview .is-simi-ok { background: #dcfce7; color: #166534; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-preview .is-simi-bad { background: #fee2e2; color: #991b1b; }
+.swal2-popup.scm-cm-simi-swal .scm-cm-end-preview .scm-cm-source { display: block; margin-top: 3px; color: #64748b; }
+.swal2-popup .scm-cm-end-errors { margin: 0; padding-left: 18px; text-align: left; font-size: 13px; }

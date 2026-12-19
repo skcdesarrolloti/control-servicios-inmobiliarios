@@ -236,6 +236,7 @@ final class VacateReportService
           . (isset($totals['ocupaciones']) ? self::emailRow('Ocupaciones', (string) $totals['ocupaciones']) : '')
           . self::emailRow('Desocupaciones realizadas', (string) ($totals['realizadas'] ?? 0))
           . self::emailRow('Pendientes por desocupar', (string) ($totals['pendientes'] ?? 0))
+          . (isset($totals['proximas']) ? self::emailRow('Próximas salidas confirmadas (meses siguientes)', (string) $totals['proximas']) : '')
           . self::emailRow('Imprevistos', (string) ($totals['imprevistos'] ?? 0))
           . self::emailRow('Pendientes en copropiedad', (string) ($totals['con_copropiedad'] ?? 0))
           . '</table>'

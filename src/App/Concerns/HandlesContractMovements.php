@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SCM\App\Concerns;
 
 use SCM\Core\Auth;
+use SCM\Modules\ContractMovements\ContractEndDates;
 use SCM\Modules\ContractMovements\ContractMovementsReport;
 use SCM\Modules\ContractMovements\ContractSimiAudit;
 use SCM\Modules\ContractMovements\ContractVacatePlan;
@@ -129,6 +130,63 @@ trait HandlesContractMovements
     } catch (\Throwable $exception) {
       error_log('[contract-movements] ' . $exception->getMessage());
       $this->jsonFail('No se pudieron cargar las ocupaciones y desocupaciones.');
+    }
+  }
+
+  /**
+   * Desocupaciones › Por terminar: actualizar la fecha fin de contratos renovados. Modos: `update` (un contrato),
+   * `preview` (lee el Excel y valida sin guardar) e `import` (guarda las filas listas de la vista previa).
+   */
+  public function ajax_handler_contract_end_date(): void
+  {
+    $this->verifyCsrf();
+    if (!$this->canAccessDashboardTab('metricas_contratos')) {
+      $this->jsonFail('No tienes permiso para ver los contratos por terminar.');
+    }
+    $this->requireDashboardAction('contract_end_date_update', 'Tu cargo no tiene permiso para actualizar la fecha fin de los contratos.');
+    $mode = is_string($_POST['mode'] ?? null) ? $_POST['mode'] : '';
+    $service = new ContractEndDates($this->db);
+    try {
+      if ($mode === 'preview') {
+        $file = is_array($_FILES['file'] ?? null) ? $_FILES['file'] : [];
+        if ((int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || (int) ($file['size'] ?? 0) <= 0) {
+          throw new \DomainException('Selecciona el archivo de Excel con los contratos.');
+        }
+        if ((int) $file['size'] > 5 * 1024 * 1024) {
+          throw new \DomainException('El archivo pesa más de 5 MB.');
+        }
+        $name = (string) ($file['name'] ?? '');
+        if (!in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), ['xlsx', 'xls', 'csv'], true)) {
+          throw new \DomainException('Sube un archivo .xlsx, .xls o .csv.');
+        }
+        $this->jsonOk($service->preview((string) ($file['tmp_name'] ?? ''), $name));
+      }
+      // Quien actualiza queda en el historial con su id_empleado real, no con el _ID de la sesión.
+      $employeeId = $this->current_employee_id();
+      if ($employeeId === '') {
+        $this->jsonFail('Tu usuario no tiene un id de funcionario asociado.');
+      }
+      $actor = ['id_empleado' => $employeeId, 'name' => Auth::user()];
+      $reason = is_string($_POST['motivo'] ?? null) ? $_POST['motivo'] : '';
+      if ($mode === 'update') {
+        $result = $service->update((int) ($_POST['contract_id'] ?? 0), is_string($_POST['fecha'] ?? null) ? $_POST['fecha'] : '', $reason, $actor);
+        $this->jsonOk($result + ['message' => 'Fecha fin del contrato #' . $result['contrato'] . ' actualizada al ' . ContractVacatePlan::dmy($result['nueva']) . '; quedó en el historial del contrato y del inmueble.']);
+      }
+      if ($mode === 'import') {
+        $rows = json_decode(is_string($_POST['rows'] ?? null) ? $_POST['rows'] : '[]', true);
+        if (!is_array($rows) || $rows === []) {
+          throw new \DomainException('No hay contratos para actualizar.');
+        }
+        $rows = array_values(array_filter(array_map(static fn($row): array => is_array($row) ? ['contrato' => (string) ($row['contrato'] ?? ''), 'fecha' => (string) ($row['fecha'] ?? '')] : [], $rows)));
+        $result = $service->import($rows, $reason, $actor);
+        $this->jsonOk($result + ['message' => count($result['updated']) . ' contrato(s) actualizado(s)' . ($result['errors'] !== [] ? '; ' . count($result['errors']) . ' no se pudieron actualizar' : '') . '. Cada cambio quedó en el historial del contrato y del inmueble.']);
+      }
+      $this->jsonFail('Acción no válida.');
+    } catch (\InvalidArgumentException | \DomainException $exception) {
+      $this->jsonFail($exception->getMessage());
+    } catch (\Throwable $exception) {
+      error_log('[contract-end-date] ' . $exception->getMessage());
+      $this->jsonFail('No se pudo actualizar la fecha fin.');
     }
   }
 

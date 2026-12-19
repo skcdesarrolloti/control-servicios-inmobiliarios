@@ -186,6 +186,7 @@ final class SuCasaControlServiciosInmobiliarios
   const AJAX_DASHBOARD_METRICS = 'scm_dashboard_metricas';
   const AJAX_CONTRACT_MOVEMENTS = 'scm_ocupaciones_desocupaciones';
   const AJAX_CONTRACT_SIMI_AUDIT = 'scm_auditoria_simi_contrato';
+  const AJAX_CONTRACT_END_DATE = 'scm_contrato_fecha_fin';
   const AJAX_CASE_METRICS = 'scm_metricas_casos';
   const AJAX_QUOTE_METRICS = 'scm_metricas_cotizaciones';
   const AJAX_MAINTENANCE_METRICS = 'scm_metricas_mantenimiento';
@@ -197,7 +198,7 @@ final class SuCasaControlServiciosInmobiliarios
   const AJAX_CONTRACT_OWNERS = 'scm_funcionario_contratos';
   const AJAX_CONTRACT_OWNERS_SAVE = 'scm_funcionario_contratos_guardar';
   /** Acciones que no se conceden por defecto a cargos sin permisos configurados. */
-  const SENSITIVE_DEFAULT_ACTIONS = ['maintenance_view_all', 'contract_history_manage', 'contract_owner_change', 'quote_order_delete', 'case_export_excel', 'owner_credit_decide', 'owner_credit_manage', 'owner_credit_configure', 'owner_credit_accounting', 'admin_report_manage', 'admin_report_payments', 'admin_report_accounts', 'market_stats_admin', 'cleaning_internal_view', 'cleaning_configure', 'quote_fee_configure', 'calendar_categories_configure', 'quote_reset_dev', 'closing_sheet_respond', 'closing_sheet_policy_configure', 'legal_case_manage', 'legal_case_send', 'legal_case_config', 'legal_case_export', 'org_manager_view', 'org_manager_manage', 'org_manager_delete', 'org_manager_transfer', 'org_manager_export'];
+  const SENSITIVE_DEFAULT_ACTIONS = ['maintenance_view_all', 'contract_history_manage', 'contract_owner_change', 'contract_end_date_update', 'quote_order_delete', 'case_export_excel', 'owner_credit_decide', 'owner_credit_manage', 'owner_credit_configure', 'owner_credit_accounting', 'admin_report_manage', 'admin_report_payments', 'admin_report_accounts', 'market_stats_admin', 'cleaning_internal_view', 'cleaning_configure', 'quote_fee_configure', 'calendar_categories_configure', 'quote_reset_dev', 'closing_sheet_respond', 'closing_sheet_policy_configure', 'legal_case_manage', 'legal_case_send', 'legal_case_config', 'legal_case_export', 'org_manager_view', 'org_manager_manage', 'org_manager_delete', 'org_manager_transfer', 'org_manager_export'];
   /** Herramientas de pruebas: hasta guardar permisos solo las tiene el cargo de desarrollo (Asistente de Desarrollo TI). */
   const DEVELOPER_DEFAULT_ACTIONS = ['quote_reset_dev'];
   const DEVELOPER_CARGOS = ['13'];
@@ -1241,6 +1242,7 @@ final class SuCasaControlServiciosInmobiliarios
           'contract_annexes_send' => 'Enviar anexos del contrato de arrendamiento',
           'contract_desist' => 'Marcar contrato de arrendamiento como desistido',
           'contract_vacate_notice' => 'Avisar desocupación del contrato de arrendamiento (y anular el aviso)',
+          'contract_end_date_update' => 'Actualizar la fecha fin de contratos renovados (uno a uno o con Excel, en Desocupaciones › Por terminar)',
           'contract_create' => 'Crear contrato de arrendamiento (contratos No asignado)',
           'contract_owner_change' => 'Cambiar funcionario responsable del contrato',
           'contract_documents_manage' => 'Subir y eliminar documentos en la carpeta del contrato (contratos de arrendamiento)',

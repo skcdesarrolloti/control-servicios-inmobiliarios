@@ -271,6 +271,7 @@ final class AuthenticatedActionRouter
       SuCasaControlServiciosInmobiliarios::AJAX_DASHBOARD_METRICS => 'ajax_handler_dashboard_metrics',
       SuCasaControlServiciosInmobiliarios::AJAX_CONTRACT_MOVEMENTS => 'ajax_handler_contract_movements',
       SuCasaControlServiciosInmobiliarios::AJAX_CONTRACT_SIMI_AUDIT => 'ajax_handler_contract_simi_audit',
+      SuCasaControlServiciosInmobiliarios::AJAX_CONTRACT_END_DATE => 'ajax_handler_contract_end_date',
       SuCasaControlServiciosInmobiliarios::AJAX_CASE_METRICS => 'ajax_handler_case_metrics',
       SuCasaControlServiciosInmobiliarios::AJAX_QUOTE_METRICS => 'ajax_handler_quote_metrics',
       SuCasaControlServiciosInmobiliarios::AJAX_MAINTENANCE_METRICS => 'ajax_handler_maintenance_metrics',
