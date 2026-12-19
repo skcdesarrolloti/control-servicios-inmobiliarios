@@ -145,6 +145,16 @@ trait HandlesDeliverySignatures
     $id = (string) ($row['_ID'] ?? '');
     $label = DeliverySignature::DOCS[$doc]['label'];
     $receiver = DeliverySignature::receiver($row);
+    if ($mode === 'resend') {
+      // Con un envío pendiente se ofrece a quien firma según lo editado después (delegado nuevo, correo o celular corregidos).
+      try {
+        $status = $this->deliverySignatureService()->status($doc, $row);
+        $payload = $status['sent'] ? json_decode((string) ($status['row']['payload_json'] ?? ''), true) : null;
+        if (is_array($payload['record'] ?? null)) $receiver = DeliverySignature::receiverAfterEdit($row, $payload['record']);
+      } catch (\Throwable $error) {
+        error_log('[firma-entrega] firmante del reenvío ' . $doc . ' #' . $id . ': ' . $error->getMessage());
+      }
+    }
     $actor = $this->ticketCompletionActor();
     $whatsapp = DeliverySignature::whatsappEnabled();
     $titles = ['send' => 'Enviar a firma', 'resend' => 'Reenviar a firma'];
@@ -230,11 +240,11 @@ trait HandlesDeliverySignatures
    * arrendatario), por correo y WhatsApp. Si no se puede, el documento queda guardado y se envía desde «Enviar a firma».
    * Devuelve el mensaje para el funcionario. @param array<string,mixed> $row @param array<string,mixed> $ticket
    */
-  private function deliverySignatureAutoSend(string $doc, array $row, array $ticket): string
+  private function deliverySignatureAutoSend(string $doc, array $row, array $ticket, ?array $receiver = null): string
   {
     $feminine = $doc !== 'inventario';
     try {
-      $receiver = DeliverySignature::receiver($row);
+      $receiver ??= DeliverySignature::receiver($row);
       // Un correo o un celular mal escrito no impide enviarlo por el otro medio.
       if (filter_var($receiver['correo'], FILTER_VALIDATE_EMAIL) === false) $receiver['correo'] = '';
       if (strlen((string) preg_replace('/\D/', '', $receiver['celular'])) < 10) $receiver['celular'] = '';
@@ -269,7 +279,10 @@ trait HandlesDeliverySignatures
       return '';
     }
     if (!$status['sent'] || !$status['changed']) return '';
-    return ' Estaba enviad' . ($doc === 'inventario' ? 'o' : 'a') . ' a firma, así que se reenvió la versión nueva (el enlace anterior ya no sirve). ' . $this->deliverySignatureAutoSend($doc, $row, $ticket);
+    // A quien firma según lo editado (delegado nuevo, correo o celular corregidos), no al firmante del envío anterior.
+    $payload = json_decode((string) ($status['row']['payload_json'] ?? ''), true);
+    $sent = is_array($payload['record'] ?? null) ? $payload['record'] : [];
+    return ' Estaba enviad' . ($doc === 'inventario' ? 'o' : 'a') . ' a firma, así que se reenvió la versión nueva (el enlace anterior ya no sirve). ' . $this->deliverySignatureAutoSend($doc, $row, $ticket, DeliverySignature::receiverAfterEdit($row, $sent));
   }
 
   /** Anula el envío pendiente (pide confirmación con motivo en el panel). @param array<string,mixed> $row @param array<string,mixed> $ticket @return array{message:string} */

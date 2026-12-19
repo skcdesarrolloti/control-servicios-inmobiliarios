@@ -149,6 +149,31 @@ final class DeliverySignature
     return self::tenant($row) + ['rol' => self::ROLE_TENANT];
   }
 
+  /**
+   * A quién se reenvía al editar un documento que esperaba firma. Manda lo editado: si se agregó o cambió el delegado, le
+   * llega al delegado; si se corrigió el correo o el celular del arrendatario, al dato nuevo. Solo si el funcionario había
+   * elegido al arrendatario teniendo ya ese mismo delegado, sigue firmando el arrendatario. Lo que no se editó conserva lo
+   * escrito al enviar. @param array<string,mixed> $record registro ya editado @param array<string,mixed> $sent registro de la copia enviada
+   * @return array{nombre:string,documento:string,correo:string,celular:string,rol:string}
+   */
+  public static function receiverAfterEdit(array $record, array $sent): array
+  {
+    $t = static fn(array $row, string $key): string => trim((string) preg_replace('/\s+/u', ' ', is_scalar($row[$key] ?? null) ? (string) $row[$key] : ''));
+    $delegate = self::delegate($record);
+    $wasTenant = $t($record, 'firmante_nombre') !== '' && $t($record, 'firmante_rol') !== self::ROLE_DELEGATE;
+    if ($delegate['nombre'] !== '' && !($wasTenant && $delegate === self::delegate($sent))) return $delegate + ['rol' => self::ROLE_DELEGATE];
+    $tenant = self::tenant($record);
+    if (!$wasTenant) return $tenant + ['rol' => self::ROLE_TENANT];
+    // Firmaba el arrendatario: lo corregido en el documento manda; lo demás, lo escrito al enviar.
+    $columns = ['nombre' => 'arrendatario', 'documento' => 'cedula_arrendatario', 'correo' => 'correo_arrendatario', 'celular' => 'celular_arrendatario'];
+    $receiver = ['rol' => self::ROLE_TENANT];
+    foreach ($columns as $field => $column) {
+      $typed = $t($record, 'firmante_' . $field);
+      $receiver[$field] = $tenant[$field] !== $t($sent, $column) || $typed === '' ? $tenant[$field] : $typed;
+    }
+    return ['nombre' => $receiver['nombre'], 'documento' => $receiver['documento'], 'correo' => $receiver['correo'], 'celular' => $receiver['celular'], 'rol' => self::ROLE_TENANT];
+  }
+
   /** Datos del arrendatario del registro (se muestran siempre en el envío a firma). @param array<string,mixed> $row @return array{nombre:string,documento:string,correo:string,celular:string} */
   public static function tenant(array $row): array
   {

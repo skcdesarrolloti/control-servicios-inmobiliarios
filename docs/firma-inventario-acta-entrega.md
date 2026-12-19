@@ -81,6 +81,10 @@ lo valida al crear el acta (`DeliverySignature::wasSent`). Un caso que ya tiene 
 - Si el documento se **edita después de enviarlo** (inventario, acta de entrega, revisión antes de la desocupación o
   acta de recibo), al guardar se le **reenvía solo** la versión nueva a quien firma por correo y WhatsApp
   (`deliverySignatureResendAfterEdit`): el enlace anterior deja de servir, así nadie firma una copia vieja.
+  Va a quien firma **según lo editado** (`DeliverySignature::receiverAfterEdit`, también lo propone el formulario de
+  «Reenviar»): si se agregó o cambió el delegado, al delegado; si se quitó, al arrendatario; si se corrigió el correo o
+  el celular del arrendatario, al dato nuevo. Solo si el funcionario había elegido al arrendatario teniendo ya ese mismo
+  delegado, sigue firmando el arrendatario; lo que no se editó conserva lo escrito al enviar.
 - Lo que el proceso copia al inventario después de enviarlo (la fecha de entrega del acta y el vínculo con la revisión,
   `DeliverySignature::SYNCED`) no cuenta como cambio: no pide reenviarlo.
 - **Un inventario que ya está en un acta de entrega no se elimina** (el acta, su PDF y sus correos lo enlazan). Editarlo

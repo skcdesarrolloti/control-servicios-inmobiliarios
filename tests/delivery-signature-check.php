@@ -533,4 +533,29 @@ $assert(DeliveryDate::long($seven) === '18 de diciembre de 2026, 7:00 p. m.' && 
 $sentCopy = ['_ID' => '5', 'tipo_inventario' => 'Nuevo', 'fecha_entrega' => '100', 'id_revision_entrega' => ''];
 $payloadCopy = ['record' => DeliverySignature::documentRecord($sentCopy) + ['_ID' => '5']];
 $assert(DeliverySignature::sameContent('inventario', $payloadCopy, ['fecha_entrega' => '200', 'id_revision_entrega' => '9'] + $sentCopy) && !DeliverySignature::sameContent('inventario', $payloadCopy, ['tipo_inventario' => 'Anterior'] + $sentCopy) && !DeliverySignature::sameContent('acta', $payloadCopy, ['fecha_entrega' => '200'] + $sentCopy), 'Inventario: la fecha y la revisión copiadas no lo marcan como editado; en el acta la fecha sí cuenta.');
+// Reenvío tras editar: manda lo editado, no el firmante del envío anterior.
+$sentTenant = ['arrendatario' => 'Pedro', 'cedula_arrendatario' => '123', 'correo_arrendatario' => 'viejo@x.co', 'celular_arrendatario' => '3001112222', 'tiene_delegado' => 'No', 'delegado' => ''];
+$typed = ['firmante_nombre' => 'Pedro', 'firmante_documento' => '123', 'firmante_correo' => 'tecleado@x.co', 'firmante_celular' => '3001112222', 'firmante_rol' => DeliverySignature::ROLE_TENANT];
+$assert(DeliverySignature::receiverAfterEdit(['correo_arrendatario' => 'nuevo@x.co'] + $typed + $sentTenant, $sentTenant)['correo'] === 'nuevo@x.co', 'Se corrigió el correo del arrendatario: el reenvío va al correo nuevo.');
+$assert(DeliverySignature::receiverAfterEdit(['observaciones' => 'x'] + $typed + $sentTenant, $sentTenant)['correo'] === 'tecleado@x.co', 'Sin tocar el correo, se conserva el escrito al enviar.');
+$withDelegate = ['tiene_delegado' => 'Si', 'delegado' => 'Ana Delegada', 'cedula_delegado' => '999', 'correo_delegado' => 'ana@x.co', 'celular_delegado' => '3009990000'];
+$afterAdd = DeliverySignature::receiverAfterEdit($withDelegate + $typed + $sentTenant, $sentTenant);
+$assert($afterAdd['nombre'] === 'Ana Delegada' && $afterAdd['rol'] === DeliverySignature::ROLE_DELEGATE, 'Se agregó un delegado al editar: el reenvío le llega al delegado.');
+$assert(DeliverySignature::receiverAfterEdit(['observaciones' => 'x'] + $withDelegate + $typed + $sentTenant, $withDelegate + $sentTenant)['rol'] === DeliverySignature::ROLE_TENANT, 'Si se eligió al arrendatario teniendo ya ese delegado, sigue el arrendatario.');
+$assert(DeliverySignature::receiverAfterEdit(['delegado' => 'Beto'] + $withDelegate + ['firmante_nombre' => 'Ana Delegada', 'firmante_rol' => DeliverySignature::ROLE_DELEGATE] + $sentTenant, $withDelegate + $sentTenant)['nombre'] === 'Beto', 'Se cambió el delegado: le llega al nuevo.');
+$assert(DeliverySignature::receiverAfterEdit(['firmante_nombre' => 'Ana Delegada', 'firmante_rol' => DeliverySignature::ROLE_DELEGATE] + $sentTenant, $withDelegate + $sentTenant)['rol'] === DeliverySignature::ROLE_TENANT, 'Se quitó el delegado: le llega al arrendatario.');
+// De punta a punta: enviada al arrendatario, se edita el acta agregando un delegado y después se le quita y se corrige el correo.
+$pdo->exec("UPDATE wp_jet_cct_actas_de_entrega SET id_ticket = '900', cct_status = 'publish', tiene_delegado = 'No' WHERE _ID = 7001");
+$_POST = ['firmante_nombre' => 'Pedro Pérez', 'firmante_documento' => '1234567', 'firmante_correo' => 'pedro@example.test', 'firmante_rol' => DeliverySignature::ROLE_TENANT, 'canales' => ['email']];
+$call('deliverySignatureSend', 'acta', $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega WHERE _ID = 7001'), $ticketRow);
+$_POST = ['tiene_delegado' => 'Si', 'delegado' => 'Daniela Delegada', 'cedula_delegado' => '5556667', 'correo_delegado' => 'daniela@example.test', 'celular_delegado' => '3014445555', 'fecha_entrega' => '2026-12-12T16:10'] + $actPost;
+$editDelegate = $call('deliveryActUpdate', $call('deliveryActContext', 900), 7001);
+$edited = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega WHERE _ID = 7001');
+$assert(str_contains($editDelegate['message'], 'se reenvió la versión nueva') && $edited['firmante_nombre'] === 'Daniela Delegada' && $edited['firmante_rol'] === DeliverySignature::ROLE_DELEGATE && $edited['firmante_correo'] === 'daniela@example.test' && in_array('daniela@example.test', array_column($sent, 'to'), true), 'Se agregó el delegado al editar el acta enviada: el reenvío le llega a él. ' . $editDelegate['message']);
+$_POST = ['tiene_delegado' => 'No', 'correo_arrendatario' => 'pedro.nuevo@example.test', 'fecha_entrega' => '2026-12-12T16:10'] + $actPost;
+$call('deliveryActUpdate', $call('deliveryActContext', 900), 7001);
+$edited = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega WHERE _ID = 7001');
+$assert($edited['firmante_rol'] === DeliverySignature::ROLE_TENANT && $edited['firmante_correo'] === 'pedro.nuevo@example.test', 'Se quitó el delegado y se corrigió el correo: el reenvío va al arrendatario, al correo nuevo.');
+$resendForm = $call('renderDeliverySignatureForm', 'acta', ['tiene_delegado' => 'Si'] + array_intersect_key($withDelegate, array_flip(['delegado', 'cedula_delegado', 'correo_delegado', 'celular_delegado'])) + $edited, 'resend');
+$assert(str_contains($resendForm, 'name="firmante_nombre" value="Ana Delegada"'), 'El formulario de reenvío también ofrece al delegado agregado después.');
 echo "delivery-signature-check: OK\n";
