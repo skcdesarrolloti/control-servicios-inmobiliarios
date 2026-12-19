@@ -467,7 +467,6 @@ trait HandlesDeliveryActActions
       throw new \DomainException('No fue posible guardar los cambios del acta de entrega.');
     }
     $saved = $this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$actId]) ?: ($input['columns'] + $row);
-    $this->deliveryActNotify('acta_entrega_actualizada', $actId, $saved, $context['ticket'], $this->ticketCompletionActor(), '');
     $sent = trim((string) ($saved['estado_firma'] ?? '')) === \SCM\Modules\DeliverySignature\DeliverySignature::SENT;
     return ['message' => 'Acta de entrega #' . $actId . ' actualizada.' . ($sent ? ' Ya estaba enviada a firma: usa Reenviar para que quien firma vea los cambios.' : ''), 'review_id' => (string) $actId];
   }
@@ -669,9 +668,8 @@ trait HandlesDeliveryActActions
       }
       $e = static fn(string $value): string => \SCM\Support\EmailTemplate::e($value);
       $text = static fn(string $key): string => trim((string) ($row[$key] ?? ''));
-      $edited = $event === 'acta_entrega_actualizada';
       $ticketLabel = trim((string) ($ticket['id_ticket'] ?? '')) ?: (string) ($ticket['_ID'] ?? '');
-      $subject = 'Inmueble #' . $text('inmueble') . ($edited ? ': acta de entrega editada' : ' entregado') . ($text('contrato') !== '' ? ' del contrato #' . $text('contrato') : '');
+      $subject = 'Inmueble #' . $text('inmueble') . ' entregado' . ($text('contrato') !== '' ? ' del contrato #' . $text('contrato') : '');
       $actorName = trim((string) ($actor['name'] ?? '')) ?: 'Un funcionario';
       $buttons = [['url' => self::signedDeliveryActPublicUrl($actId), 'label' => 'Ver acta de entrega']];
       $inventoryId = (int) $this->correctiveReviewDigits($text('id_inventario'));
@@ -683,13 +681,13 @@ trait HandlesDeliveryActActions
       foreach ($recipients as $recipient) {
         $name = trim((string) ($recipient['name'] ?? '')) ?: 'Usuario';
         $content = '<p style="margin:0 0 16px;font-weight:600;">Apreciado(a) ' . $e($name) . ':</p>'
-          . '<p style="margin:0 0 14px;line-height:1.65;"><b>' . $e($actorName) . '</b> ' . ($edited ? 'editó' : 'registró') . ' el acta de entrega #' . $actId
-          . ' del inmueble <b>' . $e($text('inmueble')) . '</b>' . ($text('direccion') !== '' ? ' ubicado en <b>' . $e($text('direccion')) . '</b>' : '') . ($edited ? '.' : ': el inmueble fue entregado al nuevo arrendatario.') . '</p>'
+          . '<p style="margin:0 0 14px;line-height:1.65;"><b>' . $e($actorName) . '</b> registró el acta de entrega #' . $actId
+          . ' del inmueble <b>' . $e($text('inmueble')) . '</b>' . ($text('direccion') !== '' ? ' ubicado en <b>' . $e($text('direccion')) . '</b>' : '') . ': el inmueble fue entregado al nuevo arrendatario.</p>'
           . '<p style="margin:0;line-height:1.65;"><b>Arrendatario:</b> ' . $e($text('arrendatario')) . (trim($note) !== '' ? '<br>' . $e(trim($note)) : '') . '</p>';
         $html = \SCM\Support\EmailTemplate::render($subject, $content, $buttons !== [] ? ['buttons' => $buttons] : []);
         $queued += $queue->enqueue((string) $recipient['email'], $subject, $html, [
           'source_module' => 'acta_entrega', 'internal_action' => $event, 'internal_cc' => $copies, 'destination_name' => $name,
-          'dedupe_key' => $event . ':' . $actId . ':' . ($edited ? $text('cct_modified') . ':' : '') . strtolower((string) $recipient['email']),
+          'dedupe_key' => $event . ':' . $actId . ':' . strtolower((string) $recipient['email']),
           'payload' => ['reply_to' => (string) ($actor['email'] ?? '')],
           'meta' => ['event' => $event, 'id_acta_entrega' => $actId, 'id_ticket' => $ticketLabel, 'contrato' => $text('contrato'), 'actor' => $actorName],
         ]);

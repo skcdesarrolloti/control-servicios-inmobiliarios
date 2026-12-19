@@ -173,7 +173,7 @@ propietario (inmueble entregado, con revisión, inventario, registro fotográfic
 de avisos generales `scm_notificacion_general_v1`): el inmueble que cerró ya se entregó, con el arrendatario, la fecha y el
 enlace del acta (`deliveryActConsultantNotice`). No se le avisa si él mismo registró el acta, ni se le repite el correo si
 ya está configurado en **Acta de entrega registrada**. Editar el acta actualiza el
-contrato y los meses, avisa con **Acta de entrega editada** y, si ya estaba enviada a firma, marca que hay que reenviarla.
+contrato y los meses (no envía aviso interno: queda en el historial) y, si ya estaba enviada a firma, marca que hay que reenviarla.
 El hook `entregar-inmueble` ya no existe y no se portó.
 
 ## Firmados en el proceso anterior
@@ -210,8 +210,9 @@ sin hora.
 ## Puesta en marcha
 
 1. Nada que instalar: la tabla `wp_scm_delivery_signatures` se crea sola al primer uso. Las columnas de estado ya existen.
-2. Configuración › Notificaciones internas › Entregas: funcionarios para **Acta de entrega registrada**, **editada** e
-   **Inventario o acta de entrega firmado**.
+2. Configuración › Notificaciones internas › Entregas: cada documento tiene solo tres avisos:
+   registrado, enviado a firma y firmado (la revisión antes de la ocupación no se firma: solo registrada). Editar o
+   eliminar un documento no avisa; queda en el historial del caso.
 3. Crear en Meta las dos plantillas de WhatsApp (arriba); los nombres ya están fijos en el código.
 4. Ya no se usan `ESIGNATURES_TOKEN`, `ESIGNATURES_TEST` ni `ESIGNATURES_TEMPLATE_*` en este panel. En el panel comercial,
    el reenvío del webhook de eSignatures para `inventario:`/`acta:` queda sin uso (`INMOBILIARIO_URL` sigue sirviendo para

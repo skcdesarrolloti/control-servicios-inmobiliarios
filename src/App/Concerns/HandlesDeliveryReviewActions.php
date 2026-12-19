@@ -487,14 +487,8 @@ trait HandlesDeliveryReviewActions
       $this->deliveryReviewSyncRecords($schema, $reviewId, $saved, $input['services'], (array) ($context['contract'] ?? []), (array) ($context['property'] ?? []));
       $this->deliveryReviewHistory($schema, $ticketId, $reviewId, $actor, $actorEmployeeId, 'Se actualizó la revisión antes de la ocupación #' . $reviewId . '.', (string) ($review['id_inmueble'] ?? ''), 'Se actualizó la revisión de entrega #' . $reviewId . ' del inmueble.');
       $this->deliveryReviewLearnOptions();
-      try {
-        $queued = $this->deliveryReviewEnqueueNotifications('revision_entrega_actualizada', $saved, (array) $context['ticket'], $actor, $reviewId);
-      } catch (\Throwable $notifyError) {
-        $queued = 0;
-        error_log('[revision-entrega] notificaciones edición #' . $reviewId . ': ' . $notifyError->getMessage());
-      }
       return [
-        'message' => 'Revisión antes de la ocupación #' . $reviewId . ' actualizada.' . ($queued > 0 ? ' Correos en cola: ' . $queued . '.' : ''),
+        'message' => 'Revisión antes de la ocupación #' . $reviewId . ' actualizada.',
         'review_id' => (string) $reviewId,
         'review_url' => self::deliveryReviewPublicUrl($reviewId),
       ];
@@ -565,14 +559,8 @@ trait HandlesDeliveryReviewActions
       error_log('[revision-entrega] delete #' . $reviewId . ': ' . $error->getMessage());
       throw new \DomainException('No fue posible eliminar la revisión antes de la ocupación.');
     }
-    try {
-      $queued = $this->deliveryReviewEnqueueNotifications('revision_entrega_eliminada', ['cct_modified' => $nowSql] + $review, $ticket, $actor, $reviewId);
-    } catch (\Throwable $notifyError) {
-      $queued = 0;
-      error_log('[revision-entrega] notificaciones eliminación #' . $reviewId . ': ' . $notifyError->getMessage());
-    }
     return [
-      'message' => 'Revisión antes de la ocupación #' . $reviewId . ' eliminada.' . ($queued > 0 ? ' Correos en cola: ' . $queued . '.' : ''),
+      'message' => 'Revisión antes de la ocupación #' . $reviewId . ' eliminada.',
       'review_id' => (string) $reviewId,
     ];
   }
@@ -833,18 +821,16 @@ trait HandlesDeliveryReviewActions
   }
 
   /**
-   * Correos de Notificaciones internas → Entregas. Al crear se avisa también a quien la registró;
-   * al editar o eliminar, solo a los funcionarios configurados para ese evento.
+   * Correos de Notificaciones internas → Entregas (revisión registrada). Se avisa también a quien la registró.
+   * Editarla o eliminarla no avisa: queda en el historial del caso.
    *
    * @param array<string,mixed> $review @param array<string,mixed> $ticket @param array<string,mixed> $actor
    */
   private function deliveryReviewEnqueueNotifications(string $event, array $review, array $ticket, array $actor, int $reviewId): int
   {
-    $created = $event === 'revision_entrega_creada';
-    $deleted = $event === 'revision_entrega_eliminada';
-    [$verb, $participle] = $created ? ['registró', 'registrada'] : ($deleted ? ['eliminó', 'eliminada'] : ['editó', 'editada']);
+    [$verb, $participle] = ['registró', 'registrada'];
     $configured = $this->correctiveReviewInternalEmailRecipients($event);
-    $recipients = $created ? [['name' => trim((string) ($actor['name'] ?? '')), 'email' => trim((string) ($actor['email'] ?? '')), 'role' => 'creador']] : [];
+    $recipients = [['name' => trim((string) ($actor['name'] ?? '')), 'email' => trim((string) ($actor['email'] ?? '')), 'role' => 'creador']];
     foreach ($configured as $recipient) {
       $recipients[] = ['name' => $recipient['name'], 'email' => $recipient['email'], 'role' => 'funcionario_configurado'];
     }
@@ -854,8 +840,7 @@ trait HandlesDeliveryReviewActions
     if ($recipients === []) {
       return 0;
     }
-    // Una revisión eliminada ya no abre: el correo va sin botón.
-    $reviewUrl = $deleted ? '' : self::signedDeliveryReviewPublicUrl($reviewId);
+    $reviewUrl = self::signedDeliveryReviewPublicUrl($reviewId);
     $ticketLabel = trim((string) ($ticket['id_ticket'] ?? '')) ?: (string) ($ticket['_ID'] ?? '');
     $contract = trim((string) ($review['contrato'] ?? ''));
     $address = trim((string) ($review['direccion'] ?? ''));
@@ -883,7 +868,7 @@ trait HandlesDeliveryReviewActions
         'internal_action' => $event,
         'internal_cc' => $copies,
         'destination_name' => $name,
-        'dedupe_key' => $event . ':' . $reviewId . ':' . ($created ? '' : (string) ($review['cct_modified'] ?? time()) . ':') . $role . ':' . strtolower((string) $recipient['email']),
+        'dedupe_key' => $event . ':' . $reviewId . ':' . $role . ':' . strtolower((string) $recipient['email']),
         'payload' => ['review_url' => $reviewUrl, 'reply_to' => (string) ($actor['email'] ?? '')],
         'meta' => [
           'event' => $event,

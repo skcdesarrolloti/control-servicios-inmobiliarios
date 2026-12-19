@@ -423,7 +423,7 @@ $position = array_search('Inventario del inmueble 2', $labels, true);
 $assert($position !== false && $labels[$position - 1] === 'Inventario del inmueble', 'Orden de los anexos: ' . implode(', ', $labels));
 $assert(str_contains($annexes[$position]['url'], 'inventario.php?numero=7&expires=') && str_contains($annexes[$position]['url'], '&sig='), 'El adicional va firmado.');
 
-$assert(array_values(array_unique($app->notified)) === ["inventario_creado", "inventario_actualizado", "inventario_eliminado"], "Avisa al crear, editar y eliminar: " . json_encode($app->notified));
+$assert(array_values(array_unique($app->notified)) === ["inventario_creado"], "Solo avisa al registrar (editar y eliminar quedan en el historial): " . json_encode($app->notified));
 // «+ Otros» del inventario: al guardar, lo nuevo que sigue en el inventario se agrega al glosario del espacio, bien escrito.
 $salaGlossary = (int) InventorySchema::sections()['sala']['glossary'];
 $db->pdo()->exec('CREATE TABLE IF NOT EXISTS wp_jet_post_types (id INTEGER PRIMARY KEY, slug TEXT, status TEXT, labels TEXT, args TEXT, meta_fields TEXT)');

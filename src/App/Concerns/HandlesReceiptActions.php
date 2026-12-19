@@ -616,8 +616,6 @@ trait HandlesReceiptActions
       error_log('[revision-recibo] update #' . $reviewId . ': ' . $error->getMessage());
       throw new \DomainException('No fue posible guardar los cambios de la revisión.');
     }
-    $saved = $this->db->getRow("SELECT * FROM `{$reviews}` WHERE `_ID` = ? LIMIT 1", [$reviewId]) ?: $row;
-    $this->receiptNotify('revision_recibo_actualizada', $saved, $context['ticket'], $this->ticketCompletionActor(), 'editó la revisión antes de la desocupación #' . $reviewId, '', [['url' => ReceiptLinks::signed(ReceiptLinks::REVIEW, $reviewId), 'label' => 'Ver revisión']], 'Revisión antes de la desocupación #' . $reviewId . ' editada');
     $sent = trim((string) ($act['estado_firma'] ?? '')) === DeliverySignature::SENT;
     return ['message' => 'Revisión #' . $reviewId . ' actualizada.' . ($sent ? ' Su acta ya estaba enviada a firma: usa Reenviar para que el arrendatario vea los cambios.' : ''), 'review_id' => (string) $reviewId];
   }
@@ -837,7 +835,6 @@ trait HandlesReceiptActions
       throw new \DomainException('No fue posible guardar los cambios del acta de recibo.');
     }
     $saved = $this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$actId]) ?: $row;
-    $this->receiptNotify('acta_recibo_actualizada', $saved, $context['ticket'], $this->ticketCompletionActor(), 'editó el acta de recibo #' . $actId, '', [['url' => ReceiptLinks::signed(ReceiptLinks::ACT, $actId), 'label' => 'Ver acta de recibo']], 'Acta de recibo #' . $actId . ' editada');
     $sent = trim((string) ($saved['estado_firma'] ?? '')) === DeliverySignature::SENT;
     return ['message' => 'Acta de recibo #' . $actId . ' actualizada.' . ($sent ? ' Ya estaba enviada a firma: usa Reenviar para que el arrendatario vea los cambios.' : ''), 'review_id' => (string) $actId];
   }

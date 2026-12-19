@@ -257,7 +257,9 @@ $assert($call('deliveryReviewContext', 11106)['reviews'] === [] && (new \SCM\Mod
 $assert($db->getVar('SELECT id_revision_entrega FROM wp_jet_cct_inventario WHERE _ID = 30') === '' && $db->getVar('SELECT id_rev_entrega FROM wp_jet_cct_reportes_administrativos WHERE _ID = 40') === '', 'Eliminar debe desvincular la revisión del inventario y su reporte.');
 $assert((int) $db->getVar("SELECT COUNT(*) FROM wp_jet_cct_historial_del_inmueble WHERE observacion LIKE 'Se eliminó la revisión de entrega%'") === 1, 'Eliminar debe dejar historial del inmueble.');
 $events = array_keys($call('internalNotificationActionCatalog')['entregas']['items'] ?? []);
-$assert(in_array('revision_entrega_eliminada', $events, true), 'Falta el evento "Revisión antes de la ocupación eliminada" en Notificaciones internas.');
+$assert($events === ['revision_entrega_creada', 'inventario_creado', 'inventario_enviado_firma', 'inventario_firmado', 'acta_entrega_creada', 'acta_entrega_enviada_firma', 'acta_entrega_firmada'], 'Entregas: solo registrado, enviado a firma y firmado por documento: ' . json_encode($events));
+$receiptEvents = array_keys($call('internalNotificationActionCatalog')['recibos']['items'] ?? []);
+$assert($receiptEvents === ['contrato_recibo_automatico', 'contrato_recibo_manual', 'revision_recibo_creada', 'acta_revision_enviada_firma', 'acta_revision_firmada', 'acta_recibo_creada', 'acta_recibo_enviada_firma', 'acta_recibo_firmada'], 'Recibos: solo creación del caso, registrado, enviado a firma y firmado: ' . json_encode($receiptEvents));
 $assert($ticket['id_revision_entrega'] === '' && $ticket['estado_rev_entrega'] === 'No' && $contract['id_revision_entrega'] === '' && $meta('id_revision_entrega') === '', 'Eliminar debe desvincular la revisión del caso, contrato e inmueble.');
 $assert((int) $db->getVar("SELECT COUNT(*) FROM wp_jet_cct_historial_del_ticket WHERE respuesta LIKE '%Se eliminó la revisión antes de la ocupación%'") === 1, 'Eliminar debe dejar trazabilidad.');
 // Después de eliminar se puede registrar una nueva revisión en el caso.

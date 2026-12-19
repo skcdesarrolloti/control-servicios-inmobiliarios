@@ -83,8 +83,7 @@ puede registrar una nueva revisión en el caso.
 ## Notificaciones y permisos
 
 - **Configuración → Notificaciones internas → Entregas de inmuebles**: *Revisión antes de la ocupación registrada*
-  (también avisa a quien la registró), *Revisión antes de la ocupación editada* y *Revisión antes de la ocupación
-  eliminada* (sin botón, porque ya no abre). Correos en cola, sin destinatarios fijos.
+  (también avisa a quien la registró). Editarla o eliminarla no avisa: queda en el historial del caso. Correos en cola, sin destinatarios fijos.
 - Permiso **Gestionar revisión antes de la ocupación (casos de entrega)** (`delivery_review_manage`). Hasta guardar la
   configuración de permisos lo tienen todos los cargos; sin el permiso solo se ve el informe.
 

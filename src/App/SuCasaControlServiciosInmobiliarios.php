@@ -805,29 +805,9 @@ final class SuCasaControlServiciosInmobiliarios
             'description' => 'Cuando se registra la revisión antes de la ocupación de un caso de entrega desde el panel. También se avisa a quien la registró. No se envía a firma.',
             'channel' => 'Email interno en cola',
           ],
-          'revision_entrega_actualizada' => [
-            'label' => '1 · Revisión antes de la ocupación editada',
-            'description' => 'Cuando se edita una revisión antes de la ocupación ya registrada.',
-            'channel' => 'Email interno en cola',
-          ],
-          'revision_entrega_eliminada' => [
-            'label' => '1 · Revisión antes de la ocupación eliminada',
-            'description' => 'Cuando se elimina la revisión antes de la ocupación. Se conserva en la papelera y se desvincula del caso, el contrato y el inventario.',
-            'channel' => 'Email interno en cola',
-          ],
           'inventario_creado' => [
             'label' => '2 · Inventario registrado',
             'description' => 'Cuando se guarda un inventario desde un caso de entrega (o el inventario anterior desde un caso de recibo). Incluye el cobro administrativo, si lo hubo. Guardarlo no lo envía a firma: eso es «Inventario enviado a firma».',
-            'channel' => 'Email interno en cola',
-          ],
-          'inventario_actualizado' => [
-            'label' => '2 · Inventario editado',
-            'description' => 'Cuando se edita un inventario ya registrado, desde el caso o desde Proceso de entrega.',
-            'channel' => 'Email interno en cola',
-          ],
-          'inventario_eliminado' => [
-            'label' => '2 · Inventario eliminado',
-            'description' => 'Cuando se elimina un inventario y, si no estaba exportado ni pagado, su reporte administrativo.',
             'channel' => 'Email interno en cola',
           ],
           'inventario_enviado_firma' => [
@@ -844,11 +824,6 @@ final class SuCasaControlServiciosInmobiliarios
             'label' => '5 · Acta de entrega registrada (inmueble entregado)',
             'description' => 'Cuando se registra el acta de entrega: el caso se cierra como Entregado, el inmueble queda Arrendado y se genera el cobro de la entrega. Cada funcionario recibe el correo y, si tiene celular, un WhatsApp. Al guardarla se envía sola a firma: ese envío avisa en «Acta de entrega enviada a firma». Además, el consultor de entrega del caso recibe siempre su aviso por correo y WhatsApp (no hace falta agregarlo aquí).',
             'channel' => 'Correo y WhatsApp en cola',
-          ],
-          'acta_entrega_actualizada' => [
-            'label' => '5 · Acta de entrega editada',
-            'description' => 'Cuando se edita un acta de entrega ya registrada.',
-            'channel' => 'Email interno en cola',
           ],
           'acta_entrega_enviada_firma' => [
             'label' => '6 · Acta de entrega enviada a firma',
@@ -880,11 +855,6 @@ final class SuCasaControlServiciosInmobiliarios
             'description' => 'Cuando se guarda la revisión antes de la desocupación (con su cobro administrativo). Al guardarla se crea su acta de revisión y se envía sola a firma al arrendatario: ese envío avisa en «Acta de revisión enviada a firma».',
             'channel' => 'Email interno en cola',
           ],
-          'revision_recibo_actualizada' => [
-            'label' => '2 · Revisión antes de la desocupación editada',
-            'description' => 'Cuando se edita una revisión antes de la desocupación ya registrada.',
-            'channel' => 'Email interno en cola',
-          ],
           'acta_revision_enviada_firma' => [
             'label' => '3 · Acta de revisión enviada a firma',
             'description' => 'Cuando el acta de la revisión antes de la desocupación sale a firma del arrendatario (o su delegado): sola al registrar la revisión, o al reenviarla o cambiar el firmante. Dice a quién se envió y por qué medio. Todavía no está firmada.',
@@ -899,11 +869,6 @@ final class SuCasaControlServiciosInmobiliarios
             'label' => '5 · Acta de recibo registrada (inmueble recibido)',
             'description' => 'Cuando se registra el acta de recibo (o el recibo con la aseguradora): el caso se cierra como Recibido, el contrato queda Recibido, el inmueble queda Por publicar en el panel comercial y se genera el cobro del recibo. Cada funcionario recibe el correo y, si tiene celular, un WhatsApp. Al guardarla se envía sola a firma: ese envío avisa en «Acta de recibo enviada a firma».',
             'channel' => 'Correo y WhatsApp en cola',
-          ],
-          'acta_recibo_actualizada' => [
-            'label' => '5 · Acta de recibo editada',
-            'description' => 'Cuando se edita un acta de recibo ya registrada.',
-            'channel' => 'Email interno en cola',
           ],
           'acta_recibo_enviada_firma' => [
             'label' => '6 · Acta de recibo enviada a firma',

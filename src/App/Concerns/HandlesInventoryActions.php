@@ -514,7 +514,6 @@ trait HandlesInventoryActions
     }
     $this->inventoryClearDraft($ticketId, $inventoryId);
     $this->inventoryLearnOptions();
-    $this->inventoryNotify('inventario_actualizado', $inventoryId, ['cct_modified' => $nowSql] + $columns + $row, (array) $context['ticket'], $actor, $reportNote);
     return ['message' => 'Inventario #' . $inventoryId . ' actualizado.' . $reportNote, 'review_id' => (string) $inventoryId];
   }
 
@@ -625,12 +624,11 @@ trait HandlesInventoryActions
       throw new \DomainException('No fue posible eliminar el inventario.');
     }
     $this->inventoryClearDraft($ticketId, $inventoryId);
-    $this->inventoryNotify('inventario_eliminado', $inventoryId, $row, (array) $context['ticket'], $actor, $note);
     return ['message' => 'Inventario #' . $inventoryId . ' eliminado.' . $note];
   }
 
   /**
-   * Correos de Notificaciones internas → Entregas (inventario registrado, editado o eliminado). Solo a los funcionarios
+   * Correos de Notificaciones internas → Entregas (inventario registrado; editarlo o eliminarlo no avisa: queda en el historial). Solo a los funcionarios
    * configurados en el evento; sin destinatarios no se envía nada. Un fallo aquí no deshace lo guardado.
    *
    * @param array<string,mixed> $inventory @param array<string,mixed> $ticket @param array<string,mixed> $actor
@@ -645,12 +643,7 @@ trait HandlesInventoryActions
       if ($recipients === []) {
         return 0;
       }
-      $labels = [
-        'inventario_creado' => ['registró', 'registrado'],
-        'inventario_actualizado' => ['editó', 'editado'],
-        'inventario_eliminado' => ['eliminó', 'eliminado'],
-      ];
-      [$verb, $participle] = $labels[$event] ?? ['actualizó', 'actualizado'];
+      [$verb, $participle] = ['registró', 'registrado'];
       $text = static fn(string $key): string => trim((string) ($inventory[$key] ?? ''));
       $ticketLabel = trim((string) ($ticket['id_ticket'] ?? '')) ?: (string) ($ticket['_ID'] ?? '');
       $contract = $text('contrato');
@@ -663,8 +656,7 @@ trait HandlesInventoryActions
         . ($text('cantidad_pisos') !== '' ? ' · <b>Pisos:</b> ' . $e($text('cantidad_pisos')) : '')
         . ($text('arrendatario') !== '' ? '<br><b>Arrendatario:</b> ' . $e($text('arrendatario')) : '')
         . (trim($note) !== '' ? '<br><b>Cobro:</b> ' . $e(trim($note)) : '') . '</p>';
-      // Un inventario eliminado ya no abre: el correo va sin botón.
-      $url = $event === 'inventario_eliminado' ? '' : self::signedInventoryPublicUrl($inventoryId);
+      $url = self::signedInventoryPublicUrl($inventoryId);
       $queue = new \SCM\Support\EmailQueue($this->db);
       $queued = 0;
       foreach ($recipients as $recipient) {
@@ -680,7 +672,7 @@ trait HandlesInventoryActions
           'internal_action' => $event,
           'internal_cc' => $copies,
           'destination_name' => $name,
-          'dedupe_key' => $event . ':' . $inventoryId . ':' . ($event === 'inventario_actualizado' ? $text('cct_modified') . ':' : '') . $role . ':' . strtolower((string) $recipient['email']),
+          'dedupe_key' => $event . ':' . $inventoryId . ':' . $role . ':' . strtolower((string) $recipient['email']),
           'payload' => ['inventory_url' => $url, 'reply_to' => (string) ($actor['email'] ?? '')],
           'meta' => ['event' => $event, 'role' => $role, 'id_inventario' => $inventoryId, 'id_ticket' => $ticketLabel, 'contrato' => $contract, 'actor' => $actorName],
         ]);

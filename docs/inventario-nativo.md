@@ -80,7 +80,7 @@ El estado viaja como un solo JSON: un inventario amoblado supera `max_input_vars
 ## Notificaciones
 
 **Configuración → Notificaciones internas → Entregas de inmuebles**: *Inventario registrado* (con el cobro generado),
-*Inventario editado* e *Inventario eliminado*. Solo a los funcionarios configurados, en cola; sin destinatarios no se envía nada.
+*Inventario enviado a firma* e *Inventario firmado*. Editarlo o eliminarlo no avisa: queda en el historial del caso. Solo a los funcionarios configurados, en cola; sin destinatarios no se envía nada.
 
 ## Formulario
 
