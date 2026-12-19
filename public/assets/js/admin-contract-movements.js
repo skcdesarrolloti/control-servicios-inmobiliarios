@@ -594,7 +594,9 @@
 
       html += renderMovementSummary(all, year, isOcup);
 
-      state.detailEvents = shown.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+      // Un mes: lo más reciente primero. Mes a mes (año entero): de enero a diciembre, como el resumen.
+      var ascending = groupedDetail() ? 1 : -1;
+      state.detailEvents = shown.slice().sort(function (a, b) { return a.date < b.date ? -ascending : a.date > b.date ? ascending : 0; });
       state.detailKind = kind;
       html += card("Detalle de " + noun + " · " + periodLabel, '<div data-scm-cm-detail></div>', "is-wide",
         '<div class="scm-cm-detail-tools">' +
@@ -658,8 +660,11 @@
         columns.map(function (column) { return '<th class="is-num"' + (column.hint ? ' title="' + esc(column.hint) + '"' : "") + ">" + esc(column.label) + "</th>"; }).join("") +
         "</tr></thead><tbody>" + body + "</tbody><tfoot><tr><td>Total</td>" +
         columns.map(function (column) { return '<td class="is-num">' + column.cell(shown) + "</td>"; }).join("") + "</tr></tfoot></table></div>";
-      return card((year ? "Resumen por mes · " + year : "Resumen por año") + (title ? " · " + title : ""), table, "is-wide",
-        '<p class="scm-cm-hint">Toca un ' + (year ? "mes" : "año") + " para ver su detalle" + (firstHint ? " · " + esc(firstHint) : "") + "</p>");
+      // Acordeón cerrado: lo principal es el detalle mes a mes; el resumen se abre si se quiere (y se recuerda abierto).
+      return '<details class="scm-cm-card is-wide scm-cm-accordion" data-scm-cm-summary' + (state.summaryOpen ? " open" : "") + "><summary><h2>" +
+        esc((year ? "Resumen por mes · " + year : "Resumen por año") + (title ? " · " + title : "")) + '</h2><span class="scm-cm-summary-aside"><span class="scm-cm-hint">Toca un ' +
+        (year ? "mes" : "año") + " para ver su detalle" + (firstHint ? " · " + esc(firstHint) : "") + '</span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></span></summary>' +
+        table + "</details>";
     }
 
     // Celdas del resumen: cero y $0 en gris para que resalten los meses con movimiento.
@@ -828,12 +833,16 @@
       return name + (row.creado ? " (creado el " + formatDate(row.creado) + ")" : "");
     }
 
-    function deliveryTableHtml(slice, events) {
-      var rows = events.map(function (event) { return event.row; });
+    // Columnas de cada detalle: encabezado, una fila por contrato y cuántas columnas van antes y después de los valores
+    // (canon, administración y total), para armar las filas de total del mes y del periodo.
+    function deliverySpec() {
       var today = todayIso();
-      return '<div class="scm-cm-table-wrap"><table class="scm-cm-table scm-cm-detail"><thead><tr><th>Entrega prevista</th><th>Origen de la fecha</th><th>Contrato</th><th>Inmueble</th><th>Dirección</th><th>Arrendatario</th><th>Tipo</th><th>Destinación</th><th>Funcionario</th>' +
-        '<th class="is-num">Canon</th><th class="is-num">Administración</th><th class="is-num">Total</th></tr></thead><tbody>' +
-        slice.map(function (event) {
+      return {
+        head: '<th>Entrega prevista</th><th>Origen de la fecha</th><th>Contrato</th><th>Inmueble</th><th>Dirección</th><th>Arrendatario</th><th>Tipo</th><th>Destinación</th><th>Funcionario</th>' +
+          '<th class="is-num">Canon</th><th class="is-num">Administración</th><th class="is-num">Total</th>',
+        lead: 9,
+        trailing: 0,
+        row: function (event) {
           var row = event.row;
           var late = row.fecha < today ? '<small class="scm-cm-source is-bad">Atrasada · sigue Por entregar</small>' : "";
           return "<tr><td>" + esc(formatDate(row.fecha)) + late + "</td><td>" + esc(row.fuente || "—") + (row.cierre ? '<small class="scm-cm-source">Hoja de cierre #' + esc(row.cierre) + "</small>" : "") +
@@ -841,8 +850,8 @@
             '</td><td class="is-address">' + esc(row.direccion) + (row.copropiedad ? '<small class="scm-cm-source">Copropiedad · ' + esc(row.copropiedad) + "</small>" : "") +
             '</td><td class="is-name">' + esc(row.arrendatario) + "</td><td>" + esc(row.tipo || "—") + "</td><td>" + esc(row.destinacion || "—") + "</td><td>" + esc(row.funcionarioNombre || "—") +
             '</td><td class="is-num">' + esc(money(row.canon)) + '</td><td class="is-num">' + (row.admin ? esc(money(row.admin)) : '<span class="scm-cm-muted">No aplica</span>') + '</td><td class="is-num is-total">' + esc(money((row.canon || 0) + (row.admin || 0))) + "</td></tr>";
-        }).join("") +
-        '</tbody><tfoot><tr><td colspan="9">Total · ' + esc(num(rows.length) + (rows.length === 1 ? " contrato" : " contratos")) + '</td><td class="is-num">' + esc(money(sumOf(rows, "canon"))) + '</td><td class="is-num">' + esc(money(sumOf(rows, "admin"))) + '</td><td class="is-num is-total">' + esc(money(sumOf(rows, "canon") + sumOf(rows, "admin"))) + "</td></tr></tfoot></table></div>";
+        },
+      };
     }
 
     // Origen de la fecha (aviso, recibo o carta) y las demás fuentes del mismo contrato como apoyo.
@@ -855,12 +864,14 @@
         (others.length ? '<small class="scm-cm-source">También: ' + esc(others.join(" · ")) + "</small>" : "");
     }
 
-    function endingTableHtml(slice, events) {
-      var rows = events.map(function (event) { return event.row; });
+    function endingSpec() {
       var today = todayIso();
-      return '<div class="scm-cm-table-wrap"><table class="scm-cm-table scm-cm-detail"><thead><tr><th>Fecha de salida</th><th>Origen</th><th>Contrato</th><th>Inmueble</th><th>Dirección</th><th>Arrendatario</th><th>Tipo</th><th>Destinación</th><th>Funcionario</th>' +
-        '<th class="is-num">Canon</th><th class="is-num">Administración</th><th class="is-num">Total</th></tr></thead><tbody>' +
-        slice.map(function (event) {
+      return {
+        head: '<th>Fecha de salida</th><th>Origen</th><th>Contrato</th><th>Inmueble</th><th>Dirección</th><th>Arrendatario</th><th>Tipo</th><th>Destinación</th><th>Funcionario</th>' +
+          '<th class="is-num">Canon</th><th class="is-num">Administración</th><th class="is-num">Total</th>',
+        lead: 9,
+        trailing: 0,
+        row: function (event) {
           var row = event.row;
           var late = row.fin < today ? '<small class="scm-cm-source is-bad">' + (row.salida ? "Fecha vencida sin recibir" : "Vencido sin aviso · revisar prórroga") + "</small>" : "";
           return '<tr' + (row.salida && row.copropiedad ? ' class="is-coprop"' : "") + "><td>" + esc(formatDate(row.fin)) + late +
@@ -868,8 +879,8 @@
             '</td><td class="is-address">' + esc(row.direccion) + (row.copropiedad ? (row.salida ? '<span class="scm-cm-badge is-coprop">Copropiedad · ' + esc(row.copropiedad) + "</span>" : '<small class="scm-cm-source">Copropiedad · ' + esc(row.copropiedad) + "</small>") : "") +
             '</td><td class="is-name">' + esc(row.arrendatario) + "</td><td>" + esc(row.tipo || "—") + "</td><td>" + esc(row.destinacion || "—") + "</td><td>" + esc(row.funcionarioNombre || "—") +
             '</td><td class="is-num">' + esc(money(row.canon)) + '</td><td class="is-num">' + (row.admin ? esc(money(row.admin)) : '<span class="scm-cm-muted">No aplica</span>') + '</td><td class="is-num is-total">' + esc(money((row.canon || 0) + (row.admin || 0))) + "</td></tr>";
-        }).join("") +
-        '</tbody><tfoot><tr><td colspan="9">Total · ' + esc(num(rows.length) + (rows.length === 1 ? " contrato" : " contratos")) + '</td><td class="is-num">' + esc(money(sumOf(rows, "canon"))) + '</td><td class="is-num">' + esc(money(sumOf(rows, "admin"))) + '</td><td class="is-num is-total">' + esc(money(sumOf(rows, "canon") + sumOf(rows, "admin"))) + "</td></tr></tfoot></table></div>";
+        },
+      };
     }
 
     function renderIncreases() {
@@ -936,61 +947,103 @@
         '<span class="material-symbols-outlined" aria-hidden="true">edit</span></button>';
     }
 
+    function movementSpec(isDesoc) {
+      return {
+        head: (isDesoc ? "<th>Fecha recibo</th><th>Fin contrato</th>" : "<th>Fecha entrega</th>") +
+          '<th>Contrato</th><th>Inmueble</th><th>Dirección</th><th>Arrendatario</th><th>Tipo</th><th>Destinación</th><th>Funcionario</th>' +
+          '<th class="is-num">Duración</th>' + (isDesoc ? '<th class="is-num">Permanencia</th>' : '<th class="is-num">Días de gracia</th>') +
+          '<th class="is-num" title="Derechos inmobiliarios">% Derechos</th><th class="is-num" title="Tasa de administración">% Admin.</th>' +
+          '<th class="is-num">Canon</th><th class="is-num">Administración</th><th class="is-num">Total</th>' + (isDesoc ? "" : "<th>Estado actual</th>") + "<th>Estado SIMI</th><th>Observaciones SIMI</th>",
+        lead: isDesoc ? 13 : 12,
+        trailing: isDesoc ? 2 : 3,
+        row: function (event) {
+          var row = event.row;
+          // Si falta la fecha propia del evento, se contó con la fecha de respaldo (inicio o fin del contrato).
+          var first = isDesoc ? row.recibo : row.entrega;
+          var firstCell = first ? esc(formatDate(first))
+            : esc(formatDate(event.date)) + '<small class="scm-cm-source">' + (isDesoc ? "fin del contrato" : "inicio del contrato") + "</small>";
+          var dates = "<td>" + firstCell + "</td>" + (isDesoc ? "<td>" + (row.fin ? esc(formatDate(row.fin)) : '<span class="scm-cm-muted">—</span>') + "</td>" : "");
+          return "<tr>" + dates + "<td>" + esc(row.contrato) +
+            "</td><td>" + esc(row.inmueble) + '</td><td class="is-address">' + esc(row.direccion) + '</td><td class="is-name">' + esc(row.arrendatario) + "</td><td>" +
+            esc(row.tipo || "—") + "</td><td>" + esc(row.destinacion || "—") + "</td><td>" + esc(row.funcionarioNombre || "—") + '</td><td class="is-num">' + (row.meses ? esc(row.meses + " meses") : "—") + "</td>" +
+            (isDesoc
+              ? '<td class="is-num">' + (row.permanencia == null ? "—" : esc(num(row.permanencia) + " meses")) + "</td>"
+              : '<td class="is-num">' + graceCell(row) + "</td>") +
+            '<td class="is-num">' + (row.derechos == null ? '<span class="scm-cm-muted">—</span>' : esc(percent(row.derechos))) + "</td>" +
+            '<td class="is-num">' + (row.tasa_admin == null ? '<span class="scm-cm-muted">—</span>' : esc(percent(row.tasa_admin))) + "</td>" +
+            '<td class="is-num">' + esc(money(row.canon)) + '</td><td class="is-num">' + (row.admin ? esc(money(row.admin)) : '<span class="scm-cm-muted">No aplica</span>') + "</td>" +
+            '<td class="is-num is-total">' + esc(money((row.canon || 0) + (row.admin || 0))) + "</td>" +
+            (isDesoc ? "" : '<td><span class="scm-cm-badge is-' + row.estado + '">' + esc(STATE_LABELS[row.estado] || row.estado) + "</span></td>") +
+            "<td>" + simiCell(row) + '</td><td class="is-simi-obs"' + (row.obs_simi ? ' title="' + esc(row.obs_simi) + '"' : "") + ">" +
+            (row.obs_simi ? esc(row.obs_simi) : '<span class="scm-cm-muted">—</span>') + "</td></tr>";
+        },
+      };
+    }
+
+    // Celdas de una fila de total: cantidad de contratos y suma de canon, administración y total.
+    function totalCells(spec, events, label) {
+      var rows = events.map(function (event) { return event.row; });
+      var canon = sumOf(rows, "canon");
+      var admin = sumOf(rows, "admin");
+      return '<td colspan="' + spec.lead + '"><span class="scm-cm-sticky-label">' + esc(label + " · " + num(rows.length) + (rows.length === 1 ? " contrato" : " contratos")) + '</span></td><td class="is-num">' + esc(money(canon)) +
+        '</td><td class="is-num">' + esc(money(admin)) + '</td><td class="is-num is-total">' + esc(money(canon + admin)) + "</td>" + new Array(spec.trailing + 1).join("<td></td>");
+    }
+
+    // Ocupaciones y Desocupaciones (realizadas y pendientes) sin un mes elegido: el detalle va mes a mes.
+    function groupedDetail() {
+      return !state.month && !!PARTS[VIEWS[state.view].part];
+    }
+
+    // Detalle de un mes: página a página. Del año entero (o de todos los años): mes a mes en la misma tabla, cada mes con su
+    // franja y su fila de total, y al final el total del periodo; así las columnas quedan alineadas entre meses.
+    function detailTableHtml(spec, events) {
+      var columns = (spec.head.match(/<th[\s>]/g) || []).length;
+      var body;
+      var pages = 1;
+      var grandLabel = "Total";
+      if (groupedDetail()) {
+        var groups = [];
+        var byMonth = {};
+        events.forEach(function (event) {
+          var key = String(event.date || "").slice(0, 7);
+          if (!byMonth[key]) {
+            byMonth[key] = { label: key ? MONTHS_LONG[Number(key.slice(5, 7)) - 1] + " " + key.slice(0, 4) : "Sin fecha", events: [] };
+            groups.push(byMonth[key]);
+          }
+          byMonth[key].events.push(event);
+        });
+        body = groups.map(function (group) {
+          return '<tr class="scm-cm-group"><th colspan="' + columns + '" scope="rowgroup"><span class="scm-cm-sticky-label">' + esc(group.label) +
+            "<span>" + esc(num(group.events.length) + (group.events.length === 1 ? " contrato" : " contratos")) + "</span></span></th></tr>" +
+            group.events.map(spec.row).join("") + '<tr class="scm-cm-subtotal">' + totalCells(spec, group.events, "Total " + group.label) + "</tr>";
+        }).join("");
+        grandLabel = selectedYear() ? "Total " + selectedYear() : "Total general";
+      } else {
+        pages = Math.max(1, Math.ceil(events.length / PAGE_SIZE));
+        state.page = Math.min(Math.max(1, state.page), pages);
+        body = events.slice((state.page - 1) * PAGE_SIZE, state.page * PAGE_SIZE).map(spec.row).join("");
+      }
+      // La fila final suma todos los contratos filtrados, no solo los de la página.
+      return '<div class="scm-cm-table-wrap"><table class="scm-cm-table scm-cm-detail' + (pages === 1 && groupedDetail() ? " is-grouped" : "") + '"><thead><tr>' + spec.head + "</tr></thead><tbody>" + body +
+        "</tbody><tfoot><tr>" + totalCells(spec, events, grandLabel) + "</tr></tfoot></table></div>" + pagerHtml(events.length, pages);
+    }
+
     function renderDetail() {
       var holder = content.querySelector("[data-scm-cm-detail]");
       if (!holder) return;
       var events = visibleEvents();
-      var pages = Math.max(1, Math.ceil(events.length / PAGE_SIZE));
-      state.page = Math.min(Math.max(1, state.page), pages);
-      var slice = events.slice((state.page - 1) * PAGE_SIZE, state.page * PAGE_SIZE);
-      if (!slice.length) {
+      if (!events.length) {
         holder.innerHTML = '<div class="scm-cm-empty">' + (state.simi ? "Ningún contrato coincide con el filtro de auditoría SIMI." : state.detailKind === "ending" ? "Ningún contrato termina en este periodo con estos filtros." : state.detailKind === "delivery" ? "No hay contratos por entregar en este periodo con estos filtros." : state.detailKind === "increase" ? "No hay aumentos en este periodo con estos filtros." : "No hay movimientos en este periodo.") + "</div>";
         return;
       }
-      var tables = { ending: endingTableHtml, increase: increaseTableHtml, delivery: deliveryTableHtml };
-      if (tables[state.detailKind]) {
-        holder.innerHTML = tables[state.detailKind](slice, events) + pagerHtml(events.length, pages);
+      if (state.detailKind === "increase") {
+        var pages = Math.max(1, Math.ceil(events.length / PAGE_SIZE));
+        state.page = Math.min(Math.max(1, state.page), pages);
+        holder.innerHTML = increaseTableHtml(events.slice((state.page - 1) * PAGE_SIZE, state.page * PAGE_SIZE), events) + pagerHtml(events.length, pages);
         return;
       }
-      var isDesoc = state.detailKind === "desoc";
-      var html = '<div class="scm-cm-table-wrap"><table class="scm-cm-table scm-cm-detail"><thead><tr>' +
-        (isDesoc ? "<th>Fecha recibo</th><th>Fin contrato</th>" : "<th>Fecha entrega</th>") +
-        '<th>Contrato</th><th>Inmueble</th><th>Dirección</th><th>Arrendatario</th><th>Tipo</th><th>Destinación</th><th>Funcionario</th>' +
-        '<th class="is-num">Duración</th>' + (isDesoc ? '<th class="is-num">Permanencia</th>' : '<th class="is-num">Días de gracia</th>') +
-        '<th class="is-num" title="Derechos inmobiliarios">% Derechos</th><th class="is-num" title="Tasa de administración">% Admin.</th>' +
-        '<th class="is-num">Canon</th><th class="is-num">Administración</th><th class="is-num">Total</th>' + (isDesoc ? "" : "<th>Estado actual</th>") + "<th>Estado SIMI</th><th>Observaciones SIMI</th></tr></thead><tbody>";
-      html += slice.map(function (event) {
-        var row = event.row;
-        // Si falta la fecha propia del evento, se contó con la fecha de respaldo (inicio o fin del contrato).
-        var first = isDesoc ? row.recibo : row.entrega;
-        var firstCell = first ? esc(formatDate(first))
-          : esc(formatDate(event.date)) + '<small class="scm-cm-source">' + (isDesoc ? "fin del contrato" : "inicio del contrato") + "</small>";
-        var dates = "<td>" + firstCell + "</td>" + (isDesoc ? "<td>" + (row.fin ? esc(formatDate(row.fin)) : '<span class="scm-cm-muted">—</span>') + "</td>" : "");
-        return "<tr>" + dates + "<td>" + esc(row.contrato) +
-          "</td><td>" + esc(row.inmueble) + '</td><td class="is-address">' + esc(row.direccion) + '</td><td class="is-name">' + esc(row.arrendatario) + "</td><td>" +
-          esc(row.tipo || "—") + "</td><td>" + esc(row.destinacion || "—") + "</td><td>" + esc(row.funcionarioNombre || "—") + '</td><td class="is-num">' + (row.meses ? esc(row.meses + " meses") : "—") + "</td>" +
-          (isDesoc
-            ? '<td class="is-num">' + (row.permanencia == null ? "—" : esc(num(row.permanencia) + " meses")) + "</td>"
-            : '<td class="is-num">' + graceCell(row) + "</td>") +
-          '<td class="is-num">' + (row.derechos == null ? '<span class="scm-cm-muted">—</span>' : esc(percent(row.derechos))) + "</td>" +
-          '<td class="is-num">' + (row.tasa_admin == null ? '<span class="scm-cm-muted">—</span>' : esc(percent(row.tasa_admin))) + "</td>" +
-          '<td class="is-num">' + esc(money(row.canon)) + '</td><td class="is-num">' + (row.admin ? esc(money(row.admin)) : '<span class="scm-cm-muted">No aplica</span>') + "</td>" +
-          '<td class="is-num is-total">' + esc(money((row.canon || 0) + (row.admin || 0))) + "</td>" +
-          (isDesoc ? "" : '<td><span class="scm-cm-badge is-' + row.estado + '">' + esc(STATE_LABELS[row.estado] || row.estado) + "</span></td>") +
-          "<td>" + simiCell(row) + '</td><td class="is-simi-obs"' + (row.obs_simi ? ' title="' + esc(row.obs_simi) + '"' : "") + ">" +
-          (row.obs_simi ? esc(row.obs_simi) : '<span class="scm-cm-muted">—</span>') + "</td></tr>";
-      }).join("");
-      // La fila de totales suma todos los contratos filtrados, no solo los de la página.
-      var sumCanon = 0;
-      var sumAdmin = 0;
-      events.forEach(function (event) {
-        sumCanon += event.row.canon || 0;
-        sumAdmin += event.row.admin || 0;
-      });
-      html += '</tbody><tfoot><tr><td colspan="' + (isDesoc ? 13 : 12) + '">Total · ' + esc(num(events.length) + (events.length === 1 ? " contrato" : " contratos")) +
-        '</td><td class="is-num">' + esc(money(sumCanon)) + '</td><td class="is-num">' + esc(money(sumAdmin)) + '</td><td class="is-num is-total">' + esc(money(sumCanon + sumAdmin)) +
-        "</td>" + (isDesoc ? "" : "<td></td>") + "<td></td><td></td></tr></tfoot></table></div>";
-      holder.innerHTML = html + pagerHtml(events.length, pages);
+      var spec = state.detailKind === "ending" ? endingSpec() : state.detailKind === "delivery" ? deliverySpec() : movementSpec(state.detailKind === "desoc");
+      holder.innerHTML = detailTableHtml(spec, events);
     }
 
     function graceCell(row) {
@@ -1228,6 +1281,39 @@
         }).join("") + "</tbody></table></div>";
     }
 
+    // Excel del detalle mes a mes: tras los contratos de cada mes, su fila de total; al final, el total del periodo.
+    // Una fila por contrato en el mismo orden que el detalle; se suman las columnas Canon, Administracion y Total.
+    function withMonthTotals(lines, events) {
+      var header = lines[0];
+      var sums = ["Canon", "Administracion", "Total"].map(function (title) { return header.indexOf(title); }).filter(function (index) { return index !== -1; });
+      var totalLine = function (label, group) {
+        var line = header.map(function () { return ""; });
+        line[0] = label + " · " + group.length + (group.length === 1 ? " contrato" : " contratos");
+        sums.forEach(function (index) { line[index] = group.reduce(function (sum, item) { return sum + (Number(item[index]) || 0); }, 0); });
+        return line;
+      };
+      var out = [header];
+      var month = null;
+      var group = [];
+      var close = function () {
+        if (month === null) return;
+        out = out.concat(group);
+        out.push(totalLine("Total " + (month ? MONTHS_LONG[Number(month.slice(5, 7)) - 1] + " " + month.slice(0, 4) : "sin fecha"), group));
+      };
+      lines.slice(1).forEach(function (line, index) {
+        var key = String((events[index] || {}).date || "").slice(0, 7);
+        if (key !== month) {
+          close();
+          month = key;
+          group = [];
+        }
+        group.push(line);
+      });
+      close();
+      out.push(totalLine(selectedYear() ? "Total " + selectedYear() : "Total general", lines.slice(1)));
+      return out;
+    }
+
     function exportExcel() {
       if (!state.data) return;
       var lines;
@@ -1273,6 +1359,7 @@
         });
         name = state.view + "-" + year + (state.month ? "-" + String(state.month).padStart(2, "0") : "");
       }
+      if (state.view !== "comparativo" && state.view !== "aumentos" && groupedDetail()) lines = withMonthTotals(lines, state.detailEvents);
       // Excel (.xls en HTML, como la auditoría SIMI): números como valores y el resto como texto para conservar ceros iniciales.
       var cell = function (value) {
         if (typeof value === "number" && isFinite(value)) return "<td>" + value + "</td>";
@@ -1475,6 +1562,10 @@
         return;
       }
     });
+
+    module.addEventListener("toggle", function (event) {
+      if (event.target.matches && event.target.matches("[data-scm-cm-summary]")) state.summaryOpen = event.target.open;
+    }, true);
 
     module.addEventListener("scm:load-contract-movements", function () {
       load(false);

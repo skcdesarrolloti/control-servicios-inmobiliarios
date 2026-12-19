@@ -109,6 +109,23 @@
 /* Realizadas / pendientes de Ocupaciones y Desocupaciones, encima de los KPI. */
 #scm-app .scm-cm-parts { width: fit-content; max-width: 100%; margin-bottom: 12px; }
 #scm-app .scm-cm-summary tr.is-empty td { color: #94a3b8; }
+#scm-app .scm-cm-summary-aside { display: inline-flex; align-items: center; gap: 10px; }
+/* Detalle mes a mes: franja con el mes, sus contratos y su fila de total; el total del periodo va al pie. */
+#scm-app .scm-cm-detail tr.scm-cm-group th {
+  padding: 10px;
+  border-top: 14px solid #fff;
+  background: var(--cm-navy);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+}
+#scm-app .scm-cm-detail tr.scm-cm-group:first-child th { border-top: 0; }
+#scm-app .scm-cm-detail tr.scm-cm-group th .scm-cm-sticky-label > span { margin-left: 10px; font-weight: 500; color: #cbd5e1; }
+/* El mes y los totales siguen a la vista al desplazar la tabla hacia los montos. */
+#scm-app .scm-cm-detail .scm-cm-sticky-label { position: sticky; left: 10px; display: inline-block; }
+#scm-app .scm-cm-detail tr.scm-cm-subtotal td { padding: 9px 10px; border-top: 1px solid #cbd5e1; background: #eef2f7; font-weight: 700; color: #0f172a; }
+#scm-app .scm-cm-detail.is-grouped tfoot td { border-top: 3px solid var(--cm-navy); background: #dbe4f0; font-size: 13px; }
 #scm-app .scm-cm-summary tr.is-empty .scm-cm-link { color: #64748b; font-weight: 600; }
 
 #scm-app .scm-cm-filters {

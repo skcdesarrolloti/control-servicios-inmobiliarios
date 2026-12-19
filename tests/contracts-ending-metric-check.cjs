@@ -1,6 +1,7 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 
 // Ocupaciones y Desocupaciones tienen dos partes: Realizadas y pendientes (Pendientes por entrega / Por terminar). Con un año
 // elegido, cada parte muestra sus doce meses. Por terminar lista todo contrato vigente por su fecha de salida (recibo, carta o
@@ -76,6 +77,13 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   const parts = () => page.$$eval('[data-scm-cm-kpis] .scm-cm-parts [data-scm-subview-target]', (buttons) => buttons.map((button) => button.textContent.trim() + (button.classList.contains('is-active') ? '*' : '')));
   const summaryRows = () => page.$$eval('[data-scm-cm-content] .scm-cm-summary tbody tr', (trs) => trs.map((tr) => Array.from(tr.children).map((td) => td.textContent.trim())));
   const partButton = (view) => page.click('[data-scm-cm-kpis] [data-scm-subview-target="' + view + '"]');
+  // El resumen por mes va en un acordeón cerrado: se abre para tocar un periodo.
+  const pick = async (kind, value) => {
+    await page.evaluate(() => document.querySelectorAll('[data-scm-cm-summary]').forEach((details) => { details.open = true; }));
+    await page.click('[data-scm-cm-pick="' + kind + '"][data-value="' + value + '"]');
+  };
+  const groups = () => page.$$eval('[data-scm-cm-detail] tr.scm-cm-group th, [data-scm-cm-detail] tr.scm-cm-subtotal td:first-child, [data-scm-cm-detail] tfoot td:first-child', (cells) => cells.map((cell) => cell.textContent.trim()));
+  const dataRows = () => page.$$eval('[data-scm-cm-detail] tbody tr:not(.scm-cm-group):not(.scm-cm-subtotal)', (trs) => trs.map((tr) => tr.textContent));
 
   await open('por_terminar');
   assert.equal(await page.textContent('[data-scm-cm-title]'), 'Desocupaciones', 'Por terminar is a part of Desocupaciones');
@@ -84,8 +92,15 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   let rows = await summaryRows();
   assert.equal(rows.length, 12, 'the year shows its twelve months, also the empty ones');
   assert.deepEqual(rows[month - 1].slice(0, 3), [['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'][month - 1], '2', '2'], 'the current month has its two exits');
-  await page.click('[data-scm-cm-pick="month"][data-value="' + month + '"]');
+  assert.equal(await page.$eval('[data-scm-cm-summary]', (details) => details.open), false, 'the summary starts closed: the detail comes first');
+  const monthName = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'][month - 1];
+  const yearGroups = await groups();
+  assert.equal(yearGroups[0], monthName + ' ' + year + '2 contratos', 'the year detail goes month by month, each month with its band');
+  assert.equal(yearGroups[1], 'Total ' + monthName + ' ' + year + ' · 2 contratos', 'each month closes with its total');
+  assert.equal(yearGroups[yearGroups.length - 1], 'Total ' + year + ' · ' + (nextY === year ? '3' : '2') + ' contratos', 'the year closes with the grand total');
+  await pick('month', month);
   assert.equal(await page.inputValue('[data-scm-cm-filter="month"]'), String(month), 'a month in the summary opens its detail');
+  assert.equal(await page.locator('[data-scm-cm-detail] tr.scm-cm-group').count(), 0, 'a single month is one plain table');
   let values = await kpis();
   assert.equal(values['Contratos por terminar'], '2', 'closed cases and contracts already received do not count');
   assert.equal(values['Con salida confirmada'], '2', 'both have a confirmed exit');
@@ -114,7 +129,7 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   rows = await summaryRows();
   assert.equal(rows.length, 12, 'next year also shows its twelve months');
   assert.deepEqual(rows.filter((row) => row[1] !== '0').map((row) => row[0]), ['Enero'], 'only January has contracts ending');
-  await page.click('[data-scm-cm-pick="month"][data-value="1"]');
+  await pick('month', 1);
   assert.equal(await page.inputValue('[data-scm-cm-filter="month"]'), '1', 'a month in the summary opens its detail');
   assert.match(await page.textContent('[data-scm-cm-detail] tbody'), /1002/);
   await page.selectOption('[data-scm-cm-sub-filter]', 'vence');
@@ -177,8 +192,15 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   assert.equal(rows[10][6], '1', 'the pending deliveries column counts the expected delivery of November');
   await page.selectOption('[data-scm-cm-filter="year"]', '');
   assert.deepEqual((await summaryRows()).map((row) => row[0]), [String(year - 1), String(year + 1)], 'with every year it summarises year by year, pending ones included');
-  await page.click('[data-scm-cm-pick="year"][data-value="' + (year - 1) + '"]');
+  await pick('year', year - 1);
   assert.equal(await page.inputValue('[data-scm-cm-filter="year"]'), String(year - 1), 'a year in the summary opens it');
+  assert.deepEqual(await groups(), ['Enero ' + (year - 1) + '5 contratos', 'Total Enero ' + (year - 1) + ' · 5 contratos', 'Total ' + (year - 1) + ' · 5 contratos'], 'done deliveries go month by month with their totals');
+  assert.equal(digits(await page.textContent('[data-scm-cm-detail] tr.scm-cm-subtotal')), String(year - 1) + '5' + '6200000' + '500000' + '6700000', 'the month total adds canon, administration and total');
+  const download = page.waitForEvent('download');
+  await page.click('[data-scm-cm-export]');
+  const excel = fs.readFileSync(await (await download).path(), 'utf8');
+  assert.match(excel, new RegExp('Total Enero ' + (year - 1) + ' · 5 contratos'), 'the Excel has the total of each month');
+  assert.match(excel, new RegExp('Total ' + (year - 1) + ' · 5 contratos</td>(<td[^>]*></td>)*<td>6200000</td>'), 'and the grand total with the sums');
   console.log('OK done movements show every month with the pending ones');
 
   // Pendientes por entrega: contratos Por entregar en el mes en que se espera entregar el inmueble.
@@ -200,7 +222,7 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   await page.selectOption('[data-scm-cm-filter="year"]', '');
   values = await kpis();
   assert.equal(values['Pendientes por entrega'], '2');
-  assert.match(await page.textContent('[data-scm-cm-detail] tbody tr:last-child'), /Copropiedad · Conjunto Las Américas/);
+  assert.match((await dataRows()).pop(), /Copropiedad · Conjunto Las Américas/);
   await page.selectOption('[data-scm-cm-filter="destinacion"]', 'Vivienda');
   assert.equal((await kpis())['Pendientes por entrega'], '1', 'the shared filters apply to the pending deliveries');
   await page.selectOption('[data-scm-cm-filter="destinacion"]', '');
