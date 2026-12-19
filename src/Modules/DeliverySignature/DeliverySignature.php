@@ -63,6 +63,13 @@ final class DeliverySignature
   /** Columnas del registro que no son parte del documento firmado (estado de la firma, auditoría, cobro). */
   private const VOLATILE = ['cct_modified', 'cct_created', 'cct_status', 'cct_author_id', 'cct_single_post_id', 'id_empleado', 'estado_firma', 'fecha_envio_firma', 'fecha_firma', 'pdf_firmado', 'firmante_nombre', 'firmante_documento', 'firmante_correo', 'firmante_celular', 'firmante_rol', 'enviado_por', 'huella_firma', 'id_esignatures', 'se_envio', 'id_reporte_administrativo', 'transporte'];
 
+  /**
+   * Columnas que otros pasos del proceso escriben en el documento después de enviarlo, sin cambiar lo que se firma: al
+   * registrar el acta se copia su fecha de entrega al inventario y la revisión se le vincula. No cuentan como «se editó
+   * después de enviarlo» (antes el panel pedía reenviar el inventario sin motivo).
+   */
+  private const SYNCED = ['inventario' => ['fecha_entrega', 'id_revision_entrega']];
+
   /** @var array<string,bool> */
   private static array $schemaReady = [];
   private SchemaInspector $schema;
@@ -236,6 +243,24 @@ final class DeliverySignature
     return hash('sha256', self::json(self::documentRecord($record)));
   }
 
+  /**
+   * ¿El registro sigue igual a la copia enviada a firma? Compara la copia guardada en el envío, sin las columnas que
+   * llena el proceso (SYNCED). @param array<string,mixed> $payload @param array<string,mixed> $record
+   */
+  public static function sameContent(string $doc, array $payload, array $record): bool
+  {
+    if (!is_array($payload['record'] ?? null)) return (string) ($payload['record_hash'] ?? '') === self::recordHash($record);
+    $sent = [];
+    foreach ($payload['record'] as $key => $value) {
+      if (is_scalar($value)) $sent[(string) $key] = (string) $value;
+    }
+    $now = self::documentRecord($record) + ['_ID' => (string) ($record['_ID'] ?? '')];
+    foreach (self::SYNCED[$doc] ?? [] as $key) unset($sent[$key], $now[$key]);
+    ksort($sent);
+    ksort($now);
+    return $sent === $now;
+  }
+
   /** Envío vigente (firmado o pendiente) del documento; el firmado manda. @return array<string,mixed>|null */
   public function current(string $doc, int $recordId): ?array
   {
@@ -266,7 +291,7 @@ final class DeliverySignature
     $changed = false;
     if ($sent) {
       $payload = json_decode((string) $row['payload_json'], true) ?: [];
-      $changed = (string) ($payload['record_hash'] ?? '') !== self::recordHash($record);
+      $changed = !self::sameContent($doc, $payload, $record);
     }
     $legacy = self::signedBefore($record, $row);
     $state = $legacy ? self::SIGNED : ($row === null ? (trim((string) ($record['estado_firma'] ?? '')) === self::WITHDRAWN ? self::WITHDRAWN : self::NOT_SENT) : ($row['status'] === 'firmado' ? self::SIGNED : self::SENT));

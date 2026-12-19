@@ -78,8 +78,16 @@ lo valida al crear el acta (`DeliverySignature::wasSent`). Un caso que ya tiene 
 | Firmado | **Ver PDF firmado** (dentro del panel) |
 
 - **Reenviar** crea un enlace nuevo con el contenido actual y el firmante indicado; el anterior deja de servir.
-- Si el documento se **edita después de enviarlo**, el caso lo avisa ("reenvíalo para que quien firma vea los cambios"):
-  quien firma ve la copia que se le envió, no la versión editada. La copia firmada es la que se le mostró.
+- Si el documento se **edita después de enviarlo** (inventario, acta de entrega, revisión antes de la desocupación o
+  acta de recibo), al guardar se le **reenvía solo** la versión nueva a quien firma por correo y WhatsApp
+  (`deliverySignatureResendAfterEdit`): el enlace anterior deja de servir, así nadie firma una copia vieja.
+- Lo que el proceso copia al inventario después de enviarlo (la fecha de entrega del acta y el vínculo con la revisión,
+  `DeliverySignature::SYNCED`) no cuenta como cambio: no pide reenviarlo.
+- **Un inventario que ya está en un acta de entrega no se elimina** (el acta, su PDF y sus correos lo enlazan). Editarlo
+  después del acta no devuelve en el contrato el arrendatario, delegado, servicios, parqueadero, depósito ni acuerdos que
+  dejó el acta.
+- Al enviar a firma, si no hay un correo válido ni un celular para WhatsApp, no se escribe nada (ni el delegado ni lo
+  tomado del contrato). En el envío automático, un correo o celular mal escrito no impide enviarlo por el otro medio.
 - Si el enlace **venció** sin firmar, el caso lo avisa para reenviarlo.
 - **Firmado = documento legal**: no se edita, no se elimina, no se reenvía ni se anula (se ocultan los botones y el
   servidor lo rechaza).

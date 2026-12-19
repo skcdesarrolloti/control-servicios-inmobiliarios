@@ -3998,6 +3998,53 @@
     }
     return null;
   }
+  // Primer dato obligatorio vacío o mal escrito (visible) del acta de recibo: se avisa antes de la confirmación.
+  // A quién le llega el acta a firma (el delegado si lo hay): se dice en la confirmación antes de guardar.
+  function actSignerText(form) {
+    var value = function (name) { var field = form.querySelector('[name="' + name + '"]'); return field ? String(field.value || "").trim() : ""; };
+    var delegate = form.querySelector('[name="tiene_delegado"][value="Si"]:checked');
+    var name = delegate ? value("delegado") : value("arrendatario");
+    var email = delegate ? value("correo_delegado") : value("correo_arrendatario");
+    var phone = delegate ? value("celular_delegado") : value("celular_arrendatario");
+    if (!name) return "";
+    var ways = [email ? "correo (" + email + ")" : "", phone ? "WhatsApp (" + phone + ")" : ""].filter(Boolean).join(" y ");
+    return " Se envía de una vez a firma a " + name + (delegate ? " (delegado)" : "") + (ways ? " por " + ways : "") + ".";
+  }
+
+  function receiptFieldProblem(form) {
+    var problem = null;
+    var seen = {};
+    var labelOf = function (field) {
+      var box = field.closest("label");
+      var text = box && box.querySelector("span") ? box.querySelector("span").textContent : "";
+      if (!text) {
+        var group = field.closest("fieldset");
+        text = group && group.querySelector("legend") ? group.querySelector("legend").textContent : field.name;
+      }
+      return String(text).replace(/\s*\*\s*$/, "").trim();
+    };
+    form.querySelectorAll("input[required], select[required], textarea[required]").forEach(function (field) {
+      if (problem || field.disabled || field.type === "hidden" || field.closest("[hidden]")) return;
+      if (field.type === "radio") {
+        if (seen[field.name]) return;
+        seen[field.name] = true;
+        if (!form.querySelector('[name="' + field.name + '"]:checked')) problem = { field: field, text: "Responde: " + labelOf(field) + "." };
+        return;
+      }
+      if (!String(field.value || "").trim()) problem = { field: field, text: "Falta: " + labelOf(field) + "." };
+    });
+    if (problem) return problem;
+    form.querySelectorAll('input[name^="correo_"]').forEach(function (field) {
+      var value = String(field.value || "").trim();
+      if (!problem && value && !field.closest("[hidden]") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) problem = { field: field, text: labelOf(field) + ": el correo no es válido." };
+    });
+    form.querySelectorAll('input[name^="celular_"]').forEach(function (field) {
+      var value = String(field.value || "").replace(/\D+/g, "");
+      if (!problem && value && !field.closest("[hidden]") && value.length < 10) problem = { field: field, text: labelOf(field) + ": escribe los 10 dígitos (le llega el enlace de firma por WhatsApp)." };
+    });
+    return problem;
+  }
+
   function reportServiceField(problem, helpers) {
     if (helpers && typeof helpers.message === "function") helpers.message(problem.text, true);
     problem.field.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -4174,6 +4221,30 @@
     }
     form.addEventListener("change", sync);
     sync();
+    // Lectura final menor que la inicial: aviso suave (no bloquea) por si se escribió mal.
+    form.addEventListener("input", function (event) {
+      var match = String(event.target.name || "").match(/^lectura_final_(luz|agua|gas)$/);
+      if (!match) return;
+      var initial = form.querySelector('[name="lectura_inicial_' + match[1] + '"]');
+      var box = event.target.closest("label");
+      if (!initial || !box) return;
+      var hint = box.querySelector("[data-reading-hint]");
+      if (!hint) {
+        hint = document.createElement("small");
+        hint.setAttribute("data-reading-hint", "");
+        hint.className = "scm-reading-hint";
+        box.appendChild(hint);
+      }
+      var from = String(initial.value || "").trim();
+      var to = String(event.target.value || "").trim();
+      hint.textContent = /^\d+$/.test(from) && /^\d+$/.test(to) && Number(to) < Number(from) ? "Es menor que la lectura inicial (" + from + "): revisa que esté bien escrita." : "";
+    });
+    // Un borrador restaurado marca radios y casillas sin disparar change: los bloques (delegado, servicios…) se recalculan.
+    var previousAfterRestore = form._scmAfterDraftRestore;
+    form._scmAfterDraftRestore = function () {
+      if (typeof previousAfterRestore === "function") previousAfterRestore();
+      sync();
+    };
     form.addEventListener("click", function (event) {
       var same = event.target.closest("[data-receipt-same]");
       if (!same) return;
@@ -4216,6 +4287,13 @@
       receivedAt.value = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + "T" + pad(now.getHours()) + ":" + pad(now.getMinutes());
     };
     form.addEventListener("submit", function (event) {
+      var problem = receiptFieldProblem(form);
+      if (problem) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        reportServiceField(problem, helpers);
+        return;
+      }
       if (form.hasAttribute("data-receipt-act-edit")) return;
       refreshReceivedAt();
       if (form._scmReceiptConfirmed) return;
@@ -4227,7 +4305,7 @@
         else form.dispatchEvent(new Event("submit", { cancelable: true }));
         form._scmReceiptConfirmed = false;
       };
-      var text = "El caso se cerrará como Recibido y el contrato quedará Recibido. Si no es cesión, el inmueble queda sin el arrendatario.";
+      var text = "El caso se cerrará como Recibido y el contrato quedará Recibido. El inmueble queda sin el arrendatario y pasa a Por publicar." + actSignerText(form);
       if (window.Swal && typeof window.Swal.fire === "function") {
         window.Swal.fire({ icon: "question", title: "¿Guardar el acta de recibo?", text: text, showCancelButton: true, confirmButtonText: "Guardar y recibir", cancelButtonText: "Cancelar" }).then(function (result) {
           if (result && result.isConfirmed) proceed();
@@ -4292,7 +4370,7 @@
         else form.dispatchEvent(new Event("submit", { cancelable: true }));
         form._scmActConfirmed = false;
       };
-      var text = "El caso se cerrará como Entregado, el contrato quedará Entregado y el inmueble Arrendado (despublicado).";
+      var text = "El caso se cerrará como Entregado, el contrato quedará Entregado y el inmueble Arrendado (despublicado)." + actSignerText(form);
       if (window.Swal && typeof window.Swal.fire === "function") {
         window.Swal.fire({
           icon: "question",
@@ -4305,7 +4383,8 @@
           if (result && result.isConfirmed) proceed();
         });
       } else if (window.confirm(text + " ¿Continuar?")) {
-        proceed();
+        // Fuera del evento: requestSubmit() durante el mismo submit se ignora.
+        setTimeout(proceed, 0);
       }
     });
     form._scmAfterDraftRestore = sync;

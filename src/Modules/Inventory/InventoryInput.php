@@ -45,6 +45,11 @@ final class InventoryInput
     }
 
     $columns += self::conditional($text, $missing);
+    // Con este correo se le envía a firma: uno mal escrito se avisa al guardar, no después al enviar.
+    foreach (['correo_arrendatario' => 'del arrendatario', 'correo_delegado' => 'del delegado'] as $field => $who) {
+      $columns[$field] = mb_strtolower(trim((string) ($columns[$field] ?? '')), 'UTF-8');
+      if ($columns[$field] !== '' && filter_var($columns[$field], FILTER_VALIDATE_EMAIL) === false) throw new \DomainException('El correo ' . $who . ' no es válido: con él se le envía el inventario a firma.');
+    }
 
     $boundaryTs = strtotime($text('fecha_linderos') . ' 12:00:00') ?: 0;
     if ($boundaryTs <= 0) $missing('fecha de toma de linderos');

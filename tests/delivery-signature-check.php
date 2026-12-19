@@ -309,18 +309,21 @@ $assert(str_contains((string) $db->getVar("SELECT respuesta FROM wp_jet_cct_hist
 $status = $call('deliverySignatureStatus', 'acta', $actRow);
 $assert($status['sent'] && !$status['changed'], 'Recién enviada no está cambiada.');
 $_POST = ['observaciones' => 'Llave adicional entregada', 'fecha_entrega' => '2026-12-12T16:10'] + $actPost;
-$call('deliveryActUpdate', $call('deliveryActContext', 900), $actId);
+$editResult = $call('deliveryActUpdate', $call('deliveryActContext', 900), $actId);
 $actRow = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_entrega LIMIT 1');
 $assert($db->getVar('SELECT fecha_entrega FROM wp_jet_cct_inventario WHERE _ID = 31') === (string) DeliveryDate::parse('2026-12-12T16:10') && str_contains($call('renderDeliveryActPanel', $call('deliveryActContext', 900), 'list', 0), '12 de diciembre de 2026, 4:10 p. m.'), 'Editar la hora la cambia también en el inventario y se ve en el listado.');
-$assert($call('deliverySignatureStatus', 'acta', $actRow)['changed'], 'Editar el acta después de enviarla pide reenviarla.');
+// Editar un acta que espera firma le reenvía sola la versión nueva: nadie firma una copia vieja.
+$assert(str_contains($editResult['message'], 'se reenvió la versión nueva') && !$call('deliverySignatureStatus', 'acta', $actRow)['changed'] && $lastUrl()['id'] !== $first['id'], 'Editar el acta enviada la reenvía con los cambios: ' . $editResult['message']);
+try { $signService->publicRow($first['id'], $first['token']); $assert(false, 'Tras editar, el enlace anterior ya no sirve.'); } catch (DomainException $error) { $assert(str_contains($error->getMessage(), 'ya no está vigente'), $error->getMessage()); }
+$beforeResend = $lastUrl();
 $list = $call('renderDeliveryActPanel', $call('deliveryActContext', 900), 'list', 0);
-$assert(str_contains($list, 'Pendiente de firma') && str_contains($list, 'data-esign-open="resend"') && str_contains($list, 'data-esign-void') && str_contains($list, 'Se editó después de enviarlo a firma'), 'Enviada: reenviar y anular, con aviso de cambios.');
+$assert(str_contains($list, 'Pendiente de firma') && str_contains($list, 'data-esign-open="resend"') && str_contains($list, 'data-esign-void') && !str_contains($list, 'Se editó después de enviarlo a firma'), 'Enviada: reenviar y anular, sin aviso de cambios (ya se reenvió).');
 
 // Reenviar: enlace nuevo con el contenido actual; el anterior deja de servir.
 $_POST = ['firmante_nombre' => 'Pedro Pérez', 'firmante_documento' => '123.456', 'firmante_correo' => 'pedro@example.test', 'firmante_rol' => DeliverySignature::ROLE_TENANT, 'canales' => ['email']];
 $result = $call('deliverySignatureSend', 'acta', $actRow, $ticketRow);
 $link = $lastUrl();
-$assert(str_contains($result['message'], 'Reenviado') && $link['id'] !== $first['id'] && !$call('deliverySignatureStatus', 'acta', $actRow)['changed'], 'Reenviada con el contenido actual.');
+$assert(str_contains($result['message'], 'Reenviado') && $link['id'] !== $first['id'] && $link['id'] !== $beforeResend['id'] && !$call('deliverySignatureStatus', 'acta', $actRow)['changed'], 'Reenviada con el contenido actual.');
 try {
   $signService->publicRow($first['id'], $first['token']);
   $assert(false, 'El enlace anterior ya no sirve.');
@@ -419,9 +422,10 @@ try {
 // Vista nativa del acta (reemplaza acta-de-entrega de WordPress).
 $actView = new \SCM\Modules\DeliveryAct\DeliveryActPublicView($db, static fn(int $id): string => 'https://panel.test/inventario.php?numero=' . $id . '&sig=x');
 $actHtml = (string) $actView->render((int) $actRow['_ID'])['content'];
-foreach (['Acta de entrega #' . $actRow['_ID'], '12 de diciembre de 2026, 4:10 p. m.', 'Pedro Pérez', 'Llave adicional entregada', 'Lectura inicial', '32516', 'Firmada electrónicamente', 'inventario.php?numero=31', 'data-scm-print', 'Acta de entrega realizada por SKC SuCasa Inmobiliaria', 'Quien recibe'] as $needle) {
+foreach (['Acta de entrega #' . $actRow['_ID'], '12 de diciembre de 2026, 4:10 p. m.', 'Pedro Pérez', 'Llave adicional entregada', 'Lectura inicial', '32516', 'Firmada electrónicamente', 'inventario.php?numero=31', 'Acta de entrega realizada por SKC SuCasa Inmobiliaria', 'Quien recibe'] as $needle) {
   $assert(str_contains($actHtml, $needle), 'Falta en la vista del acta: ' . $needle);
 }
+$assert(!str_contains($actHtml, 'data-scm-print'), 'La vista del acta no repite el botón Imprimir: lo pone la página.');
 $db->update('wp_jet_cct_actas_de_entrega', ['sucursal' => 'SUCURSAL-OCULTA'], ['_ID' => (int) $actRow['_ID']]);
 $assert(!str_contains((string) $actView->render((int) $actRow['_ID'])['content'], 'SUCURSAL-OCULTA'), 'La vista del acta no muestra la sucursal.');
 $assert(!str_contains($actHtml, 'Fecha de corte</span><strong>-'), 'Sin fecha de corte no sale la fila.');
@@ -522,4 +526,11 @@ $assert(is_array($notice) && $notice['email'] === 'monica@example.test' && $noti
 $assert($call('deliveryActConsultantMessage', $actId, $actRow, ['consultor_entrega' => 'Mónica', 'consultor_entrega_correo' => 'qa@example.test'], $staffActor) === null, 'Si el consultor registró el acta, no se le avisa.');
 $assert($call('deliveryActConsultantMessage', $actId, $actRow, ['consultor_entrega' => '', 'consultor_entrega_correo' => 'x@example.test'], $staffActor) === null && $call('deliveryActConsultantMessage', $actId, $actRow, ['consultor_entrega' => 'Sin datos', 'consultor_entrega_correo' => 'no-es-correo', 'consultor_entrega_celular' => '123'], $staffActor) === null, 'Sin consultor o sin correo ni celular válidos, no hay aviso.');
 $assert($call('deliveryActConsultantNotice', $actId, $actRow, ['consultor_entrega' => 'Mónica', 'consultor_entrega_correo' => 'qa@example.test'], $staffActor) === ['email' => 0, 'whatsapp' => 0], 'Sin aviso no se encola nada.');
+// Las 7:00 p. m. de Colombia son medianoche UTC: no se leen como «solo el día» (antes salía el día siguiente sin hora).
+$seven = DeliveryDate::parse('2026-12-18T19:00');
+$assert(DeliveryDate::long($seven) === '18 de diciembre de 2026, 7:00 p. m.' && DeliveryDate::input($seven) === '2026-12-18T19:00' && DeliveryDate::long(DeliveryDate::parse('2026-12-18T00:00')) === '18 de diciembre de 2026, 12:00 a. m.', 'Hora de entrega a las 7:00 p. m. y a medianoche: ' . DeliveryDate::long($seven));
+// La fecha de entrega y la revisión que el proceso copia al inventario no cuentan como «editado después de enviarlo».
+$sentCopy = ['_ID' => '5', 'tipo_inventario' => 'Nuevo', 'fecha_entrega' => '100', 'id_revision_entrega' => ''];
+$payloadCopy = ['record' => DeliverySignature::documentRecord($sentCopy) + ['_ID' => '5']];
+$assert(DeliverySignature::sameContent('inventario', $payloadCopy, ['fecha_entrega' => '200', 'id_revision_entrega' => '9'] + $sentCopy) && !DeliverySignature::sameContent('inventario', $payloadCopy, ['tipo_inventario' => 'Anterior'] + $sentCopy) && !DeliverySignature::sameContent('acta', $payloadCopy, ['fecha_entrega' => '200'] + $sentCopy), 'Inventario: la fecha y la revisión copiadas no lo marcan como editado; en el acta la fecha sí cuenta.');
 echo "delivery-signature-check: OK\n";

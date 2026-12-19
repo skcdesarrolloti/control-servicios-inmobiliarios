@@ -202,7 +202,7 @@ $actForm = $call('renderReceiptActPanel', $context, 'new', 0);
 $assert(str_contains($actForm, 'data-receipt-act-form') && str_contains($actForm, 'name="fecha_recibo"') && str_contains($actForm, 'name="lectura_final_agua"') && str_contains($actForm, 'value="120"'), 'Formulario del acta con la hora y las lecturas.');
 $assert(strpos($actForm, 'name="fecha_recibo"') > strpos($actForm, 'name="observaciones"') && str_contains($actForm, 'data-receipt-now'), 'La fecha y hora de recibo va al final y trae la hora actual.');
 $_POST = [
-  'fecha_recibo' => '2026-12-18T15:45', 'es_cesion' => 'No', 'tiene_parqueadero' => 'No', 'tiene_deposito' => 'No', 'tiene_delegado' => 'No',
+  'fecha_recibo' => '2026-12-18T15:45', 'tiene_parqueadero' => 'No', 'tiene_deposito' => 'No', 'tiene_delegado' => 'No',
   'arrendatario' => 'Ana Inquilina', 'cedula_arrendatario' => '1047387746', 'correo_arrendatario' => 'ana@example.test', 'celular_arrendatario' => '3001234567',
   'servicios_publicos' => ['Agua'], 'agua' => '685157', 'medidor_agua' => '99-7781', 'lectura_inicial_agua' => '120', 'lectura_final_agua' => '', 'con_transporte' => 'No',
 ];
@@ -231,6 +231,22 @@ $receipt = $db->getRow('SELECT * FROM wp_jet_cct_actas_de_recibo LIMIT 1');
 $assert($receipt['fecha_recibo'] === (string) \SCM\Modules\DeliveryAct\DeliveryDate::parse('2026-12-18T15:45') && $receipt['id_revision_recibo'] === (string) $review['_ID'] && $receipt['id_acta_revision'] === (string) $act['_ID'] && $receipt['es_cesion'] === 'No', 'Acta con hora de recibo y sus vínculos: ' . $actResult['message']);
 $ticket = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 950');
 $contract = $db->getRow('SELECT * FROM wp_jet_cct_contratos_arrendamiento WHERE _ID = 800');
+// Editar el acta: la tabla no tiene «servicios_publicos»; los servicios con datos salen marcados (antes salían todos
+// desmarcados y guardar borraba sus datos).
+$editForm = $call('renderReceiptActPanel', $call('receiptContext', 950), 'edit', (int) $receipt['_ID']);
+$assert(preg_match('/value="Agua" checked/', $editForm) === 1 && !preg_match('/value="Gas" checked/', $editForm) && !str_contains($editForm, 'es_cesion'), 'Al editar, Agua sigue marcada y no se pregunta por cesión.');
+// Caso cerrado o que no es de recibo: no se registran revisión ni acta nuevas.
+foreach ([['estado' => 'Cerrado'], ['tema_ayuda' => 'Entrega de inmuebles']] as $change) {
+  $closed = $call('receiptContext', 950);
+  $closed['reviews'] = [];
+  $closed['ticket'] = $change + $closed['ticket'];
+  try {
+    $call('receiptReviewCreate', $closed);
+    $assert(false, 'Caso cerrado o de otro tema: no se crea la revisión.');
+  } catch (DomainException $error) {
+    $assert(str_contains($error->getMessage(), isset($change['estado']) ? 'ya está cerrado' : 'no es de recibo'), $error->getMessage());
+  }
+}
 $assert($ticket['estado'] === 'Cerrado' && $ticket['estado_administrativo'] === 'Recibido' && $ticket['id_acta_recibo'] === (string) $receipt['_ID'] && $ticket['reportes'] === '2', 'Caso cerrado como Recibido con el segundo reporte.');
 // Recibido sin cesión: vuelve a promoción, «Por publicar» en el panel comercial (CCT y post), con su historial.
 $postMeta = static fn(int $post, string $key) => $db->getVar('SELECT meta_value FROM wp_postmeta WHERE post_id = ? AND meta_key = ? ORDER BY meta_id DESC LIMIT 1', [$post, $key]);

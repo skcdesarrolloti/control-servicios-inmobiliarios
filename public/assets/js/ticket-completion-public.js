@@ -378,15 +378,19 @@
     } catch (error) {
       var text =
         error.name === "AbortError"
-          ? "No se confirmó la respuesta. Recarga para consultar si la firma quedó registrada antes de reintentar. No se duplicará el cobro."
+          ? "No se confirmó la respuesta. Recarga para consultar si la firma quedó registrada antes de reintentar: no quedará firmada dos veces."
           : error.message;
       if (signStatus) {
         signStatus.textContent = text;
       }
-      if (form.elements.otp_code) {
-        form.elements.otp_code.setAttribute("aria-invalid", "true");
-      }
       var code = error.code || "";
+      // El error señala el campo que lo causa: el código, el nombre o el documento.
+      var lowerText = String(text || "").toLowerCase();
+      var culprit = /^OTP_/.test(code) ? form.elements.otp_code
+        : (/nombre/.test(lowerText) && form.elements.signature_name) || (/documento/.test(lowerText) && form.elements.document) || form.elements.otp_code;
+      if (culprit) {
+        culprit.setAttribute("aria-invalid", "true");
+      }
       if (code === "OTP_REQUIRED") {
         showFeedback({
           title: "El código venció o no está vigente",
@@ -418,7 +422,7 @@
           message: text,
           primaryLabel: "Revisar datos",
           onPrimary: function () {
-            if (form.elements.otp_code) form.elements.otp_code.focus();
+            if (culprit) culprit.focus();
           },
         });
       }

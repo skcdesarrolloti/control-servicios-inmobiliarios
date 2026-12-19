@@ -42,6 +42,7 @@ $tables = [
   'wp_jet_cct_historial_del_ticket' => ['cct_status','cct_author_id','cct_created','cct_modified','id_ticket','fecha','id_empleado','nombre','correo','celular','respuesta','id_inventario'],
   'wp_jet_cct_historial_del_inmueble' => ['cct_status','cct_author_id','cct_created','cct_modified','id_ticket','fecha','id_empleado','id_inmueble','tipo_reporte','observacion','funcionario'],
   'wp_jet_cct_confi_sistema' => ['funcion','valor'],
+  'wp_jet_cct_actas_de_entrega' => ['cct_status','id_inventario'],
 ];
 foreach ($tables as $name => $columns) {
   $pdo->exec("CREATE TABLE `$name` (_ID INTEGER PRIMARY KEY AUTOINCREMENT, " . implode(', ', array_map(static fn(string $c): string => "`$c` TEXT", $columns)) . ')');
@@ -151,6 +152,11 @@ $db->update('wp_jet_cct_reportes_administrativos', ['exportado' => 'Si'], ['_ID'
 $_POST = ['payload' => $payload(['categoria_inventario' => 'No amoblado', 'inmueble' => '88', 'direccion' => 'Calle 2'], ['sala' => ['rows' => [['d' => 'Pisos', 'e' => 'Bueno']]]]), 'version' => (string) $inv(2)['cct_modified']];
 $notes = $app->update(1, 2);
 $assert(str_contains($notes['message'], 'ya fue exportado') && (int) $report(2)['valor'] === 160912, 'Reporte exportado intacto.');
+
+// Con acta de entrega: no se elimina (el acta, su PDF y sus correos lo enlazan).
+$db->insert('wp_jet_cct_actas_de_entrega', ['cct_status' => 'publish', 'id_inventario' => '1']);
+try { $app->remove(1, 1); $assert(false, 'Con acta no se elimina.'); } catch (DomainException $e) { $assert(str_contains($e->getMessage(), 'ya está en el acta de entrega'), $e->getMessage()); }
+$db->pdo()->exec('DELETE FROM wp_jet_cct_actas_de_entrega');
 
 // Firmado: no se edita ni se elimina.
 $db->pdo()->exec('ALTER TABLE wp_jet_cct_inventario ADD COLUMN estado_firma TEXT');

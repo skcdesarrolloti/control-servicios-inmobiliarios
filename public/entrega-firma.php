@@ -30,7 +30,7 @@ $jsonRequest = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && str_contains((st
 $jsonResult = null;
 $content = '';
 $inAppBanner = '';
-$title = 'Firma de documento de entrega';
+$title = 'Firma de documento';
 
 try {
   if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'POST'], true)) {
@@ -82,7 +82,7 @@ try {
     $pdf = $service->pdf($row);
     header('Content-Type: application/pdf');
     // Con sesión se ve dentro del panel (popup); quien firmó lo descarga.
-    header('Content-Disposition: ' . ($staff && ($_GET['inline'] ?? '') === '1' ? 'inline' : 'attachment') . '; filename="' . ($payload['doc'] === 'acta' ? 'acta-entrega-' : 'inventario-') . (int) $payload['record_id'] . '-firmado.pdf"');
+    header('Content-Disposition: ' . ($staff && ($_GET['inline'] ?? '') === '1' ? 'inline' : 'attachment') . '; filename="' . (['acta' => 'acta-entrega-', 'acta_revision' => 'acta-revision-desocupacion-', 'acta_recibo' => 'acta-recibo-'][$payload['doc']] ?? 'inventario-') . (int) $payload['record_id'] . '-firmado.pdf"');
     header('Content-Length: ' . strlen($pdf));
     session_write_close();
     echo $pdf;
@@ -115,11 +115,11 @@ try {
         . SigningSteps::codeField() . SigningSteps::signOpen('Confirma tus datos y firma', 'Revisa tu nombre, escribe tu número de documento sin puntos y acepta.')
         . '<label>Nombre completo *<input name="signature_name" required maxlength="190" autocomplete="name" data-acta-remember-field value="' . $escape(is_string($_POST['signature_name'] ?? null) ? $_POST['signature_name'] : $signer['nombre']) . '"></label>'
         . '<p class="scm-acta-help">Escribe exactamente: <strong>' . $escape($signer['nombre']) . '</strong>. Ese nombre será tu firma electrónica.</p>'
-        . '<label>Número de documento *<input name="document" required maxlength="40" inputmode="numeric" autocomplete="off" data-acta-remember-field value="' . $escape(is_string($_POST['document'] ?? null) ? $_POST['document'] : '') . '"></label>'
+        . '<label>Número de documento *<input name="document" required maxlength="40" inputmode="text" autocapitalize="characters" autocomplete="off" data-acta-remember-field value="' . $escape(is_string($_POST['document'] ?? null) ? $_POST['document'] : '') . '"></label>'
         . '<label class="scm-acta-check"><input type="checkbox" name="accepted" value="1" required><span>' . $escape(DeliverySignature::consent((string) $payload['doc'])) . '</span></label>'
         . '<button type="submit" class="scm-acta-button">Firmar ' . $escape(mb_strtolower((string) $payload['number'], 'UTF-8')) . '</button>' . SigningSteps::close() . '<p role="alert" aria-live="assertive" data-acta-sign-status></p></form></section>';
     } elseif ($staff && $row['status'] === 'pendiente') {
-      $form = '<section class="scm-acta"><p class="scm-acta-notice">Vista interna de consulta: pendiente de firma de ' . $escape($row['signer_name']) . '. La firma la hace quien recibe desde su enlace personal, con su nombre, su documento y el código enviado a su contacto.</p></section>';
+      $form = '<section class="scm-acta"><p class="scm-acta-notice">Vista interna de consulta: pendiente de firma de ' . $escape($row['signer_name']) . '. La firma la hace quien firma el documento (arrendatario o su delegado) desde su enlace personal, con su nombre, su documento y el código enviado a su contacto.</p></section>';
     }
     $content = $inAppBanner . ($row['status'] === 'firmado' ? '<div class="scm-acta scm-acta-print"><a class="scm-acta-button" href="' . $escape($base . '&format=pdf') . '">Descargar PDF firmado</a> <button type="button" class="scm-acta-button scm-acta-secondary" data-acta-print>Imprimir</button></div>' : '')
       . ($row['status'] === 'anulado' ? '<div class="scm-acta"><p class="scm-acta-notice">Envío anulado el ' . $escape(date('d/m/Y', (int) $row['voided_at'])) . ($row['voided_by_name'] !== '' ? ' por ' . $escape($row['voided_by_name']) : '') . ': ' . $escape((string) $row['void_note']) . '</p></div>' : '')

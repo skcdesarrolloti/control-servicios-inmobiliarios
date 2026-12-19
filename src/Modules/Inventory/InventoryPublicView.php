@@ -37,7 +37,8 @@ final class InventoryPublicView
     if (!$row) {
       return $this->error('Inventario no encontrado', 'No encontramos un inventario con ese número.', 404);
     }
-    return $this->renderRow($row);
+    // La página pública pone su propio botón Imprimir encima de la hoja: aquí no se repite.
+    return $this->renderRow($row, false);
   }
 
   /**

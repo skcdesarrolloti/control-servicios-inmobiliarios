@@ -229,7 +229,7 @@ trait HandlesDeliveryActActions
       }
       return $out . '</fieldset>';
     };
-    $input = static fn(string $name, string $label, string $value, string $type = 'text', bool $required = false): string => '<label class="scm-act-field"><span>' . $h($label) . ($required ? ' *' : '') . '</span><input type="' . $type . '" name="' . $h($name) . '" value="' . $h($value) . '"' . ($required ? ' data-act-required' : '') . '></label>';
+    $input = static fn(string $name, string $label, string $value, string $type = 'text', bool $required = false, string $extra = ''): string => '<label class="scm-act-field"><span>' . $h($label) . ($required ? ' *' : '') . '</span><input type="' . $type . '" name="' . $h($name) . '" value="' . $h($value) . '"' . ($required ? ' data-act-required' : '') . $extra . '></label>';
     $area = static fn(string $name, string $label, string $value): string => '<label class="scm-act-field scm-act-wide"><span>' . $h($label) . '</span><textarea name="' . $h($name) . '" rows="3">' . $h($value) . '</textarea></label>';
     $parking = '<label class="scm-act-field"><span>Tipo de parqueadero *</span><select name="tipo_parqueadero" data-act-required><option value="">Selecciona</option>';
     foreach ($options['parking'] ?: [$v('tipo_parqueadero')] as $option) {
@@ -246,6 +246,8 @@ trait HandlesDeliveryActActions
       $preview = $this->deliveryActAmounts($context, false);
       $transport = '<section class="scm-act-section"><h3>Cobro</h3><p class="scm-inv-hint">Se genera el reporte administrativo de la entrega por ' . $h($this->format_cop_currency($preview['servicio'])) . ($preview['doble'] ? ' (doble: ' . $h(implode(', ', $preview['motivos'])) . ')' : '') . '.</p>'
         . $choice('con_transporte', '¿Cobrar transporte (' . $this->format_cop_currency(InventoryBilling::transport($config)) . ')?', 'No') . '</section>';
+    } elseif (!$editing) {
+      $transport = '<section class="scm-act-section"><h3>Cobro</h3><p class="scm-inv-hint">Este caso ya tiene ' . $reports . ' reportes administrativos (el máximo es ' . self::$deliveryActMaxReports . '): el acta no genera cobro de la entrega.</p></section>';
     }
 
     $serviceBlocks = '';
@@ -274,7 +276,7 @@ trait HandlesDeliveryActActions
     };
 
     $intro = $editing
-      ? '<p class="scm-inv-hint">Editar el acta actualiza sus datos y los del contrato. Si ya se envió a firma, reenvíala para que quien firma vea los cambios.</p>'
+      ? '<p class="scm-inv-hint">Editar el acta actualiza sus datos y los del contrato. Si ya se envió a firma, al guardar se le reenvía sola la versión nueva a quien firma (el enlace anterior deja de servir).</p>'
       : '<p class="scm-inv-hint">Al guardar, el caso queda cerrado como <strong>Entregado</strong>, el contrato como Entregado y el inmueble como Arrendado (despublicado). Además se envía de una vez a firma a quien recibe (el delegado si tiene, si no el arrendatario), por correo y WhatsApp.</p>';
     if (!$editing && !$context['inventory']) {
       $intro .= '<p class="scm-inv-hint" data-act-missing-inventory>El contrato aún no tiene inventario. El acta lleva el enlace al inventario: conviene crearlo antes.</p>';
@@ -286,18 +288,19 @@ trait HandlesDeliveryActActions
         ? '<div class="scm-act-grid">' . $input('fecha_entrega', 'Fecha y hora de entrega (hora de Colombia)', $v('fecha_entrega'), 'datetime-local', true) . '</div>'
         : '<p class="scm-inv-hint">La fecha y la hora de entrega se registran solas al guardar el acta, cuando termina el proceso.</p>')
       . $choice('tiene_parqueadero', '¿Tiene parqueadero?', $v('tiene_parqueadero'))
-      . '<div class="scm-act-grid" data-act-when="tiene_parqueadero" data-act-value="Si">' . $parking . $input('parqueaderos', 'Parqueaderos', $v('parqueaderos'), 'text', true) . $input('numero_parqueadero', '# Parqueadero', $v('numero_parqueadero'), 'text', true) . '</div>'
+      . '<div class="scm-act-grid" data-act-when="tiene_parqueadero" data-act-value="Si">' . $parking . $input('parqueaderos', 'Cantidad de parqueaderos', $v('parqueaderos'), 'text', true, ' inputmode="numeric" placeholder="Ej.: 1"') . $input('numero_parqueadero', 'Número(s) de parqueadero', $v('numero_parqueadero'), 'text', true, ' placeholder="Ej.: 12, 13"') . '</div>'
       . $choice('tiene_deposito', '¿Tiene depósito?', $v('tiene_deposito'))
-      . '<div class="scm-act-grid" data-act-when="tiene_deposito" data-act-value="Si">' . $input('depositos', 'Depósitos', $v('depositos'), 'text', true) . '</div></section>'
-      . '<section class="scm-act-section"><h3>Arrendatario</h3><div class="scm-act-grid">'
+      . '<div class="scm-act-grid" data-act-when="tiene_deposito" data-act-value="Si">' . $input('depositos', 'Cantidad de depósitos', $v('depositos'), 'text', true, ' inputmode="numeric" placeholder="Ej.: 1"') . '</div></section>'
+      . '<section class="scm-act-section"><h3>Arrendatario</h3><p class="scm-inv-hint">Con estos datos se le envía el acta a firma: revisa que el correo y el celular (10 dígitos, para WhatsApp) estén bien escritos.</p><div class="scm-act-grid">'
       . $input('arrendatario', 'Nombre', $v('arrendatario'), 'text', true) . $input('cedula_arrendatario', 'Documento', $v('cedula_arrendatario'), 'text', true)
-      . $input('correo_arrendatario', 'Correo', $v('correo_arrendatario'), 'email', true) . $input('celular_arrendatario', 'Celular', $v('celular_arrendatario'), 'tel', true) . '</div>'
+      . $input('correo_arrendatario', 'Correo', $v('correo_arrendatario'), 'email', true) . $input('celular_arrendatario', 'Celular', $v('celular_arrendatario'), 'tel', true, ' placeholder="Ej.: 3001234567"') . '</div>'
       . $choice('tiene_delegado', '¿Tiene delegado que recibe?', $v('tiene_delegado'))
+      . '<p class="scm-inv-hint">Marca Sí si otra persona recibe en nombre del arrendatario: el acta se le envía a firma al delegado, no al arrendatario.</p>'
       . '<div class="scm-act-grid" data-act-when="tiene_delegado" data-act-value="Si">'
       . $input('delegado', 'Delegado', $v('delegado'), 'text', true) . $input('cedula_delegado', 'Documento', $v('cedula_delegado'), 'text', true)
-      . $input('correo_delegado', 'Correo', $v('correo_delegado'), 'email', true) . $input('celular_delegado', 'Celular', $v('celular_delegado'), 'tel', true) . '</div></section>'
-      . '<section class="scm-act-section"><h3>Servicios públicos</h3>' . $checks('servicios', $options['services'], $services, ['Energia' => 'Energía']) . $serviceBlocks . '</section>'
-      . '<section class="scm-act-section"><h3>Observaciones</h3>' . $area('observaciones', 'Observaciones adicionales (si no hay, escribe Ninguna)', $v('observaciones')) . '</section>'
+      . $input('correo_delegado', 'Correo', $v('correo_delegado'), 'email', true) . $input('celular_delegado', 'Celular', $v('celular_delegado'), 'tel', true, ' placeholder="Ej.: 3001234567"') . '</div></section>'
+      . '<section class="scm-act-section"><h3>Servicios públicos</h3><p class="scm-inv-hint">Marca solo los servicios que tiene el inmueble y escribe los datos reales del recibo: NIC, póliza o contrato, medidor y la lectura que marca hoy (será la lectura inicial del arrendatario). La fecha de corte es la que trae el recibo del servicio; si no la sabes, déjala vacía.</p>' . $checks('servicios', $options['services'], $services, ['Energia' => 'Energía']) . $serviceBlocks . '</section>'
+      . '<section class="scm-act-section"><h3>Observaciones</h3>' . $area('observaciones', 'Observaciones adicionales (déjalo vacío si no hay)', $v('observaciones')) . '</section>'
       . '<section class="scm-act-section"><h3>Acuerdos precontractuales</h3>' . $checks('acuerdos', $options['agreements'], $agreements) . $agreementBlocks . '</section>'
       . $transport
       . '<div class="scm-acta-actions"><button type="submit" class="scm-acta-button">' . ($editing ? 'Guardar cambios' : 'Guardar acta de entrega') . '</button>'
@@ -467,8 +470,7 @@ trait HandlesDeliveryActActions
       throw new \DomainException('No fue posible guardar los cambios del acta de entrega.');
     }
     $saved = $this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$actId]) ?: ($input['columns'] + $row);
-    $sent = trim((string) ($saved['estado_firma'] ?? '')) === \SCM\Modules\DeliverySignature\DeliverySignature::SENT;
-    return ['message' => 'Acta de entrega #' . $actId . ' actualizada.' . ($sent ? ' Ya estaba enviada a firma: usa Reenviar para que quien firma vea los cambios.' : ''), 'review_id' => (string) $actId];
+    return ['message' => 'Acta de entrega #' . $actId . ' actualizada.' . $this->deliverySignatureResendAfterEdit('acta', $actId, (array) $context['ticket']), 'review_id' => (string) $actId];
   }
 
   /** La fecha y hora de entrega del acta también queda en su inventario. */
@@ -680,7 +682,7 @@ trait HandlesDeliveryActActions
       $queued = 0;
       foreach ($recipients as $recipient) {
         $name = trim((string) ($recipient['name'] ?? '')) ?: 'Usuario';
-        $content = '<p style="margin:0 0 16px;font-weight:600;">Apreciado(a) ' . $e($name) . ':</p>'
+        $content = '<p style="margin:0 0 16px;font-weight:600;">' . (count($copies) > 1 ? 'Apreciado equipo' : 'Apreciado(a) ' . $e($name)) . ':</p>'
           . '<p style="margin:0 0 14px;line-height:1.65;"><b>' . $e($actorName) . '</b> registró el acta de entrega #' . $actId
           . ' del inmueble <b>' . $e($text('inmueble')) . '</b>' . ($text('direccion') !== '' ? ' ubicado en <b>' . $e($text('direccion')) . '</b>' : '') . ': el inmueble fue entregado al nuevo arrendatario.</p>'
           . '<p style="margin:0;line-height:1.65;"><b>Arrendatario:</b> ' . $e($text('arrendatario')) . (trim($note) !== '' ? '<br>' . $e(trim($note)) : '') . '</p>';
@@ -721,7 +723,13 @@ trait HandlesDeliveryActActions
           'meta' => ['event' => $event, 'id_acta_entrega' => $actId, 'id_ticket' => (string) ($ticket['_ID'] ?? ''), 'contrato' => trim((string) ($row['contrato'] ?? '')), 'actor' => (string) ($actor['name'] ?? '')],
         ]) > 0 ? 1 : 0;
       }
-      if ($notice['phone'] !== '') {
+      // Si ya es uno de los funcionarios de «Acta de entrega registrada», ese WhatsApp ya le llega: no se le repite.
+      $selected = array_fill_keys(array_map('strval', $this->internalNotificationRecipientsForAction('acta_entrega_creada')), true);
+      $staffPhones = [];
+      foreach ($selected === [] ? [] : $this->internalNotificationFuncionarioOptions() as $staff) {
+        if (isset($selected[(string) ($staff['id'] ?? '')])) $staffPhones[] = \SCM\Modules\TicketCompletion\CompletionPolicy::phone((string) ($staff['phone'] ?? ''));
+      }
+      if ($notice['phone'] !== '' && !in_array(\SCM\Modules\TicketCompletion\CompletionPolicy::phone($notice['phone']), array_filter($staffPhones), true)) {
         $sent['whatsapp'] = $this->generalWhatsApp($notice['phone'], $notice['name'], $notice['whatsapp'], $actor, $event, $event . ':' . $actId, 'entrega') ? 1 : 0;
       }
     } catch (\Throwable $error) {

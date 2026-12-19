@@ -27,7 +27,7 @@ final class DeliveryProcessView
     'actas_recibo' => [
       'tab' => 'actas_recibo', 'table' => 'jet_cct_actas_de_recibo', 'link' => \SCM\Support\ReceiptLinks::ACT, 'editor' => 'acta_recibo', 'label' => 'Acta de recibo',
       'title' => 'Actas de recibo', 'description' => 'Actas de recibo de los inmuebles (cierran el caso como Recibido). Consulta el acta y su firma, edítala o envíala a firma sin abrir el caso.',
-      'columns' => ['_ID', 'fecha', 'fecha_recibo', 'cct_created', 'contrato', 'inmueble', 'direccion', 'arrendatario', 'propietario', 'es_cesion', 'id_ticket', 'creador', 'estado_firma', 'firmante_nombre'],
+      'columns' => ['_ID', 'fecha', 'fecha_recibo', 'cct_created', 'contrato', 'inmueble', 'direccion', 'arrendatario', 'propietario', 'id_ticket', 'creador', 'estado_firma', 'firmante_nombre'],
     ],
   ];
   private const TH = '!sp-text-left !sp-text-[9px] !sp-uppercase !sp-tracking-wide !sp-font-bold !sp-text-service-muted !sp-px-3 !sp-py-4 !sp-border-x-0 !sp-border-y !sp-border-solid !sp-border-slate-200';
@@ -159,7 +159,7 @@ final class DeliveryProcessView
       $ticket = (int) ($row['id_ticket'] ?? 0);
       if ($kind === 'actas_recibo') {
         $date = \SCM\Modules\DeliveryAct\DeliveryDate::long($row['fecha_recibo'] ?? '');
-        $detail = '<span class="!sp-block !sp-font-semibold">' . self::e($date !== '' ? $date : 'Sin fecha de recibo') . '</span><small class="' . self::MUTED . '">Fecha de recibo' . (self::clean($row['es_cesion'] ?? '') === 'Si' ? ' · cesión' : '') . '</small>' . self::signatureBadge($row);
+        $detail = '<span class="!sp-block !sp-font-semibold">' . self::e($date !== '' ? $date : 'Sin fecha de recibo') . '</span><small class="' . self::MUTED . '">Fecha de recibo</small>' . self::signatureBadge($row);
       } elseif ($kind === 'actas_revision') {
         $review = (int) ($row['id_revision'] ?? 0);
         $detail = '<span class="!sp-block !sp-font-semibold">' . ($review > 0 ? 'Revisión #' . $review : 'Sin revisión') . '</span>' . self::signatureBadge($row);

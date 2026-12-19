@@ -45,7 +45,8 @@ final class DeliveryActPublicView
     if (!$row) {
       return $this->error('Acta no encontrada', 'No encontramos un acta de entrega con ese número.', 404);
     }
-    return $this->renderRow($row);
+    // La página pública pone su propio botón Imprimir encima de la hoja: aquí no se repite.
+    return $this->renderRow($row, false);
   }
 
   /**

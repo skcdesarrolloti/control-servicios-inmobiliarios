@@ -25,8 +25,8 @@ use SCM\Support\SchemaInspector;
  * Flujo: el contrato necesita inventario (si no tiene, el caso crea el inventario anterior, sin cobro ni envío). Con
  * inventario se hace la revisión antes de la desocupación: crea la revisión (estado final de cada elemento frente al
  * inventario) y su acta (lo encontrado), que se envía a firma al arrendatario o su delegado. Con la revisión hecha sale el
- * acta de recibo: cierra el caso como Recibido, el contrato queda Recibido/Ex y el inmueble sin arrendatario (salvo
- * cesión); también se envía a firma. Cada uno genera su reporte administrativo (máximo 2 por caso), doble si el inmueble
+ * acta de recibo: cierra el caso como Recibido, el contrato queda Recibido/Ex y el inmueble sin arrendatario;
+ * también se envía a firma. Cada uno genera su reporte administrativo (máximo 2 por caso), doble si el inmueble
  * es amoblado, de 2 pisos o más o de más de 3 habitaciones.
  */
 trait HandlesReceiptActions
@@ -188,6 +188,22 @@ trait HandlesReceiptActions
     }
   }
 
+  /**
+   * La revisión y el acta de recibo solo se crean en un caso de recibo abierto (el panel lo cumple; esto lo hace valer
+   * también en el servidor). Un caso cerrado sin acta (p. ej. el arrendatario se quedó) no debe dejar el contrato
+   * Recibido, el inmueble Por publicar ni generar cobro. @param array<string,mixed> $context
+   */
+  private function receiptRequireOpenCase(array $context): void
+  {
+    $topic = mb_strtolower(trim((string) ($context['ticket']['tema_ayuda'] ?? '')), 'UTF-8');
+    if (!in_array($topic, ['recibo de inmuebles', 'recibo de inmueble', 'recibos de inmuebles'], true)) {
+      throw new \DomainException('Este caso no es de recibo de inmuebles: la revisión y el acta de recibo se hacen desde un caso de recibo.');
+    }
+    if (strcasecmp(trim((string) ($context['ticket']['estado'] ?? '')), 'Cerrado') === 0) {
+      throw new \DomainException('Este caso de recibo ya está cerrado: no se registran documentos nuevos. Si el inmueble sí se va a recibir, crea un caso de recibo nuevo.');
+    }
+  }
+
   /** @param array<string,mixed> $context */
   private function receiptRequireReview(array $context): void
   {
@@ -274,11 +290,27 @@ trait HandlesReceiptActions
     return $defaults;
   }
 
+  /**
+   * Servicios marcados en el formulario. La revisión y el acta no tienen columna `servicios_publicos`: al editar se
+   * deducen de los servicios que tienen número (NIC, póliza, contrato) o medidor; si no hay ninguno, los del contrato.
+   * Sin esto, editar dejaba todos los servicios desmarcados y borraba sus datos al guardar.
+   * @param array<string,mixed> $values @param array<string,mixed> $context @return array<int,string>
+   */
+  private function receiptServices(array $values, array $context): array
+  {
+    if (trim((string) ($values['servicios_publicos'] ?? '')) !== '') return DeliveryReviewForm::values($values['servicios_publicos']);
+    $found = [];
+    foreach (['Energia' => 'luz', 'Agua' => 'agua', 'Gas' => 'gas'] as $service => $key) {
+      if (trim((string) ($values[$key] ?? '')) !== '' || trim((string) ($values['medidor_' . $key] ?? '')) !== '') $found[] = $service;
+    }
+    return $found !== [] ? $found : DeliveryReviewForm::values($context['contract']['servicios_publicos'] ?? '');
+  }
+
   /** Datos que pide la revisión y el acta: parqueadero, depósito, arrendatario y delegado. @param array<string,string> $values */
   private function receiptPartyFields(array $values, callable $h): string
   {
     $v = static fn(string $key): string => trim((string) ($values[$key] ?? ''));
-    $input = static fn(string $name, string $label, string $type = 'text', bool $required = true): string => '<label class="scm-delivery-field"><span>' . $h($label) . ($required ? ' *' : '') . '</span><input type="' . $type . '" name="' . $h($name) . '" value="' . $h($v($name)) . '" maxlength="190"' . ($required ? ' required' : '') . '></label>';
+    $input = static fn(string $name, string $label, string $type = 'text', bool $required = true, string $extra = ''): string => '<label class="scm-delivery-field"><span>' . $h($label) . ($required ? ' *' : '') . '</span><input type="' . $type . '" name="' . $h($name) . '" value="' . $h($v($name)) . '" maxlength="190"' . ($required ? ' required' : '') . $extra . '></label>';
     $yesNo = static function (string $name, string $label) use ($v, $h): string {
       $out = '<div class="scm-prev-choice" role="radiogroup" aria-label="' . $h($label) . '">';
       foreach (['Si' => 'Sí', 'No' => 'No'] as $value => $text) {
@@ -294,14 +326,14 @@ trait HandlesReceiptActions
     return '<div class="scm-delivery-grid">'
       . '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>¿Tiene parqueadero? *</legend>' . $yesNo('tiene_parqueadero', '¿Tiene parqueadero?')
       . '<div class="scm-delivery-grid scm-delivery-grid--3" data-delivery-when="tiene_parqueadero=Si"' . ($v('tiene_parqueadero') === 'Si' ? '' : ' hidden') . '>'
-      . '<label class="scm-delivery-field"><span>Tipo *</span>' . $parking . '</label>' . $input('parqueaderos', 'Cantidad') . $input('numero_parqueadero', 'Número(s)') . '</div></fieldset>'
+      . '<label class="scm-delivery-field"><span>Tipo *</span>' . $parking . '</label>' . $input('parqueaderos', 'Cantidad', 'text', true, ' inputmode="numeric" placeholder="Ej.: 1"') . $input('numero_parqueadero', 'Número(s)', 'text', true, ' placeholder="Ej.: 12, 13"') . '</div></fieldset>'
       . '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>¿Tiene depósito? *</legend>' . $yesNo('tiene_deposito', '¿Tiene depósito?')
-      . '<div data-delivery-when="tiene_deposito=Si"' . ($v('tiene_deposito') === 'Si' ? '' : ' hidden') . '>' . $input('depositos', 'Cantidad') . '</div></fieldset></div>'
-      . '<h4 class="scm-delivery-section-title">Arrendatario que entrega</h4><div class="scm-delivery-grid scm-delivery-grid--3">'
-      . $input('arrendatario', 'Nombre') . $input('cedula_arrendatario', 'Documento') . $input('correo_arrendatario', 'Correo', 'email') . $input('celular_arrendatario', 'Celular', 'tel') . '</div>'
-      . '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>¿Entrega un delegado del arrendatario? *</legend>' . $yesNo('tiene_delegado', '¿Tiene delegado?')
+      . '<div data-delivery-when="tiene_deposito=Si"' . ($v('tiene_deposito') === 'Si' ? '' : ' hidden') . '>' . $input('depositos', 'Cantidad', 'text', true, ' inputmode="numeric" placeholder="Ej.: 1"') . '</div></fieldset></div>'
+      . '<h4 class="scm-delivery-section-title">Arrendatario que entrega</h4><p class="scm-prev-muted">Con estos datos se le envía el documento a firma: revisa que el correo y el celular (10 dígitos, para WhatsApp) estén bien escritos.</p><div class="scm-delivery-grid scm-delivery-grid--3">'
+      . $input('arrendatario', 'Nombre') . $input('cedula_arrendatario', 'Documento') . $input('correo_arrendatario', 'Correo', 'email') . $input('celular_arrendatario', 'Celular', 'tel', true, ' inputmode="tel" placeholder="Ej.: 3001234567"') . '</div>'
+      . '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>¿Entrega un delegado del arrendatario? *</legend>' . $yesNo('tiene_delegado', '¿Tiene delegado?') . '<p class="scm-prev-muted scm-delivery-toggle-help">Marca Sí si otra persona entrega en nombre del arrendatario: el documento se le envía a firma al delegado, no al arrendatario.</p>'
       . '<div class="scm-delivery-grid scm-delivery-grid--3" data-delivery-when="tiene_delegado=Si"' . ($v('tiene_delegado') === 'Si' ? '' : ' hidden') . '>'
-      . $input('delegado', 'Delegado') . $input('cedula_delegado', 'Documento') . $input('correo_delegado', 'Correo', 'email') . $input('celular_delegado', 'Celular', 'tel') . '</div></fieldset>';
+      . $input('delegado', 'Delegado') . $input('cedula_delegado', 'Documento') . $input('correo_delegado', 'Correo', 'email') . $input('celular_delegado', 'Celular', 'tel', true, ' inputmode="tel" placeholder="Ej.: 3001234567"') . '</div></fieldset>';
   }
 
   /** @param array<string,mixed> $context @param array<string,mixed> $row */
@@ -369,7 +401,7 @@ trait HandlesReceiptActions
       $spacesHtml .= $spaceTable($space, false);
       if ($furnished) $furnitureHtml .= $spaceTable($space, true);
     }
-    $services = DeliveryReviewForm::values($values['servicios_publicos'] ?? ($context['contract']['servicios_publicos'] ?? ''));
+    $services = $this->receiptServices($values, $context);
     $serviceFields = '';
     foreach (['Energia' => ['luz', 'Energía (NIC)'], 'Agua' => ['agua', 'Agua (póliza)'], 'Gas' => ['gas', 'Gas (contrato)']] as $service => [$key, $label]) {
       $serviceFields .= '<label class="scm-delivery-field" data-delivery-when="servicios_publicos=' . $h($service) . '"' . (in_array($service, $services, true) ? '' : ' hidden') . '><span>' . $h($label) . ' *</span><input type="text" name="' . $key . '" maxlength="60" required data-service-rule="id" value="' . $h($v($key)) . '"></label>';
@@ -456,6 +488,10 @@ trait HandlesReceiptActions
       $columns[$key] = mb_strtolower($columns[$key], 'UTF-8');
       if ($columns[$key] !== '' && filter_var($columns[$key], FILTER_VALIDATE_EMAIL) === false) throw new \DomainException('El correo ' . ($key === 'correo_delegado' ? 'del delegado' : 'del arrendatario') . ' no es válido.');
     }
+    // El celular recibe el enlace de firma por WhatsApp: con menos de 10 dígitos no llega.
+    foreach (['celular_arrendatario' => 'del arrendatario', 'celular_delegado' => 'del delegado'] as $key => $who) {
+      if ($columns[$key] !== '' && strlen((string) preg_replace('/\D/', '', $columns[$key])) < 10) throw new \DomainException('El celular ' . $who . ' debe tener al menos 10 dígitos (le llega el enlace de firma por WhatsApp).');
+    }
     if ($columns['tiene_parqueadero'] !== 'Si') foreach (['tipo_parqueadero', 'parqueaderos', 'numero_parqueadero'] as $key) $columns[$key] = '';
     if ($columns['tiene_deposito'] !== 'Si') $columns['depositos'] = '';
     if ($columns['tiene_delegado'] !== 'Si') foreach (['delegado', 'cedula_delegado', 'correo_delegado', 'celular_delegado'] as $key) $columns[$key] = '';
@@ -536,6 +572,7 @@ trait HandlesReceiptActions
     if ($context['reviews'] !== []) {
       throw new \DomainException('Este caso ya tiene la revisión #' . $context['reviews'][0]['_ID'] . '. Edítala si hace falta.');
     }
+    $this->receiptRequireOpenCase($context);
     $this->receiptRequireInventory($context);
     $ticket = $context['ticket'];
     $contract = $context['contract'];
@@ -592,7 +629,7 @@ trait HandlesReceiptActions
     $row = $this->receiptTarget($context['reviews'], $reviewId, 'La revisión');
     $act = $this->receiptReviewActOf($context, $reviewId);
     if ($act !== []) $this->deliverySignatureGuardChange('acta_revision', $act, 'editar');
-    $furnished = strcasecmp(trim((string) ($row['categoria'] ?? ($context['inventory']['categoria_inventario'] ?? ''))), InventorySchema::FURNISHED) === 0;
+    $furnished = strcasecmp((trim((string) ($row['categoria'] ?? '')) ?: trim((string) ($context['inventory']['categoria_inventario'] ?? ''))), InventorySchema::FURNISHED) === 0;
     $spaces = array_map(static fn(array $space): array => ['key' => $space['key'], 'title' => $space['title'], 'rows' => array_map(static fn(array $item): array => array_diff_key($item, ['f' => 1]), $space['rows']), 'furniture' => array_map(static fn(array $item): array => array_diff_key($item, ['f' => 1]), $space['furniture'])], ReceiptReviewData::fromRecord($row));
     $input = $this->receiptReviewInput($context, $spaces, $furnished);
     $schema = new SchemaInspector($this->db);
@@ -616,8 +653,7 @@ trait HandlesReceiptActions
       error_log('[revision-recibo] update #' . $reviewId . ': ' . $error->getMessage());
       throw new \DomainException('No fue posible guardar los cambios de la revisión.');
     }
-    $sent = trim((string) ($act['estado_firma'] ?? '')) === DeliverySignature::SENT;
-    return ['message' => 'Revisión #' . $reviewId . ' actualizada.' . ($sent ? ' Su acta ya estaba enviada a firma: usa Reenviar para que el arrendatario vea los cambios.' : ''), 'review_id' => (string) $reviewId];
+    return ['message' => 'Revisión #' . $reviewId . ' actualizada.' . $this->deliverySignatureResendAfterEdit('acta_revision', (int) ($act['_ID'] ?? 0), (array) $context['ticket']), 'review_id' => (string) $reviewId];
   }
 
   /**
@@ -690,7 +726,7 @@ trait HandlesReceiptActions
     if (!$editing) $this->receiptRequireReview($context);
     $values = $editing ? $row : $this->receiptDefaults($context);
     $v = static fn(string $key): string => trim((string) ($values[$key] ?? ''));
-    $services = DeliveryReviewForm::values($values['servicios_publicos'] ?? '');
+    $services = $this->receiptServices($values, $context);
     $field = static fn(string $name, string $label, bool $required = false, string $type = 'text', string $rule = ''): string => '<label class="scm-delivery-field"><span>' . $h($label) . ($required ? ' *' : '') . '</span><input type="' . $type . '" name="' . $h($name) . '" maxlength="60" value="' . $h($v($name)) . '"' . ($required ? ' required' : '') . ($rule !== '' ? ' data-service-rule="' . $rule . '"' : '') . '></label>';
     $serviceBlocks = '';
     foreach (['Energia' => ['luz', 'Energía', 'NIC'], 'Agua' => ['agua', 'Agua', 'Número de póliza'], 'Gas' => ['gas', 'Gas', 'Número de contrato']] as $service => [$key, $label, $number]) {
@@ -706,20 +742,29 @@ trait HandlesReceiptActions
         . '<label><input type="radio" name="con_transporte" value="Si" required><span>Sí</span></label><label><input type="radio" name="con_transporte" value="No" required checked><span>No</span></label></div></fieldset></fieldset>';
     }
     $intro = $editing
-      ? '<p class="scm-inv-hint">Editar el acta actualiza sus datos y los del contrato. Si ya se envió a firma, reenvíala para que el arrendatario vea los cambios.</p>'
-      : '<p class="scm-inv-hint">Al guardar, el caso queda cerrado como <strong>Recibido</strong>, el contrato como Recibido y, si no es cesión, el inmueble queda sin el arrendatario. Además se envía de una vez a firma al arrendatario (o su delegado), por correo y WhatsApp.</p>';
+      ? '<p class="scm-inv-hint">Editar el acta actualiza sus datos y los del contrato. Si ya se envió a firma, al guardar se le reenvía sola la versión nueva al arrendatario (o su delegado) y el enlace anterior deja de servir.</p>'
+      : '<p class="scm-inv-hint">Al guardar, el caso queda cerrado como <strong>Recibido</strong>, el contrato como Recibido y el inmueble queda sin el arrendatario. Además se envía de una vez a firma al arrendatario (o su delegado), por correo y WhatsApp.</p>';
     $actId = (int) ($row['_ID'] ?? 0);
-    $cession = $v('es_cesion');
+    // Datos del caso a la vista: qué contrato e inmueble se recibe y de qué revisión sale el acta.
+    $lastReview = (array) (array_reverse($context['reviews'])[0] ?? []);
+    $summaryHtml = '';
+    foreach ([
+      'Contrato' => trim((string) ($context['contract']['contrato'] ?? '')) ?: '-',
+      'Inmueble' => trim((string) ($context['contract']['inmueble'] ?? '')) ?: '-',
+      'Dirección' => $this->correctiveReviewFirstText([$context['contract']['direccion'] ?? '', $context['inventory']['direccion'] ?? '']) ?: '-',
+      'Revisión' => isset($lastReview['_ID']) ? '#' . $lastReview['_ID'] : '-',
+    ] as $label => $value) {
+      $summaryHtml .= '<div><span>' . $h($label) . '</span><strong>' . $h((string) $value) . '</strong></div>';
+    }
+    $summaryHtml = '<div class="scm-prev-summary">' . $summaryHtml . '</div>';
     return '<form class="scm-receipt-act scm-delivery-wizard scm-svc-look" data-receipt-act-form' . ($editing ? ' data-receipt-act-edit' : '') . ' data-receipt-act-version="' . $h($editing ? hash('sha256', (string) ($row['cct_modified'] ?? '') . $actId) : 'new') . '" autocomplete="off" novalidate>'
       . '<input type="hidden" name="ticket_pk" value="' . $h((string) ($context['ticket']['_ID'] ?? '')) . '">' . ($editing ? '<input type="hidden" name="review_id" value="' . $actId . '">' : '')
-      . '<h3>' . ($editing ? 'Editar acta de recibo #' . $actId : 'Nueva acta de recibo') . '</h3>' . $intro
-      . '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>¿Es cesión (el inmueble sigue con un nuevo arrendatario del mismo contrato)? *</legend><div class="scm-prev-choice" role="radiogroup" aria-label="¿Es cesión?">'
-      . '<label><input type="radio" name="es_cesion" value="Si" required' . ($cession === 'Si' ? ' checked' : '') . '><span>Sí</span></label><label><input type="radio" name="es_cesion" value="No" required' . ($cession === 'No' ? ' checked' : '') . '><span>No</span></label></div></fieldset>'
+      . '<h3>' . ($editing ? 'Editar acta de recibo #' . $actId : 'Nueva acta de recibo') . '</h3>' . $intro . $summaryHtml
       . $this->receiptPartyFields(array_map(static fn($value): string => is_scalar($value) ? (string) $value : '', $values), $h)
-      . '<fieldset class="scm-prev-block"><legend>Servicios públicos</legend><div class="scm-delivery-chips" role="group" aria-label="Servicios públicos">'
+      . '<fieldset class="scm-prev-block"><legend>Servicios públicos</legend><p class="scm-prev-muted">Marca los servicios que tiene el inmueble. La lectura inicial viene del contrato (la de la entrega); en «Lectura final» escribe lo que marca hoy el medidor.</p><div class="scm-delivery-chips" role="group" aria-label="Servicios públicos">'
       . implode('', array_map(static fn(string $service): string => '<label><input type="checkbox" name="servicios_publicos[]" value="' . $h($service) . '"' . (in_array($service, $services, true) ? ' checked' : '') . '><span>' . $h($service === 'Energia' ? 'Energía' : $service) . '</span></label>', ['Energia', 'Agua', 'Gas']))
       . '</div>' . $serviceBlocks . '</fieldset>'
-      . '<div class="scm-delivery-obs"><label class="scm-prev-observation"><span>Observaciones adicionales</span><textarea name="observaciones" rows="3" maxlength="3000" placeholder="Ninguna">' . $h(ReceiptReviewData::isNone($v('observaciones')) ? '' : $v('observaciones')) . '</textarea></label></div>'
+      . '<div class="scm-delivery-obs"><label class="scm-prev-observation"><span>Observaciones adicionales</span><textarea name="observaciones" rows="3" maxlength="3000" placeholder="Ej.: se entregan 2 juegos de llaves y el control del parqueadero. Déjalo vacío si no hay.">' . $h(ReceiptReviewData::isNone($v('observaciones')) ? '' : $v('observaciones')) . '</textarea></label></div>'
       . $charge
       // Al final: la fecha y la hora en que se recibe. Al crear trae la hora actual y, si no se cambia, toma la de guardar.
       . '<fieldset class="scm-prev-block"><legend>Fecha y hora de recibo</legend><div class="scm-delivery-grid scm-delivery-grid--3">'
@@ -730,14 +775,12 @@ trait HandlesReceiptActions
       . '<span data-corrective-review-message aria-live="polite"></span></div></form>';
   }
 
-  /** @return array{columns:array<string,string>,with_transport:bool,cession:bool} */
+  /** @return array{columns:array<string,string>,with_transport:bool} */
   private function receiptActInput(): array
   {
     $timezone = (string) ($GLOBALS['scmConfig']['timezone'] ?? 'America/Bogota');
     $date = DeliveryDate::parse(is_scalar($_POST['fecha_recibo'] ?? null) ? (string) $_POST['fecha_recibo'] : '', $timezone);
     if ($date === null) throw new \DomainException('Falta la fecha y hora de recibo.');
-    $cession = (string) ($_POST['es_cesion'] ?? '');
-    if (!in_array($cession, ['Si', 'No'], true)) throw new \DomainException('Responde si es cesión.');
     $columns = $this->receiptPartyInput();
     $text = static fn(string $key): string => mb_substr(trim((string) (is_scalar($_POST[$key] ?? null) ? $_POST[$key] : '')), 0, 60, 'UTF-8');
     $services = DeliveryReviewForm::values($columns['servicios_publicos']);
@@ -754,8 +797,8 @@ trait HandlesReceiptActions
       }
     }
     $observations = mb_substr(trim((string) ($_POST['observaciones'] ?? '')), 0, 3000, 'UTF-8');
-    $columns += ['fecha_recibo' => (string) $date, 'es_cesion' => $cession, 'observaciones' => ReceiptReviewData::isNone($observations) ? ReceiptReviewData::NONE : $observations];
-    return ['columns' => $columns, 'with_transport' => (string) ($_POST['con_transporte'] ?? '') === 'Si', 'cession' => $cession === 'Si'];
+    $columns += ['fecha_recibo' => (string) $date, 'observaciones' => ReceiptReviewData::isNone($observations) ? ReceiptReviewData::NONE : $observations];
+    return ['columns' => $columns, 'with_transport' => (string) ($_POST['con_transporte'] ?? '') === 'Si'];
   }
 
   /** @param array<string,mixed> $context @return array<string,mixed> */
@@ -764,6 +807,7 @@ trait HandlesReceiptActions
     if ($context['acts'] !== []) {
       throw new \DomainException('Este caso ya tiene el acta de recibo #' . $context['acts'][0]['_ID'] . '. Edítala o reenvíala a firma.');
     }
+    $this->receiptRequireOpenCase($context);
     $this->receiptRequireReview($context);
     $ticket = $context['ticket'];
     $contract = $context['contract'];
@@ -790,11 +834,12 @@ trait HandlesReceiptActions
     $charge = ''; // El cobro va en el mensaje para quien registra, no en el aviso interno.
     try {
       $pdo->beginTransaction();
-      $insert = $schema->filterTableData($table, $base + $input['columns'] + $links);
+      // La cesión ya no se registra en el recibo: toda acta nueva queda como «No».
+      $insert = $schema->filterTableData($table, $base + $input['columns'] + $links + ['es_cesion' => 'No']);
       if (!$this->db->insert($table, $insert)) throw new \DomainException('No fue posible guardar el acta de recibo.');
       $actId = (int) $this->db->lastInsertId();
       $this->receiptActApply($schema, $context, $actId, $input['columns'], $now, $nowSql, true);
-      if ($this->receiptReceived($schema, $context, $actId, $input['columns'], $input['cession'], $postId, $now)) $notes .= ' El inmueble quedó Por publicar en el panel comercial.';
+      if ($this->receiptReceived($schema, $context, $actId, $input['columns'], $postId, $now)) $notes .= ' El inmueble quedó Por publicar en el panel comercial.';
       $this->receiptHistory($schema, $context, $actor, $employeeId, $now, 'Se ha elaborado el acta de recibo #' . $actId . ' del inmueble de acuerdo al proceso de recibo. Se recibió el inmueble del arrendatario y se cerró el caso como inmueble recibido.', ['id_acta_recibo' => (string) $actId], 'Recibido', 'Su inmueble ha sido recibido del ex-arrendatario.');
       $notes .= $charge = $this->receiptReport($schema, $context, self::$receiptActReportCategory, 'Se recibe el inmueble por parte del arrendatario y con el visto bueno del propietario.', ['id_acta_recibo' => (string) $actId], $base, $input['with_transport'], $actor, $employeeId, $now, $nowSql);
       $pdo->commit();
@@ -834,9 +879,7 @@ trait HandlesReceiptActions
       error_log('[acta-recibo] update #' . $actId . ': ' . $error->getMessage());
       throw new \DomainException('No fue posible guardar los cambios del acta de recibo.');
     }
-    $saved = $this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$actId]) ?: $row;
-    $sent = trim((string) ($saved['estado_firma'] ?? '')) === DeliverySignature::SENT;
-    return ['message' => 'Acta de recibo #' . $actId . ' actualizada.' . ($sent ? ' Ya estaba enviada a firma: usa Reenviar para que el arrendatario vea los cambios.' : ''), 'review_id' => (string) $actId];
+    return ['message' => 'Acta de recibo #' . $actId . ' actualizada.' . $this->deliverySignatureResendAfterEdit('acta_recibo', $actId, (array) $context['ticket']), 'review_id' => (string) $actId];
   }
 
   /** Datos del acta en el contrato (como el JetForm). @param array<string,mixed> $context @param array<string,string> $columns */
@@ -852,11 +895,10 @@ trait HandlesReceiptActions
   }
 
   /**
-   * Recibido (como el JetForm): el caso se cierra como Recibido y la ficha del inmueble suma el recibo. Si no es cesión,
-   * el inmueble queda sin el contrato ni el arrendatario y se desconecta su relación con él (relación 863 de JetEngine).
+   * Recibido (como el JetForm): el caso se cierra como Recibido y la ficha del inmueble suma el recibo. El inmueble queda sin el contrato ni el arrendatario y se desconecta su relación con él (relación 863 de JetEngine).
    * @param array<string,mixed> $context @param array<string,string> $columns
    */
-  private function receiptReceived(SchemaInspector $schema, array $context, int $actId, array $columns, bool $cession, int $postId, int $now): bool
+  private function receiptReceived(SchemaInspector $schema, array $context, int $actId, array $columns, int $postId, int $now): bool
   {
     $nowSql = date('Y-m-d H:i:s', $now);
     $tickets = $this->db->table('jet_cct_tickets');
@@ -868,24 +910,22 @@ trait HandlesReceiptActions
     $meta = $this->deliveryReviewPostMeta($postId, ['recibos', 'estado']);
     $toPublish = false;
     $postMeta = ['id_acta_recibo' => (string) $actId, 'recibos' => (string) ((int) ($meta['recibos'] ?? 0) + 1)];
-    if (!$cession) {
-      $postMeta += [
-        'servicios-publicos' => DeliveryReviewForm::values($columns['servicios_publicos'] ?? ''), 'luz' => $columns['luz'] ?? '', 'agua' => $columns['agua'] ?? '', 'gas' => $columns['gas'] ?? '',
-      ];
-      // El inmueble queda sin el contrato ni el arrendatario (como el JetForm, que dejaba esos campos vacíos).
-      $postmeta = $this->db->table('postmeta');
-      if ($schema->tableExists($postmeta)) {
-        $clear = ['id_contrato_arrendamiento', 'contrato', 'inmueble', 'id_arrendatario', 'arrendatario', 'documento-arrendatario', 'email-arrendatario', 'celular-arrendatario'];
-        $this->db->pdo()->prepare("UPDATE `{$postmeta}` SET `meta_value` = '' WHERE `post_id` = ? AND `meta_key` IN (" . implode(',', array_fill(0, count($clear), '?')) . ')')->execute(array_merge([$postId], $clear));
-      }
-      $tenant = (int) $this->correctiveReviewDigits($this->correctiveReviewFirstText([$context['ticket']['id_arrendatario'] ?? '', $context['contract']['id_arrendatario'] ?? '']));
-      $relation = $this->db->table('jet_rel_863');
-      if ($tenant > 0 && $schema->tableExists($relation)) {
-        $this->db->pdo()->prepare("DELETE FROM `{$relation}` WHERE `parent_object_id` = ? AND `child_object_id` = ?")->execute([$tenant, $postId]);
-      }
-      $toPublish = $this->receiptBackToPromotion($schema, $context, $postId, trim((string) ($meta['estado'] ?? '')), $now);
-      if ($toPublish) $postMeta += ['estado' => 'Por publicar', 'por-publicar-origen' => 'Recibido', 'fecha-recibido' => (string) $now];
+    $postMeta += [
+      'servicios-publicos' => DeliveryReviewForm::values($columns['servicios_publicos'] ?? ''), 'luz' => $columns['luz'] ?? '', 'agua' => $columns['agua'] ?? '', 'gas' => $columns['gas'] ?? '',
+    ];
+    // El inmueble queda sin el contrato ni el arrendatario (como el JetForm, que dejaba esos campos vacíos).
+    $postmeta = $this->db->table('postmeta');
+    if ($schema->tableExists($postmeta)) {
+      $clear = ['id_contrato_arrendamiento', 'contrato', 'inmueble', 'id_arrendatario', 'arrendatario', 'documento-arrendatario', 'email-arrendatario', 'celular-arrendatario'];
+      $this->db->pdo()->prepare("UPDATE `{$postmeta}` SET `meta_value` = '' WHERE `post_id` = ? AND `meta_key` IN (" . implode(',', array_fill(0, count($clear), '?')) . ')')->execute(array_merge([$postId], $clear));
     }
+    $tenant = (int) $this->correctiveReviewDigits($this->correctiveReviewFirstText([$context['ticket']['id_arrendatario'] ?? '', $context['contract']['id_arrendatario'] ?? '']));
+    $relation = $this->db->table('jet_rel_863');
+    if ($tenant > 0 && $schema->tableExists($relation)) {
+      $this->db->pdo()->prepare("DELETE FROM `{$relation}` WHERE `parent_object_id` = ? AND `child_object_id` = ?")->execute([$tenant, $postId]);
+    }
+    $toPublish = $this->receiptBackToPromotion($schema, $context, $postId, trim((string) ($meta['estado'] ?? '')), $now);
+    if ($toPublish) $postMeta += ['estado' => 'Por publicar', 'por-publicar-origen' => 'Recibido', 'fecha-recibido' => (string) $now];
     foreach ($postMeta as $key => $value) {
       $this->deliveryReviewSetPostMeta($postId, $key, $value);
     }
@@ -893,7 +933,7 @@ trait HandlesReceiptActions
   }
 
   /**
-   * Recibido (sin cesión), el inmueble vuelve a promoción: queda «Por publicar» en el CCT y en el post (meta estado, con
+   * Recibido, el inmueble vuelve a promoción: queda «Por publicar» en el CCT y en el post (meta estado, con
    * por-publicar-origen = Recibido), y sale en el panel comercial › Inmuebles › Pendientes por publicar, donde se decide
    * si se publica de nuevo o no (al publicarlo, el panel comercial lo trata como republicación: no cierra otra vez la
    * tarea de captación ni le da la bienvenida al propietario). Solo si estaba Arrendado u Ocupado (o sin estado): uno
@@ -1015,7 +1055,7 @@ trait HandlesReceiptActions
       $queued = 0;
       foreach ($recipients as $recipient) {
         $name = trim((string) ($recipient['name'] ?? '')) ?: 'Usuario';
-        $content = '<p style="margin:0 0 16px;font-weight:600;">Apreciado(a) ' . $e($name) . ':</p>'
+        $content = '<p style="margin:0 0 16px;font-weight:600;">' . (count($copies) > 1 ? 'Apreciado equipo' : 'Apreciado(a) ' . $e($name)) . ':</p>'
           . '<p style="margin:0 0 14px;line-height:1.65;"><b>' . $e($actorName) . '</b> ' . $e($did) . ' del inmueble <b>' . $e($text('inmueble')) . '</b>' . ($text('direccion') !== '' ? ' ubicado en <b>' . $e($text('direccion')) . '</b>' : '') . '.</p>'
           . '<p style="margin:0;line-height:1.65;"><b>Arrendatario:</b> ' . $e($text('arrendatario')) . (trim($note) !== '' ? '<br>' . $e(trim($note)) : '') . '</p>';
         $queued += $queue->enqueue((string) $recipient['email'], $subject, \SCM\Support\EmailTemplate::render($subject, $content, ['buttons' => $buttons]), [

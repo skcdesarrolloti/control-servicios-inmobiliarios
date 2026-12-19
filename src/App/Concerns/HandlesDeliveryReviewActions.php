@@ -425,15 +425,16 @@ trait HandlesDeliveryReviewActions
 
       $this->deliveryReviewHistory($schema, $ticketId, $reviewId, $actor, $actorEmployeeId, 'Se ha elaborado la revisión antes de la ocupación de acuerdo al proceso de entrega. Procederemos a realizar el inventario inicial del inmueble.', $propertyPostId, 'Se ha realizado una revisión de entrega a su inmueble.');
 
-      // Mismos estados que dejaba el formulario de WordPress al registrar la revisión.
+      // Mismos estados que dejaba el formulario de WordPress al registrar la revisión. Si el caso ya va más adelante (el
+      // inventario lo dejó En ejecucion o el acta lo cerró), registrar la revisión después no lo hace retroceder.
+      $stage = mb_strtolower(trim((string) ($ticket['estado_administrativo'] ?? '')), 'UTF-8');
+      $ahead = in_array($stage, [mb_strtolower(\SCM\Modules\TicketCompletion\CompletionPolicy::EXECUTION_STATE, 'UTF-8'), 'entregado'], true) || strcasecmp(trim((string) ($ticket['estado'] ?? '')), 'Cerrado') === 0;
       $ticketUpdate = $schema->filterTableData($ticketTable, [
         'id_revision_entrega' => (string) $reviewId,
         'estado_rev_entrega' => 'Si',
         'estado_rev_correctiva' => 'Si',
-        'estado' => 'En proceso',
-        'estado_administrativo' => 'Inspeccionado',
         'fecha_actualizacion' => $now,
-      ]);
+      ] + ($ahead ? [] : ['estado' => 'En proceso', 'estado_administrativo' => 'Inspeccionado']));
       if ($ticketUpdate) {
         $this->db->update($ticketTable, $ticketUpdate, ['_ID' => $ticketId]);
       }

@@ -24,7 +24,12 @@ final class DeliveryDate
     if ($date === false || $date->format('Y-m-d H:i') !== $m[1] . ' ' . $m[2]) {
       return null;
     }
-    return $date->getTimestamp();
+    $time = $date->getTimestamp();
+    // Las 7:00 p. m. de Colombia caen en medianoche UTC y la medianoche de Colombia parece «solo el día»: así guardaban
+    // la fecha sin hora los formularios de WordPress (ver stored()). Un segundo de más evita leerlas como fecha sin hora
+    // (antes, un recibo a las 7:00 p. m. se mostraba como el día siguiente); la hora visible no cambia.
+    if ($time % 86400 === 0 || $date->format('H:i') === '00:00') $time++;
+    return $time;
   }
 
   /** @return array{0:\DateTimeImmutable,1:bool}|null fecha en hora de Colombia y si trae hora. */

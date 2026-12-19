@@ -95,7 +95,6 @@ const shots = process.env.RECEIPT_SHOTS || '';
     assert.equal(await page.textContent('.scm-case-submodal-title'), 'Acta de recibo');
     assert.ok(await page.locator('fieldset[data-delivery-when="servicios_publicos=Gas"]').isHidden(), 'Gas hidden when not active');
     await page.fill('input[name="fecha_recibo"]', '2026-12-18T15:45');
-    await page.locator('input[name="es_cesion"][value="No"]').check({ force: true });
     await page.fill('input[name="lectura_final_agua"]', '0');
     await page.locator('[data-receipt-act-form] button[type="submit"]').click();
     assert.ok((await page.textContent('[data-corrective-review-message]')).includes('no es un dato válido'), 'A reading of 0 is rejected in the browser');
@@ -110,7 +109,8 @@ const shots = process.env.RECEIPT_SHOTS || '';
     await page.waitForFunction(() => document.body.textContent.includes('Guardada'));
     const actCreate = posts.filter(p => p.operation === 'create').pop();
     assert.equal(actCreate.field('lectura_final_agua'), '187');
-    assert.equal(actCreate.field('es_cesion'), 'No');
+    assert.equal(actCreate.field('es_cesion'), undefined, 'The form no longer asks about cession');
+    assert.equal(await page.locator('input[name="es_cesion"]').count(), 0);
     assert.equal(actCreate.field('fecha_recibo'), '2026-12-18T15:45', 'A changed receipt time is kept');
     // Recibo con la aseguradora: el acta manual se sube sin input nativo a la vista y se envía con la confirmación.
     kind = 'insurer';

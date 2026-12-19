@@ -356,6 +356,11 @@ trait HandlesInventoryActions
       }
       $update['documento_arrendatario'] = (string) ($columns['cedula_arrendatario'] ?? '');
       $update['documento_delegado'] = (string) ($columns['cedula_delegado'] ?? '');
+      // Con el acta de entrega ya registrada, el arrendatario, el delegado, los servicios, el parqueadero, el depósito y
+      // los acuerdos del contrato son los del acta (más recientes): editar el inventario no los devuelve a los suyos.
+      if ($inventoryId === 0 && trim((string) ($contract['id_acta_entrega'] ?? '')) !== '' && trim((string) ($contract['id_acta_entrega'] ?? '')) !== '0') {
+        $update = array_diff_key($update, array_flip(['arrendatario', 'correo_arrendatario', 'celular_arrendatario', 'documento_arrendatario', 'tiene_delegado', 'delegado', 'correo_delegado', 'celular_delegado', 'documento_delegado', 'servicios_publicos', 'luz', 'agua', 'gas', 'medidor_luz', 'medidor_agua', 'medidor_gas', 'tiene_parqueadero', 'tipo_parqueadero', 'parqueaderos', 'numero_parqueadero', 'tiene_deposito', 'depositos', 'acuerdos_precontractuales', 'acuerdos_precontractuales_pro', 'acuerdos_precontractuales_inm', 'acuerdos_precontractuales_arre', 'acuerdos_precontractuales_ext', 'acuerdos_precontractuales_co']));
+      }
       if ($inventoryId > 0) {
         $update['id_inventario'] = (string) $inventoryId;
       }
@@ -462,7 +467,10 @@ trait HandlesInventoryActions
       $this->db->update($inventoryTable, $link, ['_ID' => $inventoryId]);
     }
     $ticketTable = $this->db->table('jet_cct_tickets');
-    $ticketUpdate = $schema->filterTableData($ticketTable, ['reportes' => (string) ($count + 1), 'tuvo_reporte' => 'Si']);
+    // El contador del caso suma este reporte a los que ya tenía (acta, cobro manual…); antes se reescribía con los del
+    // inventario y borraba los demás.
+    $current = (int) $this->db->getVar("SELECT `reportes` FROM `{$ticketTable}` WHERE `_ID` = ? LIMIT 1", [$ticketId]);
+    $ticketUpdate = $schema->filterTableData($ticketTable, ['reportes' => (string) (max($current, $count) + 1), 'tuvo_reporte' => 'Si']);
     if ($ticketUpdate) {
       $this->db->update($ticketTable, $ticketUpdate, ['_ID' => $ticketId]);
     }
@@ -514,7 +522,7 @@ trait HandlesInventoryActions
     }
     $this->inventoryClearDraft($ticketId, $inventoryId);
     $this->inventoryLearnOptions();
-    return ['message' => 'Inventario #' . $inventoryId . ' actualizado.' . $reportNote, 'review_id' => (string) $inventoryId];
+    return ['message' => 'Inventario #' . $inventoryId . ' actualizado.' . $reportNote . $this->deliverySignatureResendAfterEdit('inventario', $inventoryId, (array) $context['ticket']), 'review_id' => (string) $inventoryId];
   }
 
   /**
@@ -585,6 +593,12 @@ trait HandlesInventoryActions
     $actor = $this->ticketCompletionActor();
     $employeeId = $this->correctiveReviewFirstText([$actor['employee_id'] ?? '', Auth::userId()]);
     $nowSql = date('Y-m-d H:i:s');
+    // Un inventario que ya está en un acta de entrega no se elimina: el acta, su PDF y sus correos lo enlazan.
+    $actas = $this->db->table('jet_cct_actas_de_entrega');
+    if ($schema->tableExists($actas)) {
+      $actId = (int) $this->db->getVar("SELECT `_ID` FROM `{$actas}` WHERE `id_inventario` = ? AND COALESCE(`cct_status`, 'publish') <> 'trash' ORDER BY `_ID` DESC LIMIT 1", [(string) $inventoryId]);
+      if ($actId > 0) throw new \DomainException('El inventario #' . $inventoryId . ' ya está en el acta de entrega #' . $actId . ': no se puede eliminar, porque el acta y su PDF lo enlazan. Si tiene un error, edítalo.');
+    }
     // Firmado no se elimina; enviado a firma, primero se anula el envío (el enlace deja de servir).
     $note = $this->deliverySignatureWithdrawBeforeDelete('inventario', $row);
     $trash = ['cct_status' => 'trash', 'cct_modified' => $nowSql] + ($note !== '' ? ['estado_firma' => \SCM\Modules\DeliverySignature\DeliverySignature::WITHDRAWN] : []);
@@ -662,7 +676,7 @@ trait HandlesInventoryActions
       foreach ($recipients as $recipient) {
         $name = trim((string) ($recipient['name'] ?? '')) ?: 'Usuario';
         $role = (string) ($recipient['role'] ?? 'destinatario');
-        $content = '<p style="margin:0 0 16px;font-weight:600;">Apreciado(a) ' . $e($name) . ':</p>'
+        $content = '<p style="margin:0 0 16px;font-weight:600;">' . (count($copies) > 1 ? 'Apreciado equipo' : 'Apreciado(a) ' . $e($name)) . ':</p>'
           . '<p style="margin:0 0 14px;line-height:1.65;"><b>' . $e($actorName) . '</b> ' . $verb . ' el inventario #' . $inventoryId
           . ($contract !== '' ? ' del contrato <b>#' . $e($contract) . '</b>' : '') . ($address !== '' ? ', inmueble ubicado en <b>' . $e($address) . '</b>' : '') . '.</p>'
           . $details;

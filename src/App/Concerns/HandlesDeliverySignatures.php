@@ -36,7 +36,8 @@ trait HandlesDeliverySignatures
   private function deliverySignatureGuardChange(string $doc, array $row, string $action): void
   {
     if ($this->deliverySignatureLocked($row)) {
-      $label = $doc === 'acta' ? 'El acta de entrega #' . ($row['_ID'] ?? '') . ' ya fue firmada' : 'El inventario #' . ($row['_ID'] ?? '') . ' ya fue firmado';
+      $feminine = $doc !== 'inventario';
+      $label = ucfirst(DeliverySignature::DOCS[$doc]['article'] ?? 'el documento') . ' #' . ($row['_ID'] ?? '') . ' ya fue firmad' . ($feminine ? 'a' : 'o');
       throw new \DomainException($label . ': no se puede ' . $action . ', porque dejaría de coincidir con el PDF firmado.');
     }
   }
@@ -148,7 +149,7 @@ trait HandlesDeliverySignatures
     $whatsapp = DeliverySignature::whatsappEnabled();
     $titles = ['send' => 'Enviar a firma', 'resend' => 'Reenviar a firma'];
     $notes = [
-      'send' => 'Le llega a quien recibe el inmueble un enlace personal para revisar el documento y firmarlo con su nombre, su documento y un código que se le envía al abrir el enlace. El enlace vence en 30 días.',
+      'send' => 'Le llega a ' . ((DeliverySignature::DOCS[$doc]['process'] ?? 'entrega') === 'recibo' ? 'el arrendatario que entrega el inmueble (o su delegado)' : 'quien recibe el inmueble (el arrendatario o su delegado)') . ' un enlace personal para revisar el documento y firmarlo con su nombre, su número de documento y un código que pide desde el mismo enlace. El enlace vence en 30 días.',
       'resend' => 'Se envía un enlace nuevo con el contenido actual del documento y el firmante que indiques: el enlace anterior deja de servir.',
     ];
     $field = static fn(string $name, string $text, string $value, string $type = 'text', string $extra = ''): string => '<label class="scm-esign-field"><span>' . $text . '</span><input type="' . $type . '" name="' . $name . '" value="' . $h($value) . '"' . $extra . '></label>';
@@ -173,8 +174,9 @@ trait HandlesDeliverySignatures
       . $field('firmante_nombre', 'Nombre *', $receiver['nombre'], 'text', ' required maxlength="120"')
       . $field('firmante_documento', 'Documento *', $receiver['documento'], 'text', ' required maxlength="30"')
       . $field('firmante_correo', 'Correo', $receiver['correo'], 'email', ' maxlength="150"')
-      . $field('firmante_celular', 'Celular', $receiver['celular'], 'tel', ' maxlength="20"')
+      . $field('firmante_celular', 'Celular', $receiver['celular'], 'tel', ' maxlength="20" placeholder="Ej.: 3001234567"')
       . '</div>'
+      . '<p class="scm-inv-hint">Necesita al menos el correo o el celular (10 dígitos). Si firma el delegado, lo que escribas aquí queda como delegado en el documento y en el contrato; si firma el arrendatario, sus datos del documento no cambian (para corregirlos, edita el documento).</p>'
       . '<fieldset class="scm-esign-role"><legend>Enviar el enlace por</legend>'
       . '<label><input type="checkbox" name="canales[]" value="email" checked> Correo</label>'
       . ($whatsapp ? '<label><input type="checkbox" name="canales[]" value="whatsapp"' . ($receiver['celular'] !== '' ? ' checked' : '') . '> WhatsApp</label>' : '<small class="scm-inv-hint">WhatsApp se activa cuando Meta apruebe la plantilla.</small>')
@@ -195,6 +197,11 @@ trait HandlesDeliverySignatures
   {
     // Lo que quedó en «No asignado» y el contrato ya tiene asignado se toma del contrato; si aún falta, no se envía.
     $id = (int) $row['_ID'];
+    $receiver ??= DeliverySignature::receiverFromInput($_POST);
+    $channels ??= array_values(array_filter((array) ($_POST['canales'] ?? ['email']), 'is_string'));
+    // Antes de escribir nada (contrato, delegado): si no hay por dónde mandarle el enlace, no se toca el documento.
+    $usable = array_filter($channels, static fn(string $channel): bool => $channel === 'email' ? filter_var($receiver['correo'], FILTER_VALIDATE_EMAIL) !== false : ($channel === 'whatsapp' && DeliverySignature::whatsappEnabled() && \SCM\Modules\TicketCompletion\CompletionPolicy::phone($receiver['celular']) !== ''));
+    if ($usable === []) throw new \DomainException('Elige cómo le llega el enlace: ' . $receiver['nombre'] . ' necesita un correo válido' . (DeliverySignature::whatsappEnabled() ? ' o un celular' : '') . '.');
     $filled = $this->deliverySignatureAssignmentFromContract($row);
     if (($missing = DeliverySignature::missingAssignment($filled + $row)) !== []) throw new \DomainException(DeliverySignature::missingAssignmentMessage($doc, $id, $missing));
     if ($filled !== []) {
@@ -202,8 +209,6 @@ trait HandlesDeliverySignatures
       $this->db->update($table, $filled + ['cct_modified' => date('Y-m-d H:i:s')], ['_ID' => $id]);
       $row = $filled + $row;
     }
-    $receiver ??= DeliverySignature::receiverFromInput($_POST);
-    $channels ??= array_values(array_filter((array) ($_POST['canales'] ?? ['email']), 'is_string'));
     $actor = $this->ticketCompletionActor();
     // Si firma el delegado, sus datos quedan en el documento (y en el contrato) antes de tomar la copia que se firma.
     $synced = $this->deliverySignatureSyncDelegate($doc, $row, $receiver);
@@ -230,6 +235,9 @@ trait HandlesDeliverySignatures
     $feminine = $doc !== 'inventario';
     try {
       $receiver = DeliverySignature::receiver($row);
+      // Un correo o un celular mal escrito no impide enviarlo por el otro medio.
+      if (filter_var($receiver['correo'], FILTER_VALIDATE_EMAIL) === false) $receiver['correo'] = '';
+      if (strlen((string) preg_replace('/\D/', '', $receiver['celular'])) < 10) $receiver['celular'] = '';
       $receiver = DeliverySignature::receiverFromInput([
         'firmante_nombre' => $receiver['nombre'], 'firmante_documento' => $receiver['documento'], 'firmante_correo' => $receiver['correo'],
         'firmante_celular' => $receiver['celular'], 'firmante_rol' => $receiver['rol'],
@@ -241,6 +249,27 @@ trait HandlesDeliverySignatures
       error_log('[firma-entrega] envío a firma ' . $doc . ' #' . ($row['_ID'] ?? '') . ': ' . $error->getMessage());
       return 'No se pudo enviar a firma. Envía' . ($feminine ? 'la' : 'lo') . ' desde «Enviar a firma».';
     }
+  }
+
+  /**
+   * Al guardar cambios en un documento que espera firma, se reenvía solo la versión nueva a quien firma (el enlace anterior
+   * deja de servir). Así nadie firma una copia que ya no coincide con el registro. Devuelve el texto para el funcionario
+   * ('' si no estaba enviado o no cambió nada de lo que se firma). @param array<string,mixed> $ticket
+   */
+  private function deliverySignatureResendAfterEdit(string $doc, int $id, array $ticket): string
+  {
+    if ($id <= 0) return '';
+    try {
+      $table = $this->db->table(DeliverySignature::DOCS[$doc]['table']);
+      $row = $this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$id]);
+      if (!is_array($row)) return '';
+      $status = $this->deliverySignatureService()->status($doc, $row);
+    } catch (\Throwable $error) {
+      error_log('[firma-entrega] reenvío tras editar ' . $doc . ' #' . $id . ': ' . $error->getMessage());
+      return '';
+    }
+    if (!$status['sent'] || !$status['changed']) return '';
+    return ' Estaba enviad' . ($doc === 'inventario' ? 'o' : 'a') . ' a firma, así que se reenvió la versión nueva (el enlace anterior ya no sirve). ' . $this->deliverySignatureAutoSend($doc, $row, $ticket);
   }
 
   /** Anula el envío pendiente (pide confirmación con motivo en el panel). @param array<string,mixed> $row @param array<string,mixed> $ticket @return array{message:string} */

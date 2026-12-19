@@ -62,9 +62,9 @@ enviada, se reenvía para que vea los cambios).
 
 ## Acta de recibo (`scm_acta_recibo`)
 
-Formulario: **¿es cesión?**, parqueadero, depósito, arrendatario, delegado, servicios con medidor, lectura inicial (del
+Formulario: parqueadero, depósito, arrendatario, delegado, servicios con medidor, lectura inicial (del
 contrato) y **lectura final** (obligatoria), observaciones, transporte y, **al final, fecha y hora de recibo** (hora de
-Colombia; antes solo fecha). Trae la hora actual y, si quien diligencia no la cambia, toma la de guardar el acta. Pide confirmación antes de guardar.
+Colombia; antes solo fecha). Trae la hora actual y, si quien diligencia no la cambia, toma la de guardar el acta. Pide confirmación antes de guardar. Ya no pregunta si es cesión: toda acta nueva queda con `es_cesion = No` (el campo se conserva solo para las actas antiguas).
 
 Al guardar:
 
@@ -72,7 +72,7 @@ Al guardar:
   fotográfico de la revisión.
 - **Contrato**: `Recibido`, tipo `Ex`, con `fecha_recibo`, lecturas finales y datos actualizados.
 - **Caso**: `Cerrado`, estado administrativo `Recibido`, `estado_acta_recibo = Si` (regla del flujo del JetForm).
-- **Ficha del inmueble**: suma `recibos` y guarda el acta. Si **no** es cesión, el inmueble queda sin contrato ni
+- **Ficha del inmueble**: suma `recibos` y guarda el acta. El inmueble queda sin contrato ni
   arrendatario (sus campos vacíos) y se desconecta la relación arrendatario–inmueble (relación 863 de JetEngine).
 - Historial del caso y del inmueble («Recibido»), **reporte** «Recibo» (si el caso tiene menos de 2).
 - **Avisos**: Notificaciones internas › Recibos › *Acta de recibo registrada*, correo al propietario y correo de
@@ -126,7 +126,7 @@ acta de la revisión) **abren en otra pestaña**, para no perder el documento qu
 
 ## Después del recibo: el inmueble vuelve a promoción y avisos
 
-- **Por publicar** (`receiptBackToPromotion`): recibido sin cesión, el inmueble que estaba Arrendado u Ocupado (o sin
+- **Por publicar** (`receiptBackToPromotion`): recibido, el inmueble que estaba Arrendado u Ocupado (o sin
   estado) queda `Por publicar` en el CCT `inmuebles` y en el post (meta `estado`, con `por-publicar-origen` = Recibido y
   `fecha-recibido`), con su historial («quedó por publicar»). Sale en el panel comercial › Inmuebles › Pendientes por
   publicar, donde se publica de nuevo (como republicación) o se le cambia el estado. Uno vendido, desistido, vetado o
@@ -185,3 +185,14 @@ la firma y `es_cesion` en el acta de recibo.
 
 `php tests/receipt-check.php` (flujo completo sobre SQLite) y `node tests/receipt-form-check.cjs` (formularios en el
 navegador).
+
+## Validaciones y ayudas (revisión de diciembre de 2026)
+
+- La revisión, el acta de recibo y el recibo con la aseguradora solo se crean en un **caso de recibo abierto**
+  (`receiptRequireOpenCase`): un caso cerrado sin acta o de otro tema no deja el contrato Recibido ni genera cobro.
+- La revisión y el acta no tienen columna `servicios_publicos`: al editar, los servicios marcados se deducen de los que
+  tienen número o medidor (`receiptServices`); antes salían desmarcados y guardar borraba sus datos.
+- El celular del arrendatario y del delegado debe tener 10 dígitos (le llega el enlace de firma por WhatsApp).
+- En el navegador, el acta avisa el primer dato que falta o está mal escrito **antes** de la confirmación, y la
+  confirmación dice a quién se le envía a firma. Si la lectura final es menor que la inicial sale un aviso suave.
+- Ya no se pregunta si es cesión (ver «Acta de recibo»).
