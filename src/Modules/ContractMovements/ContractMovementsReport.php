@@ -25,7 +25,8 @@ use SCM\Support\SchemaInspector;
  * - Por terminar: todo contrato Entregado o Por recibir en su fecha de salida: la del plan de desocupaciones
  *   (ContractVacatePlan: recibos, cartas contestadas y avisos) o, sin plan, su fin de contrato.
  * - Aumentos: cartas de aumento de canon y administración (ContractIncreases).
- * Los desistidos y los que siguen por entregar nunca ocuparon el inmueble.
+ * - Pendientes por entrega: contratos Por entregar en la fecha en que se espera entregar el inmueble
+ *   (pendingDeliveries). No cuentan como ocupación: los desistidos y los por entregar nunca ocuparon el inmueble.
  */
 final class ContractMovementsReport
 {
@@ -82,9 +83,16 @@ final class ContractMovementsReport
   public function snapshot(): array
   {
     [$out, $names, $simiEnabled, $schema] = $this->contractRows();
+    $deliveries = $this->pendingDeliveries($schema);
+    $missingNames = array_values(array_diff(array_unique(array_filter(array_column($deliveries, 'funcionario'))), array_keys($names)));
+    if ($missingNames !== []) {
+      $names += $this->employeeNames($missingNames);
+    }
     return [
       'columns' => self::COLUMNS,
       'rows' => $out,
+      // Ocupaciones › Pendientes por entrega.
+      'deliveries' => $deliveries,
       // Contratos por terminar: recibos, cartas contestadas y avisos de desocupación unidos por contrato.
       'vacates' => (new ContractVacatePlan($this->db))->entries(),
       'increases' => (new ContractIncreases($this->db))->all(),
@@ -174,6 +182,86 @@ final class ContractMovementsReport
     }
 
     return [$out, $this->employeeNames(array_keys($employeeIds)), $simiEnabled, $schema];
+  }
+
+  /**
+   * Pendientes por entrega: contratos Por entregar en la fecha en que se espera entregar el inmueble: la de entrega si
+   * ya se programó, si no la posible entrega de la hoja de cierre y si no el inicio del contrato. Mientras el contrato
+   * no se crea dice "No asignado": arrendatario, dirección, canon, tipo y funcionario se toman de su hoja de cierre.
+   * @return list<array<string,mixed>>
+   */
+  public function pendingDeliveries(?SchemaInspector $schema = null): array
+  {
+    $schema ??= new SchemaInspector($this->db);
+    $table = $this->db->table('jet_cct_contratos_arrendamiento');
+    $closings = $this->db->table('jet_cct_cierres');
+    $extra = '';
+    foreach (['propiedad_horizontal', 'copropiedad', 'id_copropiedad'] as $copropColumn) {
+      if ($schema->columnExists($table, $copropColumn)) {
+        $extra .= ', c.`' . $copropColumn . '`';
+      }
+    }
+    foreach (['fecha_posible_entrega', 'arrendatario', 'direccion', 'id_empleado', 'valor_canon', 'tipo_inmueble', 'destinacion_inmueble'] as $field) {
+      $extra .= $schema->columnExists($closings, $field) ? ', h.`' . $field . '` AS cierre_' . $field : ', NULL AS cierre_' . $field;
+    }
+    $rows = $this->db->getResults(
+      "SELECT c.`_ID`, c.`contrato`, c.`inmueble`, c.`direccion`, c.`arrendatario`, c.`id_empleado`, c.`valor_canon`, c.`valor_administracion`,
+              c.`tipo_inmueble`, c.`destinacion_inmueble`, c.`fecha_entrega`, c.`inicio_contrato`, c.`id_cierre`, c.`cct_created`{$extra}
+       FROM `{$table}` c
+       LEFT JOIN `{$closings}` h ON h.`_ID` = c.`id_cierre`
+       WHERE LOWER(TRIM(COALESCE(c.`estado`, ''))) = 'por entregar'
+       ORDER BY c.`_ID` ASC"
+    );
+    return array_map(fn(array $row): array => $this->mapDelivery($row), $rows);
+  }
+
+  /**
+   * @param array<string,mixed> $row
+   * @return array<string,mixed>
+   */
+  public function mapDelivery(array $row): array
+  {
+    $assigned = function ($value): string {
+      $text = $this->text($value);
+      return preg_match('/^no asignad[oa]$/i', $text) === 1 ? '' : $text;
+    };
+    $employee = static function ($value): string {
+      $id = trim((string) ($value ?? ''));
+      return preg_match('/^\d+$/', $id) === 1 ? $id : '';
+    };
+    $date = null;
+    $source = '';
+    foreach ([
+      'Fecha de entrega' => $row['fecha_entrega'] ?? null,
+      'Posible entrega (hoja de cierre)' => $row['cierre_fecha_posible_entrega'] ?? null,
+      'Inicio del contrato' => $row['inicio_contrato'] ?? null,
+    ] as $label => $value) {
+      $date = $this->date($value);
+      if ($date !== null) {
+        $source = $label;
+        break;
+      }
+    }
+    $canon = self::parseMoney($row['valor_canon'] ?? null);
+    $created = substr(trim((string) ($row['cct_created'] ?? '')), 0, 10);
+    $closing = trim((string) ($row['id_cierre'] ?? ''));
+    return [
+      'id' => (int) ($row['_ID'] ?? 0),
+      'contrato' => $assigned($row['contrato'] ?? ''),
+      'inmueble' => $assigned($row['inmueble'] ?? ''),
+      'direccion' => $assigned($row['direccion'] ?? '') ?: $assigned($row['cierre_direccion'] ?? ''),
+      'arrendatario' => $assigned($row['arrendatario'] ?? '') ?: $assigned($row['cierre_arrendatario'] ?? ''),
+      'funcionario' => $employee($row['id_empleado'] ?? '') ?: $employee($row['cierre_id_empleado'] ?? ''),
+      'tipo' => $this->category($row['tipo_inmueble'] ?? '') ?: $this->category($row['cierre_tipo_inmueble'] ?? ''),
+      'destinacion' => $this->category($row['destinacion_inmueble'] ?? '') ?: $this->category($row['cierre_destinacion_inmueble'] ?? ''),
+      'canon' => $canon > 0 ? $canon : self::parseMoney($row['cierre_valor_canon'] ?? null),
+      'admin' => self::parseMoney($row['valor_administracion'] ?? null),
+      'fecha' => $date,
+      'fuente' => $source,
+      'cierre' => preg_match('/^\d+$/', $closing) === 1 ? $closing : '',
+      'creado' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $created) === 1 ? $created : '',
+      'copropiedad' => ContractVacatePlan::copropiedad($row),
+    ];
   }
 
   /**

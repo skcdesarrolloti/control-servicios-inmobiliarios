@@ -2,8 +2,9 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
-// Métricas › Contratos por terminar y Aumentos: abren en el mes en curso. Por terminar lista todo contrato vigente por su fecha de
-// salida (recibo, carta o aviso) o, sin ella, por su fin de contrato, también en el año que viene; no toca las otras vistas.
+// Ocupaciones y Desocupaciones tienen dos partes: Realizadas y pendientes (Pendientes por entrega / Por terminar). Con un año
+// elegido, cada parte muestra sus doce meses. Por terminar lista todo contrato vigente por su fecha de salida (recibo, carta o
+// aviso) o, sin ella, por su fin de contrato, también en el año que viene. Aumentos abre en el mes en curso.
 const root = path.resolve(__dirname, '..');
 const now = new Date();
 const year = now.getFullYear();
@@ -31,7 +32,13 @@ const snapshot = {
     increase(2, iso(year, month, 4), 'canon', 1000000, 1070000, { calculado: true }),
     increase(3, iso(nextY, nextM, 2), 'canon', 1000000, 1050000),
   ],
-  funcionarios: { 7: 'Ana Funcionaria', 8: 'Luis Funcionario' },
+  // Ocupaciones › Pendientes por entrega: contratos Por entregar con su fecha prevista (sin crear aún, desde la hoja de cierre).
+  deliveries: [
+    { id: 50, contrato: '', inmueble: '', direccion: 'CR 70 LOCAL 3', arrendatario: 'Villa Wilson', funcionario: '9', tipo: 'Local', destinacion: 'Comercio', canon: 1500000, admin: 0, fecha: iso(year - 1, 11, 5), fuente: 'Posible entrega (hoja de cierre)', cierre: '437', creado: iso(year - 1, 11, 1), copropiedad: '' },
+    { id: 51, contrato: '1051', inmueble: '551', direccion: 'CL 51', arrendatario: 'Inquilino 51', funcionario: '7', tipo: 'Apartamento', destinacion: 'Vivienda', canon: 2450000, admin: 300000, fecha: iso(year + 1, 2, 10), fuente: 'Fecha de entrega', cierre: '', creado: iso(year, 1, 5), copropiedad: 'Conjunto Las Américas' },
+    { id: 52, contrato: '1052', inmueble: '552', direccion: 'CL 52', arrendatario: 'Inquilino 52', funcionario: '', tipo: 'Apartamento', destinacion: '', canon: 3000000, admin: 0, fecha: null, fuente: '', cierre: '', creado: '2025-06-05', copropiedad: '' },
+  ],
+  funcionarios: { 7: 'Ana Funcionaria', 8: 'Luis Funcionario', 9: 'Eva Comercial' },
   simi_enabled: false,
   correctable: [],
   generated_at: Math.floor(Date.now() / 1000),
@@ -66,9 +73,19 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   const column = (index) => page.$$eval('[data-scm-cm-detail] tbody tr', (trs, i) => trs.map((tr) => tr.children[i].textContent), index);
   const digits = (text) => text.replace(/\D/g, '');
 
+  const parts = () => page.$$eval('[data-scm-cm-kpis] .scm-cm-parts [data-scm-subview-target]', (buttons) => buttons.map((button) => button.textContent.trim() + (button.classList.contains('is-active') ? '*' : '')));
+  const summaryRows = () => page.$$eval('[data-scm-cm-content] .scm-cm-summary tbody tr', (trs) => trs.map((tr) => Array.from(tr.children).map((td) => td.textContent.trim())));
+  const partButton = (view) => page.click('[data-scm-cm-kpis] [data-scm-subview-target="' + view + '"]');
+
   await open('por_terminar');
-  assert.equal(await page.textContent('[data-scm-cm-title]'), 'Contratos por terminar');
-  assert.equal(await page.inputValue('[data-scm-cm-filter="month"]'), String(month), 'it opens on the current month');
+  assert.equal(await page.textContent('[data-scm-cm-title]'), 'Desocupaciones', 'Por terminar is a part of Desocupaciones');
+  assert.deepEqual(await parts(), ['logoutRealizadas', 'event_busyPor terminar*'], 'the parts switch shows done and pending exits');
+  assert.equal(await page.inputValue('[data-scm-cm-filter="month"]'), '', 'it opens on the whole year');
+  let rows = await summaryRows();
+  assert.equal(rows.length, 12, 'the year shows its twelve months, also the empty ones');
+  assert.deepEqual(rows[month - 1].slice(0, 3), [['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'][month - 1], '2', '2'], 'the current month has its two exits');
+  await page.click('[data-scm-cm-pick="month"][data-value="' + month + '"]');
+  assert.equal(await page.inputValue('[data-scm-cm-filter="month"]'), String(month), 'a month in the summary opens its detail');
   let values = await kpis();
   assert.equal(values['Contratos por terminar'], '2', 'closed cases and contracts already received do not count');
   assert.equal(values['Con salida confirmada'], '2', 'both have a confirmed exit');
@@ -94,8 +111,9 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   values = await kpis();
   assert.equal(values['Contratos por terminar'], nextY === year + 1 ? '2' : '1', 'contracts that end next year show without any letter or case');
   assert.equal(values['Sin aviso de salida'], '1');
-  const january = await page.$$eval('[data-scm-cm-content] .scm-cm-card:not(.scm-cm-accordion) table:not(.scm-cm-detail) tbody tr', (trs) => trs.map((tr) => tr.children[0].textContent));
-  assert.deepEqual(january, ['Enero'], 'the summary lists the months with contracts');
+  rows = await summaryRows();
+  assert.equal(rows.length, 12, 'next year also shows its twelve months');
+  assert.deepEqual(rows.filter((row) => row[1] !== '0').map((row) => row[0]), ['Enero'], 'only January has contracts ending');
   await page.click('[data-scm-cm-pick="month"][data-value="1"]');
   assert.equal(await page.inputValue('[data-scm-cm-filter="month"]'), '1', 'a month in the summary opens its detail');
   assert.match(await page.textContent('[data-scm-cm-detail] tbody'), /1002/);
@@ -138,9 +156,55 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   assert.equal(await page.textContent('[data-scm-cm-title]'), 'Ocupaciones');
   assert.equal(await page.inputValue('[data-scm-cm-filter="month"]'), '', 'leaving the view releases the month');
   assert.equal(await page.locator('[data-scm-cm-sub-filter]').count(), 0);
+  assert.deepEqual(await parts(), ['loginRealizadas*', 'schedulePendientes por entrega'], 'Ocupaciones has its done and pending parts');
   await page.click('[data-scm-subview-target="por_terminar"]');
-  assert.equal(await page.inputValue('[data-scm-cm-filter="month"]'), String(month), 'coming back returns to the current month');
+  assert.equal(await page.inputValue('[data-scm-cm-filter="month"]'), '', 'coming back keeps the whole year');
   console.log('OK switching views keeps each period');
+
+  // Realizadas mes a mes: los doce meses del año con lo pendiente del mismo mes al lado.
+  await partButton('desocupaciones');
+  assert.equal(await page.textContent('[data-scm-cm-title]'), 'Desocupaciones');
+  assert.deepEqual(await parts(), ['logoutRealizadas*', 'event_busyPor terminar']);
+  rows = await summaryRows();
+  assert.equal(rows.length, 12, 'Desocupaciones realizadas shows the twelve months of the year');
+  assert.equal(rows[month - 1][6], nextY === year ? '3' : '2', 'the Por terminar column counts the pending exits of the month');
+  assert.doesNotMatch(await page.textContent('[data-scm-cm-content]'), /Por desocupar/, 'the old Por recibir accordion is gone: it is the Por terminar part');
+  await page.click('[data-scm-subview-target="ocupaciones"]');
+  await page.selectOption('[data-scm-cm-filter="year"]', String(year - 1));
+  rows = await summaryRows();
+  assert.equal(rows.length, 12, 'Ocupaciones realizadas shows the twelve months of the year');
+  assert.deepEqual(rows[0].slice(0, 4), ['Enero', '5', '5', '0'], 'January has the five deliveries, all housing');
+  assert.equal(rows[10][6], '1', 'the pending deliveries column counts the expected delivery of November');
+  await page.selectOption('[data-scm-cm-filter="year"]', '');
+  assert.deepEqual((await summaryRows()).map((row) => row[0]), [String(year - 1), String(year + 1)], 'with every year it summarises year by year, pending ones included');
+  await page.click('[data-scm-cm-pick="year"][data-value="' + (year - 1) + '"]');
+  assert.equal(await page.inputValue('[data-scm-cm-filter="year"]'), String(year - 1), 'a year in the summary opens it');
+  console.log('OK done movements show every month with the pending ones');
+
+  // Pendientes por entrega: contratos Por entregar en el mes en que se espera entregar el inmueble.
+  await partButton('por_entregar');
+  assert.equal(await page.textContent('[data-scm-cm-title]'), 'Ocupaciones');
+  assert.deepEqual(await parts(), ['loginRealizadas', 'schedulePendientes por entrega*']);
+  assert.equal(await page.inputValue('[data-scm-cm-filter="year"]'), String(year - 1), 'the period is kept when switching parts');
+  values = await kpis();
+  assert.equal(values['Pendientes por entrega'], '1');
+  assert.equal(values['Atrasadas'], '1', 'a past expected date is flagged');
+  assert.equal(values['Contrato sin crear'], '1');
+  assert.equal((await summaryRows()).length, 12);
+  const pendingDetail = await page.textContent('[data-scm-cm-detail] tbody');
+  assert.match(pendingDetail, /Sin crear/, 'a contract still unassigned says so');
+  assert.match(pendingDetail, /Hoja de cierre #437/, 'the closing sheet is the source of the date');
+  assert.match(pendingDetail, /Atrasada · sigue Por entregar/);
+  assert.match(pendingDetail, /Eva Comercial/, 'the closing sheet staff member is shown');
+  assert.match(await page.textContent('[data-scm-cm-content]'), /Contrato 1052 \(creado el 05 Jun 2025\)/, 'contracts without any date are listed apart');
+  await page.selectOption('[data-scm-cm-filter="year"]', '');
+  values = await kpis();
+  assert.equal(values['Pendientes por entrega'], '2');
+  assert.match(await page.textContent('[data-scm-cm-detail] tbody tr:last-child'), /Copropiedad · Conjunto Las Américas/);
+  await page.selectOption('[data-scm-cm-filter="destinacion"]', 'Vivienda');
+  assert.equal((await kpis())['Pendientes por entrega'], '1', 'the shared filters apply to the pending deliveries');
+  await page.selectOption('[data-scm-cm-filter="destinacion"]', '');
+  console.log('OK Pendientes por entrega lists the contracts waiting to be delivered');
 
   // Desde Actividades de cartera, la URL y el menú se quedan en cartera aunque sea la misma vista de Métricas.
   const tabParam = () => page.evaluate(() => new URL(window.location.href).searchParams.get('tab'));
@@ -148,8 +212,18 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   await page.click('[data-scm-subview-target="ocupaciones"]');
   assert.equal(await page.textContent('[data-scm-cm-title]'), 'Ocupaciones');
   assert.equal(await tabParam(), 'cartera_ocupaciones', 'the cartera route is kept');
+  await partButton('por_entregar');
+  assert.equal(await tabParam(), 'cartera_por_entregar', 'the pending part has its own route');
+  await partButton('ocupaciones');
+  assert.equal(await tabParam(), 'cartera_ocupaciones', 'going back keeps the cartera route');
   await page.click('[data-scm-subview-target="aumentos"]');
   assert.equal(await tabParam(), 'metricas_aumentos', 'other views use their own route');
+  // Desde Métricas, Desocupaciones › Por terminar vuelve a la ruta de Métricas.
+  await page.evaluate(() => { const url = new URL(window.location.href); url.searchParams.set('tab', 'desocupaciones'); window.history.replaceState({}, '', url.toString()); });
+  await page.click('[data-scm-subview-target="por_terminar"]');
+  assert.equal(await tabParam(), 'metricas_por_terminar');
+  await partButton('desocupaciones');
+  assert.equal(await tabParam(), 'desocupaciones', 'the metrics route is kept');
   console.log('OK the cartera options keep their own route');
 
   assert.deepEqual(errors, []);

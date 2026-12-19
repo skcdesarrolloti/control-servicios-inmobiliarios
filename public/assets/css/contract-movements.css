@@ -106,6 +106,10 @@
 #scm-app .scm-cm-view .material-symbols-outlined { font-size: 17px; }
 #scm-app .scm-cm-view:hover { background: #f1f5f9; color: #0f172a; }
 #scm-app .scm-cm-view.is-active { background: var(--cm-navy); color: #fff; }
+/* Realizadas / pendientes de Ocupaciones y Desocupaciones, encima de los KPI. */
+#scm-app .scm-cm-parts { width: fit-content; max-width: 100%; margin-bottom: 12px; }
+#scm-app .scm-cm-summary tr.is-empty td { color: #94a3b8; }
+#scm-app .scm-cm-summary tr.is-empty .scm-cm-link { color: #64748b; font-weight: 600; }
 
 #scm-app .scm-cm-filters {
   display: grid;

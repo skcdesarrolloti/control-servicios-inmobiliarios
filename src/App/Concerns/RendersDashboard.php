@@ -233,6 +233,7 @@ trait RendersDashboard
       'metricas_aumentos' => 'scm-panel-movimientos-contratos',
       'cartera_ocupaciones' => 'scm-panel-movimientos-contratos',
       'cartera_desocupaciones' => 'scm-panel-movimientos-contratos',
+      'cartera_por_entregar' => 'scm-panel-movimientos-contratos',
       'cartera_informe_desocupaciones' => 'scm-panel-informe-desocupaciones',
       'scm-panel-informe-desocupaciones' => 'scm-panel-informe-desocupaciones',
       'scm-panel-movimientos-contratos' => 'scm-panel-movimientos-contratos',
@@ -1559,7 +1560,8 @@ trait RendersDashboard
           <?php
           // Abre la vista pedida si el cargo la tiene; si no, la primera que tenga.
           $contractMovementsView = \SCM\Modules\ContractMovements\ContractMovementsView::viewFromTab($tabKey);
-          $contractMovementsTabs = ['ocupaciones' => ['metricas_ocupaciones', 'cartera_ocupaciones'], 'desocupaciones' => ['metricas_desocupaciones', 'cartera_desocupaciones'], 'comparativo' => ['metricas_ocupaciones_vs'], 'por_terminar' => ['metricas_por_terminar'], 'aumentos' => ['metricas_aumentos']];
+          // Pendientes por entrega y Por terminar son partes de Ocupaciones y Desocupaciones: las ve quien ve esas vistas.
+          $contractMovementsTabs = ['ocupaciones' => ['metricas_ocupaciones', 'cartera_ocupaciones'], 'por_entregar' => ['metricas_ocupaciones', 'cartera_ocupaciones'], 'desocupaciones' => ['metricas_desocupaciones', 'cartera_desocupaciones'], 'por_terminar' => ['metricas_desocupaciones', 'cartera_desocupaciones', 'metricas_por_terminar'], 'comparativo' => ['metricas_ocupaciones_vs'], 'aumentos' => ['metricas_aumentos']];
           if (array_intersect($contractMovementsTabs[$contractMovementsView] ?? [], $dashboardAllowedTabs) === []) {
             foreach ($contractMovementsTabs as $movementView => $movementTabs) {
               if (array_intersect($movementTabs, $dashboardAllowedTabs) !== []) { $contractMovementsView = $movementView; break; }
@@ -2138,7 +2140,6 @@ trait RendersDashboard
         'auditoria_canon_aseguradoras' => '',
         'cartera_ocupaciones' => '',
         'cartera_desocupaciones' => '',
-        'metricas_por_terminar' => '',
         'metricas_aumentos' => '',
         'cartera_informe_desocupaciones' => '',
       ]],

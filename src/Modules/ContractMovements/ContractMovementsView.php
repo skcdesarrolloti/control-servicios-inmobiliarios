@@ -7,10 +7,12 @@ namespace SCM\Modules\ContractMovements;
 final class ContractMovementsView
 {
   public const VIEWS = [
+    // Ocupaciones y Desocupaciones tienen dos partes: realizadas y pendientes (por entregar / por terminar).
     'ocupaciones' => ['label' => 'Ocupaciones', 'icon' => 'login', 'tab' => 'ocupaciones'],
+    'por_entregar' => ['label' => 'Ocupaciones', 'icon' => 'schedule', 'tab' => 'cartera_por_entregar'],
     'desocupaciones' => ['label' => 'Desocupaciones', 'icon' => 'logout', 'tab' => 'desocupaciones'],
     'comparativo' => ['label' => 'Ocupaciones vs Desocupaciones', 'icon' => 'compare_arrows', 'tab' => 'ocupaciones_vs_desocupaciones'],
-    'por_terminar' => ['label' => 'Contratos por terminar', 'icon' => 'event_busy', 'tab' => 'metricas_por_terminar'],
+    'por_terminar' => ['label' => 'Desocupaciones', 'icon' => 'event_busy', 'tab' => 'metricas_por_terminar'],
     'aumentos' => ['label' => 'Aumentos', 'icon' => 'price_change', 'tab' => 'metricas_aumentos'],
   ];
 

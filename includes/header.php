@@ -314,7 +314,12 @@ if (empty($current_page) || $current_page === 'tickets') {
     $current_page = 'contratos_arrendamiento';
   } elseif (in_array($tabParam, ['administrativas', 'actividades_administrativas', 'scm-panel-actividades-administrativas'], true)) {
     $current_page = 'administrativas';
-  } elseif (in_array($tabParam, ['ocupaciones', 'desocupaciones', 'ocupaciones_vs_desocupaciones', 'metricas_por_terminar', 'metricas_aumentos', 'cartera_ocupaciones', 'cartera_desocupaciones', 'cartera_informe_desocupaciones'], true)) {
+  } elseif ($tabParam === 'metricas_por_terminar') {
+    // Por terminar es una parte de Desocupaciones y Pendientes por entrega una de Ocupaciones: marcan esa opción.
+    $current_page = 'cartera_desocupaciones';
+  } elseif ($tabParam === 'cartera_por_entregar') {
+    $current_page = 'cartera_ocupaciones';
+  } elseif (in_array($tabParam, ['ocupaciones', 'desocupaciones', 'ocupaciones_vs_desocupaciones', 'metricas_aumentos', 'cartera_ocupaciones', 'cartera_desocupaciones', 'cartera_informe_desocupaciones'], true)) {
     $current_page = $tabParam;
   } elseif (in_array($tabParam, ['metricas', 'dashboard', 'metricas_casos', 'scm-panel-metricas', 'scm-panel-metricas-casos'], true)) {
     $current_page = 'dashboard';
@@ -729,7 +734,7 @@ $rawNavItems = [
       'cartera_ocupaciones' => [
         'key' => 'cartera_ocupaciones',
         'label' => 'Ocupaciones',
-        'description' => 'Contratos nuevos por periodo',
+        'description' => 'Realizadas y pendientes por entrega, mes a mes',
         'panel_id' => 'scm-panel-movimientos-contratos',
         'subtab' => 'ocupaciones',
         'url' => $baseUrl . '/index.php?tab=cartera_ocupaciones',
@@ -739,22 +744,12 @@ $rawNavItems = [
       'cartera_desocupaciones' => [
         'key' => 'cartera_desocupaciones',
         'label' => 'Desocupaciones',
-        'description' => 'Contratos terminados por periodo',
+        'description' => 'Realizadas y contratos por terminar, mes a mes',
         'panel_id' => 'scm-panel-movimientos-contratos',
         'subtab' => 'desocupaciones',
         'url' => $baseUrl . '/index.php?tab=cartera_desocupaciones',
         'icon' => 'logout',
         'perms' => ['cartera_desocupaciones'],
-      ],
-      'metricas_por_terminar' => [
-        'key' => 'metricas_por_terminar',
-        'label' => 'Contratos por terminar',
-        'description' => 'Casos de recibo por fecha de terminación',
-        'panel_id' => 'scm-panel-movimientos-contratos',
-        'subtab' => 'por_terminar',
-        'url' => $baseUrl . '/index.php?tab=metricas_por_terminar',
-        'icon' => 'event_busy',
-        'perms' => ['metricas_por_terminar'],
       ],
       'metricas_aumentos' => [
         'key' => 'metricas_aumentos',

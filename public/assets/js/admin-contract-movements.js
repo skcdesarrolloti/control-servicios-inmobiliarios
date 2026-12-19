@@ -3,7 +3,7 @@
 
   // Los contratos llegan en una sola petición y todo lo demás (vistas, filtros,
   // drill-down por mes, tablas y CSV) se calcula aquí, sin volver al servidor.
-  var CACHE_KEY = "scm-contract-movements-v8";
+  var CACHE_KEY = "scm-contract-movements-v9";
   var CACHE_TTL_MS = 10 * 60 * 1000;
   var PAGE_SIZE = 15;
   var MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -17,15 +17,28 @@
   };
   var FILTER_LABELS = { estado: "Estado actual", funcionario: "Funcionario", tipo: "Tipo", destinacion: "Destinación", arrendatario: "Arrendatario", inmueble: "Inmueble", contrato: "Contrato" };
   var TEXT_FILTERS = ["arrendatario", "inmueble", "contrato"];
+  // Ocupaciones y Desocupaciones tienen dos partes: lo realizado y lo pendiente (por entregar / por terminar).
+  // `menu` es la opción del menú superior que queda marcada; `part` agrupa las dos partes de cada una.
   var VIEWS = {
     ocupaciones: {
       title: "Ocupaciones",
       tab: "ocupaciones",
+      menu: "cartera_ocupaciones",
+      part: "ocup",
       subtitle: "Contratos entregados al arrendatario según su fecha de entrega (o el inicio del contrato si no la tiene).",
+    },
+    por_entregar: {
+      title: "Ocupaciones",
+      tab: "cartera_por_entregar",
+      menu: "cartera_ocupaciones",
+      part: "ocup",
+      subtitle: "Contratos Por entregar en el mes en que se espera entregar el inmueble: la fecha de entrega si ya se programó, si no la posible entrega de la hoja de cierre o el inicio del contrato.",
     },
     desocupaciones: {
       title: "Desocupaciones",
       tab: "desocupaciones",
+      menu: "cartera_desocupaciones",
+      part: "desoc",
       subtitle: "Contratos recibidos según su fecha de recibo (o el fin del contrato si no la tiene).",
     },
     comparativo: {
@@ -34,9 +47,11 @@
       subtitle: "Balance entre inmuebles que se arriendan y los que se desocupan, con el inventario arrendado al cierre de cada periodo.",
     },
     por_terminar: {
-      title: "Contratos por terminar",
+      title: "Desocupaciones",
       tab: "metricas_por_terminar",
-      subtitle: "Todos los contratos vigentes (Entregados o Por recibir) en el mes en que terminan, también los del año que viene. Si ya hay salida confirmada (caso de recibo, carta de terminación o no prórroga contestada, o aviso de desocupación) se usa esa fecha; si no, la fecha fin del contrato. En ámbar, los inmuebles en copropiedad que salen, para bloquear en el programa contable.",
+      menu: "cartera_desocupaciones",
+      part: "desoc",
+      subtitle: "Por terminar: todos los contratos vigentes (Entregados o Por recibir) en el mes en que terminan, también los del año que viene. Si ya hay salida confirmada (caso de recibo, carta de terminación o no prórroga contestada, o aviso de desocupación) se usa esa fecha; si no, la fecha fin del contrato. En ámbar, los inmuebles en copropiedad que salen, para bloquear en el programa contable.",
     },
     aumentos: {
       title: "Aumentos",
@@ -45,9 +60,13 @@
     },
   };
   // Actividades de cartera abre estas vistas con su propia opción de menú; la URL y el menú deben quedarse ahí.
-  var CARTERA_TABS = { ocupaciones: "cartera_ocupaciones", desocupaciones: "cartera_desocupaciones" };
+  var CARTERA_TABS = { ocupaciones: "cartera_ocupaciones", desocupaciones: "cartera_desocupaciones", por_entregar: "cartera_por_entregar", por_terminar: "metricas_por_terminar" };
+  var PARTS = {
+    ocup: [{ view: "ocupaciones", label: "Realizadas", icon: "login" }, { view: "por_entregar", label: "Pendientes por entrega", icon: "schedule" }],
+    desoc: [{ view: "desocupaciones", label: "Realizadas", icon: "logout" }, { view: "por_terminar", label: "Por terminar", icon: "event_busy" }],
+  };
   // Vistas que se consultan por mes: abren en el mes en curso.
-  var MONTH_VIEWS = { por_terminar: true, aumentos: true };
+  var MONTH_VIEWS = { aumentos: true };
 
   var numberFormat = new Intl.NumberFormat("es-CO");
   var moneyFormat = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
@@ -226,6 +245,32 @@
       endingYears[item.periodY] = true;
       ending.push(item);
     });
+    // Pendientes por entrega: contratos Por entregar en la fecha prevista de entrega; sin fecha van aparte.
+    var deliveryYears = {};
+    deliveryYears[thisYear] = true;
+    var deliveries = [];
+    var deliveriesUndated = [];
+    (snapshot.deliveries || []).forEach(function (item) {
+      var funcionario = item.funcionario ? String(item.funcionario) : "";
+      var out = Object.assign({}, item, {
+        funcionario: funcionario,
+        funcionarioNombre: funcionario ? names[funcionario] || "Funcionario " + funcionario : "",
+        canon: item.canon || 0,
+        admin: item.admin || 0,
+        periodY: item.fecha ? Number(item.fecha.slice(0, 4)) : 0,
+        periodM: item.fecha ? Number(item.fecha.slice(5, 7)) : 0,
+      });
+      if (funcionario) options.funcionario[funcionario] = out.funcionarioNombre;
+      ["tipo", "destinacion"].forEach(function (key) {
+        if (out[key]) options[key][out[key]] = out[key];
+      });
+      if (!out.fecha) {
+        deliveriesUndated.push(out);
+        return;
+      }
+      deliveryYears[out.periodY] = true;
+      deliveries.push(out);
+    });
     var increases = linkToContract(snapshot.increases || [], "fecha");
     var sortedOptions = {};
     Object.keys(options).forEach(function (key) {
@@ -242,6 +287,9 @@
       ending: ending,
       endingYears: Object.keys(endingYears).map(Number).sort(function (a, b) { return b - a; }),
       endingUndated: endingUndated,
+      deliveries: deliveries,
+      deliveryYears: Object.keys(deliveryYears).map(Number).sort(function (a, b) { return b - a; }),
+      deliveriesUndated: deliveriesUndated,
       increases: increases.items,
       increaseYears: increases.years,
       options: sortedOptions,
@@ -389,6 +437,7 @@
     // Cada vista ofrece los años que tienen datos suyos.
     function viewYears() {
       if (state.view === "por_terminar") return state.data.endingYears;
+      if (state.view === "por_entregar") return state.data.deliveryYears;
       if (state.view === "aumentos") return state.data.increaseYears;
       return state.data.years;
     }
@@ -426,15 +475,16 @@
       clearBtn.disabled = !dirty;
     }
 
-    function baseRows(list) {
+    // `pending`: lista de pendientes (por entregar o por terminar) dentro de otra vista; no le aplican estado ni SIMI.
+    function baseRows(list, pending) {
       var f = state.filters;
       var tenant = fold(f.arrendatario);
       var property = fold(f.inmueble);
       var contract = fold(f.contrato);
       // El estado actual solo filtra Ocupaciones: separa las que siguen arrendadas de las que ya salieron.
-      var estado = state.view === "ocupaciones" ? f.estado : "";
+      var estado = state.view === "ocupaciones" && !pending ? f.estado : "";
       // El filtro de auditoría SIMI vive en el detalle de ocupaciones/desocupaciones y también mueve los KPI.
-      var simi = state.view === "comparativo" ? "" : state.simi;
+      var simi = state.view === "comparativo" || pending ? "" : state.simi;
       return (list || state.data.rows).filter(function (row) {
         return (!estado || row.estado === estado) &&
           (!simi || (simi === "pendiente" ? !row.estado_simi : row.estado_simi === simi)) &&
@@ -472,11 +522,23 @@
       var html = renderChips();
       html += state.view === "comparativo" ? renderComparison()
         : state.view === "por_terminar" ? renderEnding()
+        : state.view === "por_entregar" ? renderDeliveries()
         : state.view === "aumentos" ? renderIncreases()
         : renderMovements(state.view === "ocupaciones" ? "ocup" : "desoc");
       content.innerHTML = html;
-      kpiSlot.innerHTML = state.kpiHtml || "";
+      kpiSlot.innerHTML = partsHtml() + (state.kpiHtml || "");
       renderDetail();
+    }
+
+    // Realizadas / pendientes de Ocupaciones y Desocupaciones, encima de los KPI.
+    function partsHtml() {
+      var parts = PARTS[VIEWS[state.view].part];
+      if (!parts) return "";
+      return '<div class="scm-cm-views scm-cm-parts" role="tablist" aria-label="' + esc(VIEWS[state.view].title) + '">' + parts.map(function (part) {
+        var active = part.view === state.view;
+        return '<button type="button" role="tab" class="scm-cm-view' + (active ? " is-active" : "") + '" aria-selected="' + (active ? "true" : "false") +
+          '" data-scm-subview-target="' + part.view + '"><span class="material-symbols-outlined" aria-hidden="true">' + part.icon + "</span><span>" + esc(part.label) + "</span></button>";
+      }).join("") + "</div>";
     }
 
     function renderChips() {
@@ -530,7 +592,7 @@
       state.kpiHtml = html;
       html = "";
 
-      if (!isOcup) html += renderUpcoming(rows);
+      html += renderMovementSummary(all, year, isOcup);
 
       state.detailEvents = shown.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
       state.detailKind = kind;
@@ -568,22 +630,70 @@
       return out;
     }
 
-    function renderUpcoming(rows) {
-      var upcoming = rows.filter(function (row) { return row.estado === "por_recibir"; })
-        .sort(function (a, b) { return (a.fin || "9999") < (b.fin || "9999") ? -1 : 1; });
-      if (!upcoming.length) return "";
-      var today = todayIso();
-      var body = '<div class="scm-cm-table-wrap"><table class="scm-cm-table"><thead><tr><th>Fin previsto</th><th>Contrato</th><th>Inmueble</th><th>Dirección</th><th>Funcionario</th><th class="is-num">Canon</th></tr></thead><tbody>' +
-        upcoming.map(function (row) {
-          var late = row.fin && row.fin < today;
-          return "<tr><td>" + esc(formatDate(row.fin)) + (late ? ' <span class="scm-cm-badge is-bad">Vencido</span>' : "") + "</td><td>" + esc(row.contrato) +
-            "</td><td>" + esc(row.inmueble) + "</td><td>" + esc(row.direccion) + "</td><td>" + esc(row.funcionarioNombre || "—") +
-            '</td><td class="is-num">' + esc(money(row.canon)) + "</td></tr>";
-        }).join("") + "</tbody></table></div>";
-      // Acordeón cerrado por defecto; recuerda si se abrió mientras se cambian filtros.
-      return '<details class="scm-cm-card is-wide scm-cm-accordion" data-scm-cm-upcoming' + (state.upcomingOpen ? " open" : "") + ">" +
-        '<summary><h2>Por desocupar · ' + esc(num(upcoming.length)) + " en estado Por recibir</h2>" +
-        '<span class="material-symbols-outlined" aria-hidden="true">expand_more</span></summary>' + body + "</details>";
+    // Tabla resumen: con un año elegido, sus doce meses (también los que no tienen nada); con todos los años, un renglón
+    // por año con datos. Cada columna calcula su celda con los elementos del periodo ({ y, m, row, pending }).
+    // Tocar un periodo abre su detalle debajo.
+    function periodSummary(title, firstHint, year, items, columns) {
+      var buckets;
+      if (year) {
+        buckets = MONTHS_LONG.map(function (label, index) {
+          return { label: label, value: index + 1, pick: "month", items: items.filter(function (item) { return item.y === year && item.m === index + 1; }) };
+        });
+      } else {
+        var years = {};
+        items.forEach(function (item) { if (item.y) years[item.y] = true; });
+        buckets = Object.keys(years).map(Number).sort(function (a, b) { return a - b; }).map(function (y) {
+          return { label: String(y), value: y, pick: "year", items: items.filter(function (item) { return item.y === y; }) };
+        });
+      }
+      if (!buckets.length) return "";
+      var shown = [];
+      var body = buckets.map(function (bucket) {
+        shown = shown.concat(bucket.items);
+        var active = bucket.pick === "month" && state.month === bucket.value;
+        return '<tr class="' + (active ? "is-active" : "") + (bucket.items.length ? "" : " is-empty") + '"><td><button type="button" class="scm-cm-link" data-scm-cm-pick="' + bucket.pick + '" data-value="' + bucket.value + '">' +
+          esc(bucket.label) + "</button></td>" + columns.map(function (column) { return '<td class="is-num">' + column.cell(bucket.items) + "</td>"; }).join("") + "</tr>";
+      }).join("");
+      var table = '<div class="scm-cm-table-wrap"><table class="scm-cm-table scm-cm-summary"><thead><tr><th>' + (year ? "Mes" : "Año") + "</th>" +
+        columns.map(function (column) { return '<th class="is-num"' + (column.hint ? ' title="' + esc(column.hint) + '"' : "") + ">" + esc(column.label) + "</th>"; }).join("") +
+        "</tr></thead><tbody>" + body + "</tbody><tfoot><tr><td>Total</td>" +
+        columns.map(function (column) { return '<td class="is-num">' + column.cell(shown) + "</td>"; }).join("") + "</tr></tfoot></table></div>";
+      return card((year ? "Resumen por mes · " + year : "Resumen por año") + (title ? " · " + title : ""), table, "is-wide",
+        '<p class="scm-cm-hint">Toca un ' + (year ? "mes" : "año") + " para ver su detalle" + (firstHint ? " · " + esc(firstHint) : "") + "</p>");
+    }
+
+    // Celdas del resumen: cero y $0 en gris para que resalten los meses con movimiento.
+    function countCell(list) { return list.length ? num(list.length) : '<span class="scm-cm-muted">0</span>'; }
+    function canonCell(list) { var total = sumOf(list, "canon"); return total ? money(total) : '<span class="scm-cm-muted">—</span>'; }
+    function rowsOf(items, test) {
+      return items.filter(function (item) { return !test || test(item); }).map(function (item) { return item.row; });
+    }
+
+    // Ocupaciones o desocupaciones realizadas mes a mes, con lo pendiente del mismo periodo (por entregar o por terminar).
+    function renderMovementSummary(events, year, isOcup) {
+      var pending = baseRows(isOcup ? state.data.deliveries : state.data.ending, true);
+      var items = events.map(function (event) { return { y: event.y, m: event.m, row: event.row }; })
+        .concat(pending.map(function (row) { return { y: row.periodY, m: row.periodM, row: row, pending: true }; }));
+      var done = function (item) { return !item.pending; };
+      var ofDestination = function (name) {
+        return function (list) { return countCell(rowsOf(list, function (item) { return done(item) && item.row.destinacion === name; })); };
+      };
+      return periodSummary("", isOcup ? "pendientes en la pestaña Pendientes por entrega" : "pendientes en la pestaña Por terminar", year, items, [
+        { label: isOcup ? "Ocupaciones" : "Desocupaciones", cell: function (list) { return countCell(rowsOf(list, done)); } },
+        { label: "Vivienda", cell: ofDestination("Vivienda") },
+        { label: "Comercio", cell: ofDestination("Comercio") },
+        { label: isOcup ? "Canon ingresado" : "Canon retirado", cell: function (list) { return canonCell(rowsOf(list, done)); } },
+        {
+          label: "Canon promedio",
+          cell: function (list) {
+            var rows = rowsOf(list, done);
+            return rows.length ? money(Math.round(sumOf(rows, "canon") / rows.length)) : '<span class="scm-cm-muted">—</span>';
+          },
+        },
+        isOcup
+          ? { label: "Pendientes por entrega", hint: "Contratos Por entregar con fecha prevista en el periodo", cell: function (list) { return countCell(rowsOf(list, function (item) { return item.pending; })); } }
+          : { label: "Por terminar", hint: "Contratos vigentes que terminan en el periodo: salida confirmada o fecha fin del contrato", cell: function (list) { return countCell(rowsOf(list, function (item) { return item.pending; })); } },
+      ]);
     }
 
     function sumOf(list, key) {
@@ -652,40 +762,87 @@
       return html;
     }
 
-    // Resumen por mes del año elegido (o por año si se ven todos): toca una fila para ver ese periodo en el detalle.
+    // Resumen de por terminar: los doce meses del año elegido (o año por año) con salidas confirmadas y sin aviso.
     function renderEndingSummary(list, year) {
-      var buckets;
-      if (year) {
-        buckets = MONTHS_LONG.map(function (label, index) {
-          return { label: label, value: index + 1, pick: "month", items: list.filter(function (row) { return row.periodY === year && row.periodM === index + 1; }) };
-        });
-      } else {
-        var years = {};
-        list.forEach(function (row) { years[row.periodY] = true; });
-        buckets = Object.keys(years).map(Number).sort(function (a, b) { return a - b; }).map(function (y) {
-          return { label: String(y), value: y, pick: "year", items: list.filter(function (row) { return row.periodY === y; }) };
-        });
+      var items = list.map(function (row) { return { y: row.periodY, m: row.periodM, row: row }; });
+      var exits = function (item) { return item.row.salida; };
+      return periodSummary("", "", year, items, [
+        { label: "Por terminar", cell: function (part) { return countCell(part); } },
+        { label: "Con salida confirmada", cell: function (part) { return countCell(rowsOf(part, exits)); } },
+        { label: "Sin aviso de salida", cell: function (part) { return countCell(rowsOf(part, function (item) { return !item.row.salida; })); } },
+        { label: "Copropiedad que sale", cell: function (part) { return countCell(rowsOf(part, function (item) { return item.row.salida && !!item.row.copropiedad; })); } },
+        { label: "Canon que sale", cell: function (part) { return canonCell(rowsOf(part, exits)); } },
+        { label: "Canon que termina", cell: function (part) { return canonCell(rowsOf(part)); } },
+      ]);
+    }
+
+    // Ocupaciones › Pendientes por entrega: contratos Por entregar en el mes en que se espera entregar el inmueble.
+    function renderDeliveries() {
+      var list = baseRows(state.data.deliveries);
+      var scope = periodOf(list);
+      var all = scope.shown;
+      var today = todayIso();
+      var late = all.filter(function (row) { return row.fecha < today; });
+      var unassigned = all.filter(function (row) { return !row.contrato; });
+      var ofDestination = function (name) { return all.filter(function (row) { return row.destinacion === name; }).length; };
+      var kpis = '<div class="scm-cm-kpis scm-cm-kpis-6">';
+      kpis += kpi("Pendientes por entrega", num(all.length), esc(scope.year ? scope.label : "Todos los años"), "ocup");
+      kpis += kpi("Atrasadas", num(late.length), "La fecha prevista ya pasó y sigue Por entregar", late.length ? "bad" : "");
+      kpis += kpi("Canon por ingresar", compactMoney(sumOf(all, "canon")), esc(money(sumOf(all, "canon")) + " mensual"), "good");
+      kpis += kpi("Vivienda", num(ofDestination("Vivienda")), esc(all.length ? Math.round((ofDestination("Vivienda") / all.length) * 100) + "% del total" : "—"));
+      kpis += kpi("Comercio", num(ofDestination("Comercio")), esc(all.length ? Math.round((ofDestination("Comercio") / all.length) * 100) + "% del total" : "—"));
+      kpis += kpi("Contrato sin crear", num(unassigned.length), "Aún dice No asignado: datos de la hoja de cierre", "stock");
+      state.kpiHtml = kpis + "</div>";
+
+      state.detailKind = "delivery";
+      state.detailEvents = all.slice()
+        .sort(function (a, b) { return a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.id - b.id; })
+        .map(function (row) { return { row: row, date: row.fecha }; });
+
+      var html = "";
+      if (late.length) {
+        html += '<p class="scm-cm-note"><span class="material-symbols-outlined" aria-hidden="true">info</span>' +
+          esc(num(late.length) + (late.length === 1 ? " contrato tiene" : " contratos tienen") + " la fecha prevista de entrega vencida: si ya se entregó, registra el acta de entrega; si el negocio no sigue, márcalo como desistido.") + "</p>";
       }
-      var shownBuckets = buckets.filter(function (bucket) { return bucket.items.length; });
-      if (!shownBuckets.length) return "";
-      var total = { all: 0, exits: 0, canon: 0, canonExits: 0, coprop: 0 };
-      var body = shownBuckets.map(function (bucket) {
-        var exits = bucket.items.filter(function (row) { return row.salida; });
-        var coprop = exits.filter(function (row) { return !!row.copropiedad; }).length;
-        var canon = sumOf(bucket.items, "canon");
-        var canonExits = sumOf(exits, "canon");
-        total.all += bucket.items.length; total.exits += exits.length; total.canon += canon; total.canonExits += canonExits; total.coprop += coprop;
-        var active = bucket.pick === "month" ? state.month === bucket.value : false;
-        return '<tr class="' + (active ? "is-active" : "") + '"><td><button type="button" class="scm-cm-link" data-scm-cm-pick="' + bucket.pick + '" data-value="' + bucket.value + '">' +
-          esc(bucket.label) + '</button></td><td class="is-num">' + num(bucket.items.length) + '</td><td class="is-num">' + num(exits.length) + '</td><td class="is-num">' +
-          num(bucket.items.length - exits.length) + '</td><td class="is-num">' + (coprop ? num(coprop) : "—") + '</td><td class="is-num">' + money(canonExits) + '</td><td class="is-num">' + money(canon) + "</td></tr>";
-      }).join("");
-      var table = '<div class="scm-cm-table-wrap"><table class="scm-cm-table"><thead><tr><th>' + (year ? "Mes" : "Año") +
-        '</th><th class="is-num">Por terminar</th><th class="is-num">Con salida confirmada</th><th class="is-num">Sin aviso de salida</th><th class="is-num">Copropiedad que sale</th>' +
-        '<th class="is-num">Canon que sale</th><th class="is-num">Canon que termina</th></tr></thead><tbody>' + body +
-        '</tbody><tfoot><tr><td>Total</td><td class="is-num">' + num(total.all) + '</td><td class="is-num">' + num(total.exits) + '</td><td class="is-num">' + num(total.all - total.exits) +
-        '</td><td class="is-num">' + (total.coprop ? num(total.coprop) : "—") + '</td><td class="is-num">' + money(total.canonExits) + '</td><td class="is-num">' + money(total.canon) + "</td></tr></tfoot></table></div>";
-      return card(year ? "Resumen por mes · " + year : "Resumen por año", table, "is-wide", '<p class="scm-cm-hint">Toca un ' + (year ? "mes" : "año") + " para ver su detalle</p>");
+      var items = list.map(function (row) { return { y: row.periodY, m: row.periodM, row: row }; });
+      html += periodSummary("", "", scope.year, items, [
+        { label: "Pendientes por entrega", cell: function (part) { return countCell(part); } },
+        { label: "Atrasadas", cell: function (part) { return countCell(rowsOf(part, function (item) { return item.row.fecha < today; })); } },
+        { label: "Vivienda", cell: function (part) { return countCell(rowsOf(part, function (item) { return item.row.destinacion === "Vivienda"; })); } },
+        { label: "Comercio", cell: function (part) { return countCell(rowsOf(part, function (item) { return item.row.destinacion === "Comercio"; })); } },
+        { label: "Canon por ingresar", cell: function (part) { return canonCell(rowsOf(part)); } },
+      ]);
+      html += card("Detalle · " + scope.label, "<div data-scm-cm-detail></div>", "is-wide");
+      var undated = baseRows(state.data.deliveriesUndated || []);
+      if (undated.length) {
+        html += '<p class="scm-cm-note"><span class="material-symbols-outlined" aria-hidden="true">info</span>' +
+          esc(num(undated.length) + (undated.length === 1 ? " contrato Por entregar no tiene" : " contratos Por entregar no tienen") +
+          " fecha de entrega, posible entrega en la hoja de cierre ni inicio, y no se pueden ubicar en un mes: " +
+          undated.slice(0, 8).map(deliveryName).join(" · ") + (undated.length > 8 ? "…" : "")) + "</p>";
+      }
+      return html;
+    }
+
+    function deliveryName(row) {
+      var name = row.contrato ? "Contrato " + row.contrato : row.arrendatario || row.direccion || "Contrato #" + row.id;
+      return name + (row.creado ? " (creado el " + formatDate(row.creado) + ")" : "");
+    }
+
+    function deliveryTableHtml(slice, events) {
+      var rows = events.map(function (event) { return event.row; });
+      var today = todayIso();
+      return '<div class="scm-cm-table-wrap"><table class="scm-cm-table scm-cm-detail"><thead><tr><th>Entrega prevista</th><th>Origen de la fecha</th><th>Contrato</th><th>Inmueble</th><th>Dirección</th><th>Arrendatario</th><th>Tipo</th><th>Destinación</th><th>Funcionario</th>' +
+        '<th class="is-num">Canon</th><th class="is-num">Administración</th><th class="is-num">Total</th></tr></thead><tbody>' +
+        slice.map(function (event) {
+          var row = event.row;
+          var late = row.fecha < today ? '<small class="scm-cm-source is-bad">Atrasada · sigue Por entregar</small>' : "";
+          return "<tr><td>" + esc(formatDate(row.fecha)) + late + "</td><td>" + esc(row.fuente || "—") + (row.cierre ? '<small class="scm-cm-source">Hoja de cierre #' + esc(row.cierre) + "</small>" : "") +
+            "</td><td>" + (row.contrato ? esc(row.contrato) : '<span class="scm-cm-muted">Sin crear</span>') + "</td><td>" + (row.inmueble ? esc(row.inmueble) : '<span class="scm-cm-muted">—</span>') +
+            '</td><td class="is-address">' + esc(row.direccion) + (row.copropiedad ? '<small class="scm-cm-source">Copropiedad · ' + esc(row.copropiedad) + "</small>" : "") +
+            '</td><td class="is-name">' + esc(row.arrendatario) + "</td><td>" + esc(row.tipo || "—") + "</td><td>" + esc(row.destinacion || "—") + "</td><td>" + esc(row.funcionarioNombre || "—") +
+            '</td><td class="is-num">' + esc(money(row.canon)) + '</td><td class="is-num">' + (row.admin ? esc(money(row.admin)) : '<span class="scm-cm-muted">No aplica</span>') + '</td><td class="is-num is-total">' + esc(money((row.canon || 0) + (row.admin || 0))) + "</td></tr>";
+        }).join("") +
+        '</tbody><tfoot><tr><td colspan="9">Total · ' + esc(num(rows.length) + (rows.length === 1 ? " contrato" : " contratos")) + '</td><td class="is-num">' + esc(money(sumOf(rows, "canon"))) + '</td><td class="is-num">' + esc(money(sumOf(rows, "admin"))) + '</td><td class="is-num is-total">' + esc(money(sumOf(rows, "canon") + sumOf(rows, "admin"))) + "</td></tr></tfoot></table></div>";
     }
 
     // Origen de la fecha (aviso, recibo o carta) y las demás fuentes del mismo contrato como apoyo.
@@ -787,11 +944,12 @@
       state.page = Math.min(Math.max(1, state.page), pages);
       var slice = events.slice((state.page - 1) * PAGE_SIZE, state.page * PAGE_SIZE);
       if (!slice.length) {
-        holder.innerHTML = '<div class="scm-cm-empty">' + (state.simi ? "Ningún contrato coincide con el filtro de auditoría SIMI." : state.detailKind === "ending" ? "Ningún contrato termina en este periodo con estos filtros." : state.detailKind === "increase" ? "No hay aumentos en este periodo con estos filtros." : "No hay movimientos en este periodo.") + "</div>";
+        holder.innerHTML = '<div class="scm-cm-empty">' + (state.simi ? "Ningún contrato coincide con el filtro de auditoría SIMI." : state.detailKind === "ending" ? "Ningún contrato termina en este periodo con estos filtros." : state.detailKind === "delivery" ? "No hay contratos por entregar en este periodo con estos filtros." : state.detailKind === "increase" ? "No hay aumentos en este periodo con estos filtros." : "No hay movimientos en este periodo.") + "</div>";
         return;
       }
-      if (state.detailKind === "ending" || state.detailKind === "increase") {
-        holder.innerHTML = (state.detailKind === "ending" ? endingTableHtml : increaseTableHtml)(slice, events) + pagerHtml(events.length, pages);
+      var tables = { ending: endingTableHtml, increase: increaseTableHtml, delivery: deliveryTableHtml };
+      if (tables[state.detailKind]) {
+        holder.innerHTML = tables[state.detailKind](slice, events) + pagerHtml(events.length, pages);
         return;
       }
       var isDesoc = state.detailKind === "desoc";
@@ -1088,6 +1246,13 @@
           lines.push([row.fin, row.salida ? "Con salida confirmada" : "Sin aviso de salida", row.fin_contrato || "", row.origen_label || "", row.motivo || "", row.caso || "", row.contrato, STATE_LABELS[row.estado] || row.estado, row.inmueble, row.direccion, row.arrendatario, row.copropiedad || "", row.imprevisto ? row.imprevisto_motivo : "", row.tipo, row.destinacion, row.funcionarioNombre, row.canon, row.admin || 0, (row.canon || 0) + (row.admin || 0)]);
         });
         name = "contratos-por-terminar-" + year + (state.month ? "-" + String(state.month).padStart(2, "0") : "");
+      } else if (state.view === "por_entregar") {
+        lines = [["Entrega prevista", "Origen de la fecha", "Hoja de cierre", "Contrato", "Inmueble", "Direccion", "Arrendatario", "Copropiedad", "Tipo inmueble", "Destinacion", "Funcionario", "Canon", "Administracion", "Total"]];
+        state.detailEvents.forEach(function (event) {
+          var row = event.row;
+          lines.push([row.fecha, row.fuente, row.cierre, row.contrato || "Sin crear", row.inmueble, row.direccion, row.arrendatario, row.copropiedad || "", row.tipo, row.destinacion, row.funcionarioNombre, row.canon, row.admin || 0, (row.canon || 0) + (row.admin || 0)]);
+        });
+        name = "pendientes-por-entrega-" + year + (state.month ? "-" + String(state.month).padStart(2, "0") : "");
       } else if (state.view === "aumentos") {
         lines = [["Fecha carta", "Rige desde", "Tipo", "Contrato", "Inmueble", "Direccion", "Arrendatario", "Destinacion", "Funcionario", "Valor anterior", "Valor anterior calculado", "Valor nuevo", "Diferencia", "Porcentaje", "Retroactivo"]];
         state.detailEvents.forEach(function (event) {
@@ -1128,17 +1293,25 @@
     }
 
     // Mantiene la URL y el menú superior alineados cuando se cambia de vista desde el panel.
+    // Ocupaciones y Desocupaciones están en Actividades de cartera y en Métricas: se recuerda de cuál se llegó para que
+    // al cambiar entre realizadas y pendientes la URL y la opción marcada sigan en ese menú.
     function syncLocation() {
-      var tab = VIEWS[state.view].tab;
-      try {
-        var url = new URL(window.location.href);
-        if (url.searchParams.get("tab") === CARTERA_TABS[state.view]) tab = CARTERA_TABS[state.view];
-        if (url.searchParams.get("tab") !== tab) {
-          url.searchParams.set("tab", tab);
-          window.history.replaceState({}, "", url.toString());
-        }
-      } catch (error) { /* URL no disponible */ }
-      var item = document.querySelector('.nav-tab-dropdown-item[data-tab-key="' + tab + '"]');
+      var url = null;
+      try { url = new URL(window.location.href); } catch (error) { /* URL no disponible */ }
+      var current = url ? url.searchParams.get("tab") || "" : "";
+      // Las URL de las partes pendientes sirven a los dos menús: no cambian el de origen (si no se sabe, Cartera).
+      if (["cartera_ocupaciones", "cartera_desocupaciones", "metricas_aumentos"].indexOf(current) !== -1) state.family = "cartera";
+      else if (["ocupaciones", "desocupaciones", "ocupaciones_vs_desocupaciones", "metricas"].indexOf(current) !== -1) state.family = "metricas";
+      else if (!state.family) state.family = "cartera";
+      var tab = state.family === "cartera" && CARTERA_TABS[state.view] ? CARTERA_TABS[state.view] : VIEWS[state.view].tab;
+      if (url && current !== tab) {
+        url.searchParams.set("tab", tab);
+        window.history.replaceState({}, "", url.toString());
+      }
+      // Las partes pendientes (por entregar, por terminar) dejan marcada su opción del menú: Ocupaciones o Desocupaciones.
+      var part = VIEWS[state.view].part;
+      var menuKey = !part ? tab : state.family === "metricas" ? (part === "ocup" ? "ocupaciones" : "desocupaciones") : VIEWS[state.view].menu;
+      var item = document.querySelector('.nav-tab-dropdown-item[data-tab-key="' + menuKey + '"]');
       var menu = item ? item.closest("[data-scm-dropdown-menu]") : null;
       if (!menu) return;
       menu.querySelectorAll(".nav-tab-dropdown-item").forEach(function (pill) {
@@ -1173,7 +1346,14 @@
       } else if (leavingMonthView) {
         state.month = 0;
       }
-      if (state.data) fillYears();
+      if (state.data) {
+        // Al pasar de realizadas a pendientes se conserva el periodo si esa parte tiene datos en ese año.
+        if (state.filters.year && viewYears().indexOf(Number(state.filters.year)) === -1) {
+          state.filters.year = String(new Date().getFullYear());
+          state.month = 0;
+        }
+        fillYears();
+      }
     }
 
     module.addEventListener("click", function (event) {
@@ -1295,10 +1475,6 @@
         return;
       }
     });
-
-    module.addEventListener("toggle", function (event) {
-      if (event.target.matches && event.target.matches("[data-scm-cm-upcoming]")) state.upcomingOpen = event.target.open;
-    }, true);
 
     module.addEventListener("scm:load-contract-movements", function () {
       load(false);

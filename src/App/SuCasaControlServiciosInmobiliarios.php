@@ -466,9 +466,8 @@ final class SuCasaControlServiciosInmobiliarios
       'metricas_ocupaciones' => 'Ocupaciones',
       'metricas_desocupaciones' => 'Desocupaciones',
       'metricas_ocupaciones_vs' => 'Ocupaciones vs Desocupaciones',
-      'cartera_ocupaciones' => 'Ocupaciones',
-      'cartera_desocupaciones' => 'Desocupaciones',
-      'metricas_por_terminar' => 'Contratos por terminar',
+      'cartera_ocupaciones' => 'Ocupaciones (realizadas y pendientes por entrega)',
+      'cartera_desocupaciones' => 'Desocupaciones (realizadas y por terminar)',
       'metricas_aumentos' => 'Aumentos',
       'cartera_informe_desocupaciones' => 'Informe de cartera',
       'metricas_crecimiento' => 'Crecimiento de la empresa',
@@ -1040,7 +1039,7 @@ final class SuCasaControlServiciosInmobiliarios
         $raw[$cargo] = array_merge((array) $raw[$cargo], ['credito_propietario']);
       }
       // Estas opciones de cartera son nuevas: mientras no se guarden permisos que las conozcan, las ve quien ya tiene Actividades de cartera.
-      foreach (['cartera_ocupaciones', 'cartera_desocupaciones', 'metricas_por_terminar', 'metricas_aumentos', 'cartera_informe_desocupaciones'] as $newCarteraTab) {
+      foreach (['cartera_ocupaciones', 'cartera_desocupaciones', 'metricas_aumentos', 'cartera_informe_desocupaciones'] as $newCarteraTab) {
         if (!in_array($newCarteraTab, $knownTabs, true) && array_intersect(['gestiones_cobro', 'auditoria_canon_aseguradoras'], (array) $raw[$cargo]) !== []) {
           $raw[$cargo] = array_merge((array) $raw[$cargo], [$newCarteraTab]);
         }

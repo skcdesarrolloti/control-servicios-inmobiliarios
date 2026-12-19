@@ -24,7 +24,9 @@ trait HandlesContractMovements
     $plan = new ContractVacatePlan($this->db);
     $entries = $plan->entries();
     $today = ContractVacatePlan::today();
-    $canOpen = $this->canAccessDashboardTab('metricas_por_terminar');
+    // Por terminar es una parte de Desocupaciones (Cartera o Métricas); 'metricas_por_terminar' es el permiso anterior.
+    $canOpen = $this->canAccessDashboardTab('cartera_desocupaciones') || $this->canAccessDashboardTab('metricas_desocupaciones')
+      || $this->canAccessDashboardTab('metricas_por_terminar');
     $groups = [];
     if (in_array('contratos_por_desocupar', $keys, true)) {
       $groups = ContractVacatePlan::moveOutAlertGroups($entries, $plan->contracts(), $today, $canOpen);

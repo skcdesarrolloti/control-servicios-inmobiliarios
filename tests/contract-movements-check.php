@@ -13,8 +13,15 @@ $check = static function (bool $condition, string $message): void {
   if (!$condition) throw new RuntimeException($message);
 };
 
-// El header se evalúa antes del autoload, igual que en contract-activities-navigation-check.
-foreach (['ocupaciones', 'desocupaciones', 'ocupaciones_vs_desocupaciones', 'metricas_por_terminar', 'metricas_aumentos', 'cartera_ocupaciones', 'cartera_desocupaciones', 'metricas'] as $route) {
+// El header se evalúa antes del autoload (con App cargado pediría la sesión), igual que en contract-activities-navigation-check;
+// solo se cargan antes las clases que usa para la guía (ManualLink y Auth).
+spl_autoload_register(static function (string $class): void {
+  if (str_starts_with($class, 'SCM\\Support\\') || $class === 'SCM\\Core\\Auth') {
+    $file = dirname(__DIR__) . '/src/' . str_replace('\\', '/', substr($class, 4)) . '.php';
+    if (is_file($file)) require_once $file;
+  }
+});
+foreach (['ocupaciones', 'desocupaciones', 'ocupaciones_vs_desocupaciones', 'metricas_por_terminar', 'cartera_por_entregar', 'metricas_aumentos', 'cartera_ocupaciones', 'cartera_desocupaciones', 'metricas'] as $route) {
   $_GET = ['tab' => $route];
   $current_page = '';
   ob_start();
@@ -22,22 +29,24 @@ foreach (['ocupaciones', 'desocupaciones', 'ocupaciones_vs_desocupaciones', 'met
   ob_end_clean();
   $menu = $rawNavItems['metricas'];
   $check($menu['type'] === 'dropdown' && $menu['label'] === 'Métricas', 'Métricas debe ser un desplegable.');
-  $check(array_keys($menu['children']) === ['dashboard', 'metricas_cotizaciones', 'metricas_preventivas', 'metricas_costo_beneficio', 'metricas_servicios_publicos', 'ocupaciones', 'desocupaciones', 'ocupaciones_vs_desocupaciones', 'metricas_crecimiento', 'metricas_costo_entrega_recibo', 'mis_presupuestos', 'presupuestos_funcionarios'], 'El desplegable de métricas no tiene las vistas pedidas.');
-  $check(array_column($menu['children'], 'group') === ['Casos', 'Mantenimiento', 'Mantenimiento', 'Mantenimiento', 'Servicios públicos', 'Contratos', 'Contratos', 'Contratos', 'Contratos', 'Contratos', 'Presupuesto y ejecución', 'Presupuesto y ejecución'], 'Las vistas de métricas se agrupan por tema.');
+  // Las primeras vistas de Métricas (después vienen Reportes gerenciales y la documentación de API).
+  $check(array_slice(array_keys($menu['children']), 0, 12) === ['dashboard', 'metricas_cotizaciones', 'metricas_preventivas', 'metricas_costo_beneficio', 'metricas_servicios_publicos', 'ocupaciones', 'desocupaciones', 'ocupaciones_vs_desocupaciones', 'metricas_crecimiento', 'metricas_costo_entrega_recibo', 'mis_presupuestos', 'presupuestos_funcionarios'], 'El desplegable de métricas no tiene las vistas pedidas.');
+  $check(array_slice(array_column($menu['children'], 'group'), 0, 12) === ['Casos', 'Mantenimiento', 'Mantenimiento', 'Mantenimiento', 'Servicios públicos', 'Contratos', 'Contratos', 'Contratos', 'Contratos', 'Contratos', 'Presupuesto y ejecución', 'Presupuesto y ejecución'], 'Las vistas de métricas se agrupan por tema.');
   $cartera = $rawNavItems['cartera']['children'];
-  $check(array_keys($cartera) === ['gestiones_cobro', 'auditoria_canon_aseguradoras', 'cartera_ocupaciones', 'cartera_desocupaciones', 'metricas_por_terminar', 'metricas_aumentos', 'cartera_informe_desocupaciones'], 'Actividades de cartera no tiene las vistas pedidas.');
+  $check(array_keys($cartera) === ['gestiones_cobro', 'auditoria_canon_aseguradoras', 'cartera_ocupaciones', 'cartera_desocupaciones', 'metricas_aumentos', 'cartera_informe_desocupaciones'], 'Actividades de cartera no tiene las vistas pedidas: Por terminar va dentro de Desocupaciones.');
   $check($cartera['cartera_informe_desocupaciones']['panel_id'] === 'scm-panel-informe-desocupaciones' && $cartera['cartera_informe_desocupaciones']['perms'] === ['cartera_informe_desocupaciones'], 'El informe de desocupaciones tiene su propio panel y permiso.');
-  foreach (['cartera_ocupaciones' => 'ocupaciones', 'cartera_desocupaciones' => 'desocupaciones', 'metricas_por_terminar' => 'por_terminar', 'metricas_aumentos' => 'aumentos'] as $key => $subtab) {
+  foreach (['cartera_ocupaciones' => 'ocupaciones', 'cartera_desocupaciones' => 'desocupaciones', 'metricas_aumentos' => 'aumentos'] as $key => $subtab) {
     $check($cartera[$key]['panel_id'] === 'scm-panel-movimientos-contratos' && $cartera[$key]['subtab'] === $subtab && $cartera[$key]['perms'] === [$key] && str_ends_with($cartera[$key]['url'], '?tab=' . $key), 'Ítem de cartera mal conectado: ' . $key);
   }
-  $check($current_page === ($route === 'metricas' ? 'dashboard' : $route), 'Al recargar se marca el ítem equivocado para ' . $route);
+  // Las partes pendientes marcan su opción: Por terminar → Desocupaciones, Pendientes por entrega → Ocupaciones.
+  $expectedPage = ['metricas' => 'dashboard', 'metricas_por_terminar' => 'cartera_desocupaciones', 'cartera_por_entregar' => 'cartera_ocupaciones'][$route] ?? $route;
+  $check($current_page === $expectedPage, 'Al recargar se marca el ítem equivocado para ' . $route);
   foreach (['ocupaciones', 'desocupaciones', 'ocupaciones_vs_desocupaciones'] as $key) {
     $item = $menu['children'][$key];
     $check($item['panel_id'] === 'scm-panel-movimientos-contratos' && $item['perms'] === [['ocupaciones' => 'metricas_ocupaciones', 'desocupaciones' => 'metricas_desocupaciones', 'ocupaciones_vs_desocupaciones' => 'metricas_ocupaciones_vs'][$key]], 'Ítem mal conectado: ' . $key);
     $check(str_ends_with($item['url'], '?tab=' . $key), 'La ruta debe usar tab=' . $key);
   }
 }
-
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -76,6 +85,23 @@ $check($fromClosing[$cols['admin']] === 250000 && $fromClosing[$cols['meses']] =
 
 $check($report->mapRow($base + ['estado' => 'Desistido', 'fecha_entrega' => '1622955600', 'inicio_contrato' => '', 'fecha_recibo' => '', 'fin_contrato' => '']) === null, 'Los desistidos nunca ocuparon el inmueble.');
 $check($report->mapRow($base + ['estado' => 'Por entregar', 'fecha_entrega' => '', 'inicio_contrato' => '', 'fecha_recibo' => '', 'fin_contrato' => '']) === null, 'Los contratos por entregar aún no ocupan.');
+
+// Ocupaciones › Pendientes por entrega: lo que el contrato aún no tiene ("No asignado") sale de la hoja de cierre.
+$shellContract = $report->mapDelivery([
+  '_ID' => '823', 'contrato' => 'No asignado', 'inmueble' => 'No asignado', 'direccion' => 'Carrera 57 9 29 Ap 222', 'arrendatario' => 'No asignado',
+  'id_empleado' => null, 'valor_canon' => null, 'valor_administracion' => '', 'tipo_inmueble' => '', 'destinacion_inmueble' => '', 'fecha_entrega' => null,
+  'inicio_contrato' => null, 'id_cierre' => '446', 'cct_created' => '2026-12-09 15:16:50', 'cierre_fecha_posible_entrega' => '1797051600',
+  'cierre_arrendatario' => 'YEPES RODRIGUEZ JESUS DAVID', 'cierre_direccion' => 'Otra', 'cierre_id_empleado' => '5', 'cierre_valor_canon' => '1.080.843',
+  'cierre_tipo_inmueble' => 'apartamento', 'cierre_destinacion_inmueble' => 'Vivienda',
+]);
+$check($shellContract['contrato'] === '' && $shellContract['inmueble'] === '' && $shellContract['arrendatario'] === 'YEPES RODRIGUEZ JESUS DAVID' && $shellContract['direccion'] === 'Carrera 57 9 29 Ap 222', 'El contrato sin crear toma de la hoja de cierre lo que no tiene, sin pisar lo que sí.');
+$check($shellContract['canon'] === 1080843 && $shellContract['funcionario'] === '5' && $shellContract['tipo'] === 'Apartamento' && $shellContract['destinacion'] === 'Vivienda', 'Canon, funcionario, tipo y destinación salen de la hoja de cierre.');
+$check($shellContract['fecha'] === '2026-12-12' && $shellContract['fuente'] === 'Posible entrega (hoja de cierre)' && $shellContract['cierre'] === '446' && $shellContract['creado'] === '2026-12-09', 'La fecha prevista es la posible entrega de la hoja de cierre, en hora de Colombia.');
+$scheduled = $report->mapDelivery(['_ID' => '9', 'contrato' => '700', 'fecha_entrega' => '1798779600', 'inicio_contrato' => '1797051600', 'cierre_fecha_posible_entrega' => '1796101200', 'valor_canon' => '2.000.000', 'cierre_valor_canon' => '9.000.000']);
+$check($scheduled['fecha'] === '2027-01-01' && $scheduled['fuente'] === 'Fecha de entrega' && $scheduled['canon'] === 2000000, 'Si el contrato ya tiene fecha de entrega, manda sobre la hoja de cierre; su canon también.');
+$fromStart = $report->mapDelivery(['_ID' => '10', 'contrato' => '701', 'inicio_contrato' => '1797051600']);
+$undated = $report->mapDelivery(['_ID' => '11', 'contrato' => '702']);
+$check($fromStart['fuente'] === 'Inicio del contrato' && $undated['fecha'] === null && $undated['fuente'] === '', 'Sin entrega ni hoja de cierre se usa el inicio; sin ninguna, queda sin fecha.');
 
 // Casos de recibo: la fecha que registra contractual decide el mes; un caso repetido cuenta una vez.
 $nov = (new DateTimeImmutable('2026-11-20', new DateTimeZone('America/Bogota')))->getTimestamp();
@@ -122,11 +148,11 @@ $check($increases[3]['tipo_aumento'] === 'admin' && $increases[3]['anterior'] ==
 $check($increases[4]['anterior'] === 4180800 && $increases[4]['nuevo'] === 4477637 && $increases[4]['fecha'] === '2026-11-09' && $increases[4]['vigencia'] === '', 'El valor guardado en la carta manda y la vigencia igual a la carta no se repite.');
 $check($increases[5]['anterior'] === 0 && $increases[5]['diferencia'] === null && $increases[5]['porcentaje'] === null, 'Sin datos no se inventa el valor anterior.');
 
-foreach (['ocupaciones' => 'ocupaciones', 'desocupaciones' => 'desocupaciones', 'ocupaciones_vs_desocupaciones' => 'comparativo', 'metricas_por_terminar' => 'por_terminar', 'metricas_aumentos' => 'aumentos', 'cartera_ocupaciones' => 'ocupaciones', 'cartera_desocupaciones' => 'desocupaciones', 'metricas' => 'ocupaciones'] as $tab => $view) {
+foreach (['ocupaciones' => 'ocupaciones', 'desocupaciones' => 'desocupaciones', 'ocupaciones_vs_desocupaciones' => 'comparativo', 'metricas_por_terminar' => 'por_terminar', 'cartera_por_entregar' => 'por_entregar', 'metricas_aumentos' => 'aumentos', 'cartera_ocupaciones' => 'ocupaciones', 'cartera_desocupaciones' => 'desocupaciones', 'metricas' => 'ocupaciones'] as $tab => $view) {
   $check(ContractMovementsView::viewFromTab($tab) === $view, 'Vista inicial incorrecta para ' . $tab);
 }
 $shell = (new ContractMovementsView())->renderShell('comparativo');
-$check(substr_count($shell, 'data-scm-subview-target=') === 5, 'El panel debe ofrecer las cinco vistas.');
+$check(substr_count($shell, 'data-scm-subview-target=') === 6, 'El panel debe ofrecer las seis vistas (con Pendientes por entrega y Por terminar).');
 $check(str_contains($shell, 'data-initial-view="comparativo"'), 'El panel debe abrir en la vista pedida.');
 $check(str_contains($shell, 'data-scm-cm-filter="month"') && substr_count($shell, '<option value="') >= 12, 'La barra de filtros incluye el mes.');
 
