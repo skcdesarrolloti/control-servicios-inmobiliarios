@@ -18,6 +18,8 @@ final class SurveyPage
   /** Cómo llama cada panel al registro y a quien atendió. */
   private const WORDS = ['comercial' => ['su tarea', 'su consultor/a'], 'inmobiliario' => ['su caso', 'quien le atendió']];
 
+  private const ABOUT = ['entrega' => 'la entrega del inmueble, caso', 'recibo' => 'el recibo del inmueble, caso'];
+
   private SurveyEngine $engine;
 
   /** @param \Closure(array<string,mixed>):void $warn Avisa que hay una encuesta por revisar. */
@@ -95,6 +97,7 @@ final class SurveyPage
       return;
     }
     [$record, $who] = self::WORDS[$this->panel];
+    $record = self::ABOUT[(string) $row['momento']] ?? $record;
     $html = '<h1>¿Cómo fue su atención?</h1><p class="sv-lead">Son preguntas cortas sobre ' . $record . ' <strong>#' . $e($row['numero']) . '</strong>. Sus respuestas llegan al equipo de calidad y no las ve ' . $who . '. Responder es voluntario y no cambia su trámite.</p>'
       . ($message !== '' ? '<p class="sv-error" role="alert">' . $e($message) . '</p>' : '') . '<form method="post">';
     foreach (SurveyEngine::questionsOf($row) as $key => [$question, $options]) {

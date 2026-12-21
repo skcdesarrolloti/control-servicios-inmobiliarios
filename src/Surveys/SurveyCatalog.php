@@ -20,7 +20,9 @@ final class SurveyCatalog
   public const MOMENTS = [
     'cierre' => ['comercial', 'Se cierra una tarea de arriendo', 'Al cliente, también si desistió.'],
     'postergacion' => ['comercial', 'Se posterga una tarea de arriendo', 'Al cliente.'],
-    'caso' => ['inmobiliario', 'Se cierra un caso', 'A quien lo pidió: propietario, arrendatario, copropiedad o tercero. Aún no incluye entregas ni recibos de inmuebles.'],
+    'caso' => ['inmobiliario', 'Se cierra un caso', 'A quien lo pidió: propietario, arrendatario, copropiedad o tercero.'],
+    'entrega' => ['inmobiliario', 'Se entrega un inmueble', 'Al propietario y al arrendatario, cuando el acta de entrega cierra el caso.'],
+    'recibo' => ['inmobiliario', 'Se recibe un inmueble', 'Al propietario y al arrendatario, cuando el acta de recibo cierra el caso.'],
   ];
 
   public const SCORE = ['5' => 'Excelente', '4' => 'Buena', '3' => 'Regular', '2' => 'Mala', '1' => 'Muy mala'];
@@ -39,7 +41,7 @@ final class SurveyCatalog
   public const FINDINGS = ['corroborada' => 'Sí hubo una falla nuestra', 'descartada' => 'No hubo falla', 'inconclusa' => 'No se puede saber'];
 
   /** Nombre corto de cada pregunta en el panel. */
-  public const LABELS = ['nota' => 'Atención', 'respuesta' => 'Respondimos a tiempo', 'resuelto' => 'Se resolvió', 'resultado' => 'Cómo va su búsqueda', 'pausa' => 'Acordó la pausa', 'motivo' => 'Qué influyó más',
+  public const LABELS = ['nota' => 'Atención', 'respuesta' => 'Respondimos a tiempo', 'resuelto' => 'Se resolvió', 'claridad' => 'Explicamos el proceso', 'resultado' => 'Cómo va su búsqueda', 'pausa' => 'Acordó la pausa', 'motivo' => 'Qué influyó más',
     'opciones' => 'Opciones acordes', 'seguimiento' => 'Estuvimos pendientes', 'influencia' => 'Cómo influyó la atención'];
 
   public const MAX_EXTRA = 2;
@@ -64,6 +66,8 @@ final class SurveyCatalog
         + $onTime
         + ['opciones' => ['¿Le ofrecimos inmuebles acordes con lo que pidió?', self::YES_NO], 'seguimiento' => ['¿Estuvimos pendientes de usted después de enviarle opciones?', self::YES_NO],
           'influencia' => ['¿Cómo influyó nuestra atención en su decisión?', self::INFLUENCE]];
+    } elseif (in_array($moment, ['entrega', 'recibo'], true)) {
+      $questions = $score + $onTime + ['claridad' => ['¿Le explicamos con claridad el proceso y los documentos?', self::YES_NO]];
     } else {
       $questions = $score + $onTime + ['resuelto' => ['¿Se resolvió lo que necesitaba?', self::SOLVED]];
     }

@@ -74,6 +74,22 @@
     if (panel && panel.classList.contains("active")) load();
   }
 
+  // Mi calificación (menú del usuario, includes/footer.php): el promedio propio, nunca quién respondió qué.
+  function openMine(runtime) {
+    if (!window.Swal) return;
+    window.Swal.fire({ title: "Mi calificación", html: '<p style="font-size:13px">Cargando…</p>', confirmButtonText: "Cerrar", confirmButtonColor: "#061D49", width: 680, didOpen: function () {
+      var box = window.Swal.getHtmlContainer();
+      post(runtime, "scm_mi_calificacion", {}).then(function (data) {
+        if (!data.activa) { box.innerHTML = '<p style="font-size:13px">Todavía no se están haciendo encuestas de lo que atiendes.</p>'; return; }
+        var percent = function (value) { return value === null ? "—" : Number(value) + " %"; };
+        box.innerHTML = '<p style="font-size:13px;text-align:left;color:#5a6a85;margin:0 0 12px">Lo que opinan de tu atención, sumando los dos paneles. Tu nota sale con ' + Number(data.minimo) + (Number(data.minimo) === 1 ? " respuesta." : " respuestas o más.") + '</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;text-align:left">' + data.periodos.map(function (period) {
+          return '<section data-my-score style="padding:14px;border:1px solid #dbe1ea;border-radius:12px;font-size:12px;color:#061D49"><strong style="color:#5a6a85"></strong><div style="font-size:' + (period.nota === null ? "15px" : "26px") + ';font-weight:700;margin:4px 0 8px">' + (period.nota === null ? "Aún sin nota" : Number(period.nota).toLocaleString("es-CO", { minimumFractionDigits: 1 }) + ' <small style="font-size:12px;font-weight:500">de 5</small>') + "</div>Respondieron: " + Number(period.respondidas) + " de " + Number(period.enviadas) + "<br>A tiempo: " + percent(period.a_tiempo) + "<br>Se resolvió: " + percent(period.resuelto) + "</section>";
+        }).join("") + "</div>";
+        box.querySelectorAll("[data-my-score] strong").forEach(function (node, index) { node.textContent = data.periodos[index].nombre; });
+      }).catch(function (error) { box.textContent = error.message; });
+    } });
+  }
+
   function initSettings(root, runtime) {
     var modal = null;
 
@@ -152,6 +168,9 @@
     root.dataset.surveysInit = "1";
     root.querySelectorAll("[data-scm-surveys]").forEach(function (module) { initPanel(module, runtime); });
     initSettings(root, runtime);
+    window.scmMyViews = window.scmMyViews || {};
+    window.scmMyViews.calificacion = function () { openMine(runtime); };
+    if (new URLSearchParams(window.location.search).get("mi_vista") === "calificacion") openMine(runtime);
   }
 
   function boot() { document.querySelectorAll("#scm-app").forEach(init); }

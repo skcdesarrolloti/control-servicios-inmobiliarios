@@ -35,7 +35,8 @@ final class SurveySettings
     foreach (SurveyCatalog::MOMENTS as $key => [$owner]) {
       if ($owner !== $panel) continue;
       $own = is_array($saved['momentos'][$key] ?? null) ? $saved['momentos'][$key] : [];
-      $moments[$key] = ['activo' => (bool) ($own['activo'] ?? true), 'preguntas' => self::texts($own['preguntas'] ?? [])];
+      // Un momento nuevo no se enciende solo en un panel que ya estaba configurado.
+      $moments[$key] = ['activo' => (bool) ($own['activo'] ?? !isset($saved['momentos'])), 'preguntas' => self::texts($own['preguntas'] ?? [])];
     }
     $trial = trim((string) ($saved['prueba'] ?? ''));
     return new self($panel, [
@@ -71,6 +72,16 @@ final class SurveySettings
       self::TRIAL => trim($employee) === $this->values['prueba'],
       default => false,
     };
+  }
+
+  /** Si a esa persona la están calificando en alguno de los dos paneles (para mostrarle Mi calificación). */
+  public static function rates(Database $db, string $employee): bool
+  {
+    if (trim($employee) === '') return false;
+    foreach (array_keys(SurveyCatalog::PANELS) as $panel) {
+      if (self::load($db, $panel)->includes($employee)) return true;
+    }
+    return false;
   }
 
   public function asksAt(string $moment): bool

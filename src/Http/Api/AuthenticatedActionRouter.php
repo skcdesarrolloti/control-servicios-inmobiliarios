@@ -154,6 +154,7 @@ final class AuthenticatedActionRouter
       'scm_quote_fee_settings' => 'ajax_handler_quote_fee_settings',
       'scm_encuestas_atencion' => 'ajax_handler_case_surveys',
       'scm_encuestas_atencion_config' => 'ajax_handler_case_survey_settings',
+      'scm_mi_calificacion' => 'ajax_handler_my_survey_score',
       'scm_calendar_category_settings' => 'ajax_handler_calendar_category_settings',
       'scm_closing_policy_settings' => 'ajax_handler_closing_policy_settings',
       SuCasaControlServiciosInmobiliarios::AJAX_COTIZACION_ORDER_CONTEXT => 'ajax_handler_cotizacion_order_context',

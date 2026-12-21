@@ -23,11 +23,12 @@ use SCM\Surveys\SurveySettings;
 final class CaseSurveys
 {
   public const PANEL = 'inmobiliario';
-  public const MOMENT = 'caso';
   public const TEMPLATE = 'scm_encuesta_atencion_v1';
   public const REVIEW_ACTION = 'encuesta_por_revisar';
-  /** No son una atención terminada, o son entregas y recibos, que tendrán su propio momento. */
-  private const SKIPPED_STATES = ['entregado', 'recibido', 'desistido', 'anulado'];
+  /** Estado administrativo con el que el acta cierra el caso => su momento. Los demás cierres son «caso». */
+  private const BY_STATE = ['entregado' => 'entrega', 'recibido' => 'recibo'];
+  /** No son una atención terminada. */
+  private const SKIPPED_STATES = ['desistido', 'anulado'];
   /** Solo se miran los cierres recientes: un caso viejo que alguien edite no se encuesta. */
   private const WINDOW = 2 * 86400;
   private const LABELS = ['propietario' => 'propietario', 'arrendatario' => 'arrendatario', 'copropiedad' => 'copropiedad', 'cliente' => 'tercero'];
@@ -61,9 +62,6 @@ final class CaseSurveys
 
   private function collect(SurveySettings $settings, int $now): int
   {
-    if (!$settings->asksAt(self::MOMENT)) {
-      return 0;
-    }
     $this->engine->ensureTable();
     $trial = $settings->trialEmployee();
     $states = implode(',', array_fill(0, count(self::SKIPPED_STATES), '?'));
@@ -72,21 +70,59 @@ final class CaseSurveys
       // Las tareas comerciales están en la misma tabla: las encuesta su panel.
       . " AND TRIM(COALESCE(t.`estado_administrativo`, '')) <> '' AND LOWER(TRIM(t.`estado_administrativo`)) NOT IN ({$states})"
       . ' AND t.`fecha_actualizacion` >= ?' . ($trial !== '' ? ' AND TRIM(t.`id_empleado`) = ?' : '')
-      . ' AND NOT EXISTS (SELECT 1 FROM `' . $this->db->table('scm_surveys') . '` s WHERE s.`panel` = ? AND s.`momento` = ? AND s.`id_registro` = t.`_ID`)'
+      . ' AND NOT EXISTS (SELECT 1 FROM `' . $this->db->table('scm_surveys') . '` s WHERE s.`panel` = ? AND s.`id_registro` = t.`_ID`)'
       . ' ORDER BY t.`fecha_actualizacion` ASC LIMIT 200',
-      array_merge(self::SKIPPED_STATES, [max($settings->since(), $now - self::WINDOW)], $trial !== '' ? [$trial] : [], [self::PANEL, self::MOMENT])
+      array_merge(self::SKIPPED_STATES, [max($settings->since(), $now - self::WINDOW)], $trial !== '' ? [$trial] : [], [self::PANEL])
     );
     $ready = 0;
     foreach ($rows as $ticket) {
-      $contact = $this->contact($ticket);
-      if ($contact === null) continue;
-      $solved = trim((string) ($ticket['tema_ayuda'] ?? ''));
-      $ready += $this->engine->capture(self::MOMENT, [
+      $moment = self::BY_STATE[self::plain((string) $ticket['estado_administrativo'])] ?? 'caso';
+      if (!$settings->asksAt($moment)) continue;
+      foreach ($this->contacts($moment, $ticket) as $contact) $ready += $this->engine->capture($moment, [
         'ref' => (int) $ticket['_ID'], 'numero' => self::number($ticket), 'audiencia' => $contact['audiencia'], 'empleado' => trim((string) ($ticket['id_empleado'] ?? '')),
         'correo' => $contact['correo'], 'celular' => $contact['celular'],
-      ], ['texto' => trim(implode(' · ', array_filter([trim((string) ($ticket['asunto'] ?? '')), $solved])))], $now) ? 1 : 0;
+      ], ['texto' => trim(implode(' · ', array_filter([trim((string) ($ticket['asunto'] ?? '')), trim((string) ($ticket['tema_ayuda'] ?? ''))])))], $now) ? 1 : 0;
     }
     return $ready;
+  }
+
+  /**
+   * @param array<string,mixed> $ticket
+   * @return list<array{audiencia:string,nombre:string,correo:string,celular:string}>
+   */
+  public function contacts(string $moment, array $ticket): array
+  {
+    if ($moment === 'caso') {
+      $contact = $this->contact($ticket);
+      return $contact === null ? [] : [$contact];
+    }
+    // Entregas y recibos: las dos partes del contrato, con los datos del contrato, que el acta deja al día.
+    $contractId = (int) preg_replace('/\D+/', '', (string) ($ticket['id_contrato'] ?? ''));
+    $contract = $contractId > 0 ? $this->db->getRow('SELECT * FROM `' . $this->db->table('jet_cct_contratos_arrendamiento') . '` WHERE `_ID` = ? LIMIT 1', [$contractId]) : null;
+    $out = [];
+    foreach (['propietario', 'arrendatario'] as $role) {
+      $contact = $this->party($contract ?? [], $role) ?? $this->party($ticket, $role);
+      if ($contact !== null) $out[] = $contact;
+    }
+    return $out;
+  }
+
+  /** Datos de una de las partes en el contrato o el caso; null sin correo ni celular válidos. @param array<string,mixed> $row @return array{audiencia:string,nombre:string,correo:string,celular:string}|null */
+  private function party(array $row, string $role): ?array
+  {
+    $text = static fn(string $key): string => trim((string) ($row[$key] ?? ''));
+    return $this->valid(['audiencia' => $role, 'nombre' => $text($role), 'correo' => $text('correo_' . $role), 'celular' => PanelCaseNotifications::phone($text('celular_' . $role), $text('indicativo_' . $role) ?: '57')]);
+  }
+
+  /**
+   * Un funcionario que pidió algo para sí o como prueba no cuenta como cliente, salvo mientras se prueba.
+   * @param array{audiencia:string,nombre:string,correo:string,celular:string} $contact
+   * @return array{audiencia:string,nombre:string,correo:string,celular:string}|null
+   */
+  private function valid(array $contact): ?array
+  {
+    if (filter_var($contact['correo'], FILTER_VALIDATE_EMAIL) === false) $contact['correo'] = '';
+    return ($contact['correo'] === '' && $contact['celular'] === '') || (!$this->engine->settings()->isTrial() && $this->isEmployee($contact)) ? null : $contact;
   }
 
   /**
@@ -99,26 +135,16 @@ final class CaseSurveys
   public function contact(array $ticket): ?array
   {
     $text = static fn(string $key): string => trim((string) ($ticket[$key] ?? ''));
-    $requester = ['nombre' => $text('solicitante'), 'correo' => $text('correo_solicitante'), 'celular' => PanelCaseNotifications::phone($text('celular_solicitante'), $text('indicativo') ?: '57')];
-    $party = static fn(string $role): array => ['nombre' => $text($role), 'correo' => $text('correo_' . $role), 'celular' => PanelCaseNotifications::phone($text('celular_' . $role), $text('indicativo_' . $role) ?: '57')];
     $by = self::plain($text('creador_por') ?: $text('creado_por'));
     if (isset(self::LABELS[$by])) {
-      $audience = self::LABELS[$by];
-      $contact = $requester;
-    } elseif ($by === 'funcionario') {
+      return $this->valid(['audiencia' => self::LABELS[$by], 'nombre' => $text('solicitante'), 'correo' => $text('correo_solicitante'), 'celular' => PanelCaseNotifications::phone($text('celular_solicitante'), $text('indicativo') ?: '57')]);
+    }
+    if ($by === 'funcionario') {
       $topic = self::plain($text('tema_ayuda'));
       $audience = preg_match('/^(reparaciones (necesarias|locativas|voluntarias)|mejoras utiles)/', $topic) === 1 ? 'arrendatario' : (preg_match('/^(contable|certificaciones)/', $topic) === 1 ? 'propietario' : '');
-      if ($audience === '') return null;
-      $contact = $party($audience);
-    } else {
-      return null;
+      return $audience === '' ? null : $this->party($ticket, $audience);
     }
-    if (filter_var($contact['correo'], FILTER_VALIDATE_EMAIL) === false) $contact['correo'] = '';
-    // Un funcionario que pidió algo para sí o como prueba no cuenta como cliente, salvo mientras se prueba.
-    if (($contact['correo'] === '' && $contact['celular'] === '') || (!$this->engine->settings()->isTrial() && $this->isEmployee($contact))) {
-      return null;
-    }
-    return ['audiencia' => $audience, 'nombre' => $contact['nombre'], 'correo' => $contact['correo'], 'celular' => $contact['celular']];
+    return null;
   }
 
   /** @param array<string,string> $contact */
@@ -135,10 +161,11 @@ final class CaseSurveys
     if ($ticket === null || self::plain((string) ($ticket['estado'] ?? '')) !== 'cerrado') {
       return false;
     }
-    $contact = $this->contact($ticket);
+    $contact = array_values(array_filter($this->contacts((string) $survey['momento'], $ticket), static fn(array $contact): bool => $contact['audiencia'] === $survey['audiencia']))[0] ?? null;
     if ($contact === null) {
       return false;
     }
+    $about = ['entrega' => 'la entrega del inmueble', 'recibo' => 'el recibo del inmueble'][$survey['momento']] ?? '';
     $blocked = $this->blocked($contact);
     $name = $contact['nombre'] !== '' && !ctype_digit($contact['nombre']) ? $contact['nombre'] : 'cliente';
     $number = self::number($ticket);
@@ -146,11 +173,11 @@ final class CaseSurveys
     $sent = false;
     if ($contact['correo'] !== '' && !$blocked['email']) {
       $sent = $this->email($contact['correo'], '¿Cómo fue su atención?', EmailTemplate::render('¿Cómo fue su atención?',
-        '<p>Estimado/a <strong>' . EmailTemplate::e($name) . '</strong>, queremos saber cómo le fue con nosotros en su caso <strong>#' . EmailTemplate::e($number) . '</strong>.</p><p>Son preguntas cortas. Sus respuestas llegan al equipo de calidad y no las ve quien le atendió. Responder es voluntario.</p>',
+        '<p>Estimado/a <strong>' . EmailTemplate::e($name) . '</strong>, queremos saber cómo le fue con nosotros en ' . ($about !== '' ? $about . ', ' : 'su ') . 'caso <strong>#' . EmailTemplate::e($number) . '</strong>.</p><p>Son preguntas cortas. Sus respuestas llegan al equipo de calidad y no las ve quien le atendió. Responder es voluntario.</p>',
         ['ticket_url' => rtrim((string) SCM_BASE_URL, '/') . '/encuesta.php?e=' . $reference, 'ticket_label' => 'Responder la encuesta']), $key) || $sent;
     }
     if ($contact['celular'] !== '' && !$blocked['whatsapp']) {
-      $sent = $this->whatsapp($contact['celular'], $name, [$name, $number], $reference, $key . ':whatsapp') || $sent;
+      $sent = $this->whatsapp($contact['celular'], $name, [$name, $number . ($about !== '' ? ' (' . preg_replace('/^(la|el) /', '', $about) . ')' : '')], $reference, $key . ':whatsapp') || $sent;
     }
     return $sent;
   }

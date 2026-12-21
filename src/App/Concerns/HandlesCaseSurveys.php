@@ -37,6 +37,18 @@ trait HandlesCaseSurveys
     }
   }
 
+  /** Mi calificación (menú del usuario): solo lo de quien tiene la sesión, en promedio y sin decir quién respondió. */
+  public function ajax_handler_my_survey_score(): void
+  {
+    $this->verifyCsrf();
+    try {
+      $this->jsonOk((new SurveyEngine($this->db, CaseSurveys::PANEL))->own(trim(Auth::employeeId()), time()));
+    } catch (\Throwable $error) {
+      error_log('[encuestas-atencion:mi-calificacion] ' . $error->getMessage());
+      $this->jsonFail('No se pudo cargar tu calificación.');
+    }
+  }
+
   /** Configuración › Encuestas de atención: apagada, en prueba con un funcionario o activa, y sus preguntas propias. */
   public function ajax_handler_case_survey_settings(): void
   {

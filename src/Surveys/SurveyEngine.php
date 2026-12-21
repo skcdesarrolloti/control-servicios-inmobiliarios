@@ -98,12 +98,12 @@ final class SurveyEngine
     return $sent;
   }
 
-  /** A la misma persona, o por el mismo registro, una sola encuesta cada 7 días. @param array<string,mixed> $row */
+  /** A la misma persona, o a la misma parte de un registro, una sola encuesta cada 7 días. @param array<string,mixed> $row */
   private function recentlyAsked(array $row, int $now): bool
   {
     return $this->db->getVar(
-      "SELECT 1 FROM `{$this->table}` WHERE `id` <> ? AND `estado` IN (?, ?) AND `enviada_en` >= ? AND ((`persona` <> '' AND `persona` = ?) OR (`panel` = ? AND `id_registro` = ?)) LIMIT 1",
-      [(int) $row['id'], self::SENT, self::ANSWERED, $now - self::VALID_SECONDS, (string) $row['persona'], $this->panel, (int) $row['id_registro']]
+      "SELECT 1 FROM `{$this->table}` WHERE `id` <> ? AND `estado` IN (?, ?) AND `enviada_en` >= ? AND ((`persona` <> '' AND `persona` = ?) OR (`panel` = ? AND `id_registro` = ? AND `audiencia` = ?)) LIMIT 1",
+      [(int) $row['id'], self::SENT, self::ANSWERED, $now - self::VALID_SECONDS, (string) $row['persona'], $this->panel, (int) $row['id_registro'], (string) $row['audiencia']]
     ) !== null;
   }
 
@@ -249,6 +249,30 @@ final class SurveyEngine
       if (isset($kinds[$key])) $audiences[] = ['nombre' => $label] + self::summary($kinds[$key], $minimum);
     }
     return ['dias' => $days, 'panel' => $panel, 'minimo' => $minimum, 'general' => self::summary($all, 1), 'funcionarios' => $list, 'audiencias' => $audiences];
+  }
+
+  /**
+   * Mi calificación: lo que ve cada funcionario de sí mismo. Solo totales y promedios, con el mismo mínimo de respuestas:
+   * nunca quién respondió, por cuál caso ni los comentarios.
+   * @return array{activa:bool,minimo:int,periodos:list<array<string,mixed>>}
+   */
+  public function own(string $employee, int $now): array
+  {
+    $minimum = $this->settings()->minimum();
+    if (!SurveySettings::rates($this->db, $employee)) {
+      return ['activa' => false, 'minimo' => $minimum, 'periodos' => []];
+    }
+    $this->ensureTable();
+    $rows = $this->db->getResults("SELECT `panel`, `estado`, `nota`, `respuesta`, `enviada_en` FROM `{$this->table}` WHERE `id_empleado` = ? AND `estado` IN (?, ?) AND `enviada_en` >= ?", [trim($employee), self::SENT, self::ANSWERED, $now - 365 * 86400]);
+    $periods = [];
+    foreach (self::PERIODS as $days => $label) {
+      $sum = self::add(null, []);
+      foreach ($rows as $row) {
+        if ((int) $row['enviada_en'] >= $now - $days * 86400) $sum = self::add($sum, $row);
+      }
+      $periods[] = ['nombre' => $label] + self::summary($sum, $minimum);
+    }
+    return ['activa' => true, 'minimo' => $minimum, 'periodos' => $periods];
   }
 
   /**

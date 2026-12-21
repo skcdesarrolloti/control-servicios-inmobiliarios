@@ -64,6 +64,7 @@ final class CaseSurveysView
     $tag = static fn(string $text, string $classes): string => '<span class="!sp-px-2 !sp-py-0.5 !sp-rounded-full !sp-text-[10px] !sp-font-semibold ' . $classes . '">' . self::e($text) . '</span>';
     $html = '<article class="' . UI::CARD . ' !sp-p-5 !sp-space-y-3" data-survey-row="' . (int) $row['id'] . '"><div class="!sp-flex !sp-flex-wrap !sp-items-start !sp-justify-between !sp-gap-3"><div>'
       . '<div class="!sp-flex !sp-flex-wrap !sp-items-center !sp-gap-2"><strong class="!sp-text-sm">Caso #' . self::e($row['numero']) . '</strong>' . $tag(SurveyCatalog::AUDIENCES[$row['audiencia']] ?? '', '!sp-bg-service-lilac !sp-text-service-blue')
+      . (in_array($row['momento'], ['entrega', 'recibo'], true) ? $tag($row['momento'] === 'entrega' ? 'Entrega' : 'Recibo', '!sp-bg-slate-100 !sp-text-service-navy') : '')
       . ($done ? '' : $tag($row['vencida'] ? 'Venció sin respuesta' : 'Esperando respuesta', '!sp-bg-amber-50 !sp-text-amber-900')) . '</div>'
       . '<p class="!sp-m-0 !sp-mt-1 !sp-text-xs !sp-text-service-muted">Atendió ' . self::e($row['funcionario'] ?: 'sin asignar') . (($row['interno']['texto'] ?? '') !== '' ? ' · ' . self::e($row['interno']['texto']) : '') . '</p></div>'
       . ($done && (string) $row['conclusion'] === '' ? '<button type="button" class="' . UI::PRIMARY . '" data-survey-review="' . (int) $row['id'] . '" data-survey-number="' . self::e($row['numero']) . '"><span class="material-symbols-outlined !sp-text-[16px]" aria-hidden="true">rate_review</span>Revisar</button>' : '') . '</div>';

@@ -23,20 +23,22 @@ También se configuran hasta dos preguntas propias de Sí o No y cuántas respue
 | Un funcionario, por contable y tributaria o certificaciones | Al propietario |
 | Un funcionario, por otro tema | A nadie: no se sabe a quién se atendió |
 
-- No entran las tareas comerciales, los casos desistidos o anulados, ni todavía las **entregas** y los **recibos** de inmuebles.
+- **Entregas y recibos** de inmuebles: cuando el acta cierra el caso se les pregunta al propietario y al arrendatario, con los datos del contrato. Se encienden aparte en Configuración: en un panel ya configurado, un momento nuevo nace apagado.
+- No entran las tareas comerciales ni los casos desistidos o anulados.
 - Un caso se encuesta una sola vez, y a la misma persona máximo una vez cada 7 días entre los dos paneles.
 - La busca y la envía `bin/queue-worker.php`: unos 10 minutos después del cierre, en horario laboral, por correo y WhatsApp, respetando los bloqueos de la ficha. Solo mira los cierres de los últimos 2 días.
 - Si el caso se reabre antes, no se envía.
 
 ## Qué pregunta
 
-Cómo califica la atención (de Excelente a Muy mala), si le respondimos a tiempo, si se resolvió lo que necesitaba, las preguntas propias y un comentario opcional.
+Cómo califica la atención (de Excelente a Muy mala), si le respondimos a tiempo, si se resolvió lo que necesitaba (en entregas y recibos, si le explicamos con claridad el proceso y los documentos), las preguntas propias y un comentario opcional.
 
 ## Métricas › Encuestas de atención (`?tab=encuestas_atencion`)
 
 Pestaña sensible: hasta guardar permisos solo la ven los cargos que los administran. Muestra las respuestas y pasa a **Por revisar** las de nota Mala o Muy mala y las que tienen un «No». **Calificación del equipo** suma las respuestas de los dos paneles.
 
 - Quien atendió el caso no ve la respuesta ni la revisa (salvo en prueba).
+- Cada funcionario ve su propio promedio en el menú de su nombre, **Mi calificación**, sin saber quién respondió ni qué escribió. Solo sale a quien ya se le está calificando.
 - El aviso a supervisión se marca en **Notificaciones internas › Gestión del caso › Encuesta de atención por revisar**. No dice qué respondieron.
 
 ## Plantilla de WhatsApp: `scm_encuesta_atencion_v1`
@@ -53,7 +55,7 @@ Son preguntas cortas. Sus respuestas llegan al equipo de calidad y no las ve qui
 *Construimos confianza, protegemos su patrimonio.*
 ```
 
-Ejemplos: `{{1}}` Luis Prada · `{{2}}` 10245
+Ejemplos: `{{1}}` Luis Prada · `{{2}}` 10245 (en una entrega o un recibo, `10245 (entrega del inmueble)`)
 
 Botón `Responder encuesta`. URL del sitio web `https://sucasainmobiliaria.com.co/control-servicios-inmobiliarios/public/encuesta.php?e=`. URL de muestra `https://sucasainmobiliaria.com.co/control-servicios-inmobiliarios/public/encuesta.php?e=245.1893456000.ejemplo`.
 

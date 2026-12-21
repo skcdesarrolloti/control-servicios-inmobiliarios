@@ -29,7 +29,8 @@ $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->exec('CREATE TABLE wp_jet_cct_confi_sistema (_ID INTEGER PRIMARY KEY, funcion TEXT, valor TEXT, cct_status TEXT, cct_author_id INTEGER, cct_created TEXT, cct_modified TEXT)');
 $pdo->exec('CREATE TABLE wp_jet_cct_funcionarios (_ID INTEGER PRIMARY KEY, id_empleado TEXT, nombre TEXT, correo TEXT, activo TEXT)');
-$pdo->exec('CREATE TABLE wp_jet_cct_tickets (_ID INTEGER PRIMARY KEY, id_ticket TEXT, asunto TEXT, tema_ayuda TEXT, estado TEXT, estado_administrativo TEXT, estado_comercial TEXT, id_empleado TEXT, creador_por TEXT, fecha_actualizacion INTEGER, solicitante TEXT, correo_solicitante TEXT, celular_solicitante TEXT, indicativo TEXT, propietario TEXT, correo_propietario TEXT, celular_propietario TEXT, indicativo_propietario TEXT, arrendatario TEXT, correo_arrendatario TEXT, celular_arrendatario TEXT, indicativo_arrendatario TEXT)');
+$pdo->exec('CREATE TABLE wp_jet_cct_tickets (_ID INTEGER PRIMARY KEY, id_ticket TEXT, asunto TEXT, tema_ayuda TEXT, estado TEXT, estado_administrativo TEXT, estado_comercial TEXT, id_empleado TEXT, creador_por TEXT, id_contrato TEXT, fecha_actualizacion INTEGER, solicitante TEXT, correo_solicitante TEXT, celular_solicitante TEXT, indicativo TEXT, propietario TEXT, correo_propietario TEXT, celular_propietario TEXT, indicativo_propietario TEXT, arrendatario TEXT, correo_arrendatario TEXT, celular_arrendatario TEXT, indicativo_arrendatario TEXT)');
+$pdo->exec('CREATE TABLE wp_jet_cct_contratos_arrendamiento (_ID INTEGER PRIMARY KEY, propietario TEXT, correo_propietario TEXT, celular_propietario TEXT, arrendatario TEXT, correo_arrendatario TEXT, celular_arrendatario TEXT)');
 foreach (['propietarios', 'arrendatarios', 'copropiedades', 'clientes'] as $table) $pdo->exec("CREATE TABLE wp_jet_cct_{$table} (_ID INTEGER PRIMARY KEY, correo TEXT, bloqueo_email INTEGER DEFAULT 0, bloqueo_whatsapp INTEGER DEFAULT 0)");
 $pdo->exec("CREATE TABLE wp_scm_surveys (id INTEGER PRIMARY KEY, panel TEXT, momento TEXT, id_registro INTEGER, numero TEXT DEFAULT '', audiencia TEXT, persona TEXT DEFAULT '', id_empleado TEXT DEFAULT '', fecha INTEGER, estado TEXT, interno TEXT, preguntas TEXT DEFAULT '[]', enviada_en INTEGER DEFAULT 0, vence INTEGER DEFAULT 0, respondida_en INTEGER DEFAULT 0, nota INTEGER DEFAULT 0, respuesta TEXT, comentario TEXT DEFAULT '', contraste TEXT, revisar INTEGER DEFAULT 0, conclusion TEXT DEFAULT '', conclusion_nota TEXT DEFAULT '', conclusion_por TEXT DEFAULT '', conclusion_en INTEGER DEFAULT 0)");
 $db = new Database($pdo);
@@ -66,9 +67,9 @@ $assert($surveys->run($now) === ['listas' => 0, 'enviadas' => 0] && SurveySettin
 $case(2, []);
 $case(3, ['id_empleado' => '7']);
 $case(4, ['estado_administrativo' => '', 'estado_comercial' => 'Cerrado']);
-$case(5, ['estado_administrativo' => 'Entregado']);
+$case(5, ['estado_administrativo' => 'Desistido']);
 $case(6, ['estado' => 'En proceso']);
-$assert($surveys->run($now + 120) === ['listas' => 1, 'enviadas' => 0], 'solo el caso del funcionario de prueba: ni otra persona, ni una tarea comercial, ni una entrega, ni un caso abierto');
+$assert($surveys->run($now + 120) === ['listas' => 1, 'enviadas' => 0], 'solo el caso del funcionario de prueba: ni otra persona, ni una tarea comercial, ni uno desistido, ni un caso abierto');
 $assert($surveys->run($now + 900) === ['listas' => 0, 'enviadas' => 1] && count($mails) === 1 && count($whatsapps) === 1, 'se envía una vez, por correo y WhatsApp, a los 10 minutos');
 $assert($surveys->run($now + 1800) === ['listas' => 0, 'enviadas' => 0], 'un caso se encuesta una sola vez');
 $assert($mails[0][0] === 'persona2@example.test' && str_contains($mails[0][2], '/encuesta.php?e=1.') && !str_contains($mails[0][2], 'Quien Prueba') && $whatsapps[0][1] === ['Persona 2', '10002'], 'lleva su enlace y el número del caso, sin nombrar a quien atendió');
@@ -104,6 +105,24 @@ $assert(array_column(array_slice($mails, $sent), 0) === ['persona3@example.test'
 $scores = $engine->scores(90, '', $now + 3000);
 $assert($scores['general']['respondidas'] === 1 && $scores['funcionarios'][0]['nombre'] === 'Quien Prueba' && $scores['funcionarios'][0]['nota'] === 2.0 && $scores['funcionarios'][0]['resuelto'] === 0, 'la nota va a quien atendió');
 $assert(str_contains(CaseSurveysView::render($engine->listing([], '8', $now), $scores), '2,0'), 'la calificación se ve en el panel');
+
+// Mi calificación: solo promedios, y solo a quien se le está calificando.
+$own = $engine->own('1', $now + 3000);
+$assert($own['activa'] && $own['periodos'][1]['nota'] === 2.0 && $own['periodos'][1]['respondidas'] === 1 && !str_contains((string) json_encode($own), 'Tardaron'), 'cada quien ve su promedio, nunca los comentarios');
+$assert($engine->own('', $now)['activa'] === false, 'sin saber quién es, no se muestra nada');
+
+// Entregas y recibos: a las dos partes, con los datos del contrato. Un momento nuevo no se enciende solo.
+$assert(!SurveySettings::load($db, 'inmobiliario')->asksAt('entrega'), 'en un panel ya configurado, lo nuevo queda apagado hasta marcarlo');
+SurveySettings::save($db, 'inmobiliario', ['modo' => 'activa', 'prueba' => '1', 'minimo' => 1, 'momentos' => ['caso' => ['activo' => true], 'entrega' => ['activo' => true], 'recibo' => ['activo' => false]]], '1', $now);
+$db->insert('wp_jet_cct_contratos_arrendamiento', ['_ID' => 77, 'propietario' => 'Dueña Contrato', 'correo_propietario' => 'duena@contrato.test', 'arrendatario' => 'Inquilino Contrato', 'correo_arrendatario' => 'inquilino@contrato.test', 'celular_arrendatario' => '3119990000']);
+$case(20, ['estado_administrativo' => 'Entregado', 'creador_por' => 'Funcionario', 'id_contrato' => '77', 'tema_ayuda' => 'Entrega de inmuebles']);
+$case(21, ['estado_administrativo' => 'Recibido', 'creador_por' => 'Funcionario', 'id_contrato' => '77']);
+$sent = count($mails);
+$assert($surveys->run($now + 120)['listas'] === 2 && $surveys->run($now + 900)['enviadas'] === 2, 'la entrega pregunta al propietario y al arrendatario; el recibo, desmarcado, no');
+$assert(array_column(array_slice($mails, $sent), 0) === ['duena@contrato.test', 'inquilino@contrato.test'] && str_contains($mails[$sent][2], 'la entrega del inmueble'), 'con los contactos del contrato y diciendo que es por la entrega');
+$assert(end($whatsapps)[1] === ['Inquilino Contrato', '10020 (entrega del inmueble)'], 'el WhatsApp también lo dice');
+$delivery = $db->getRow("SELECT * FROM wp_scm_surveys WHERE momento = 'entrega' LIMIT 1") ?? [];
+$assert(array_keys(SurveyEngine::questionsOf($delivery)) === ['nota', 'respuesta', 'claridad'], 'la entrega pregunta si se explicó el proceso');
 
 // Apagada y fuera de horario.
 $configure('apagada');
