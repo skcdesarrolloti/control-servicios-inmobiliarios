@@ -7,11 +7,22 @@ Se configura en **Configuración › Permisos y popups**, pestaña **Popups y av
 | Popup | Sale si |
 |---|---|
 | Vencimientos administrativos (general) | La casilla está marcada y el cargo atiende algún tipo de vencimiento («Vencimientos que atiende»). |
+| Casos atrasados | La casilla está marcada y el cargo ve Mis casos. Mantenimiento y preventivas que pasaron los días hábiles sin actualizar (Configurar vencimientos); los de la persona o, con «Todo lo del cargo» y Casos abiertos, los del equipo. |
 | Popups por tema | La casilla está marcada y el cargo atiende ese tema. Si el popup general sale en ese mismo momento (Inicio o la misma pestaña), no se repiten. |
 | Créditos a propietarios | La casilla está marcada y el cargo ve Créditos a propietarios. Sin estas casillas, los créditos salen dentro del popup general. |
-| Contratos por desocupar | La casilla está marcada y hay casos de recibo abiertos en el mes. |
+| Contratos por desocupar | La casilla está marcada y hay contratos por recibir en el mes o con salida confirmada en los próximos 30 días. |
 
 «También mostrar en» agrega pestañas donde el popup sale al entrar.
+
+## Si todo está apagado
+
+La configuración estuvo guardada con todo vacío en todos los cargos (también «Atiende»), así que no salía ningún popup y
+Vencimientos estaba vacío. Mientras no se guarde **Permisos y popups** de nuevo, eso cuenta como sin configurar: cada
+cargo ve un popup por tema según sus pestañas, con el general apagado para que no se junten. El correo y el WhatsApp
+diario siguen apagados. Al guardar (`dashboard_popups_configured`) manda lo marcado, también si se apaga todo.
+
+Los popups salen uno detrás de otro («Pendiente 1 de N», botón **Siguiente**). La confirmación al cerrar sale solo en el
+último. **Ir a atender** abre la pestaña de ese pendiente y **Ver caso** abre el caso; los demás popups esperan.
 
 ## Cómo salen (por cargo)
 

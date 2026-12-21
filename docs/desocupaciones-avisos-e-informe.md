@@ -27,7 +27,7 @@ Lo usan:
 - **Resumen por mes** (acordeón cerrado; se recuerda abierto): con un año elegido, sus doce meses con el total, vivienda, comercio, canon y canon promedio, más una columna con lo pendiente del mismo mes (Pendientes por entrega o Por terminar); con todos los años, un renglón por año. Tocar un mes o un año abre su detalle. Igual en Métricas › Ocupaciones / Desocupaciones.
 - **Actividades de Cartera › Ocupaciones › Pendientes por entrega** (`?tab=cartera_por_entregar`; la ve quien ve Ocupaciones): contratos **Por entregar** en el mes en que se espera entregar el inmueble: `fecha_entrega` si ya se programó, si no `fecha_posible_entrega` de la hoja de cierre (`jet_cct_cierres`) y si no `inicio_contrato` (`ContractMovementsReport::pendingDeliveries`). Mientras el contrato dice "No asignado", arrendatario, dirección, canon, tipo, destinación y funcionario salen de la hoja de cierre. KPI de atrasadas (fecha prevista vencida y sigue Por entregar) y de contratos sin crear; los que no tienen ninguna fecha van en una nota aparte con su fecha de creación. No cuentan como ocupación hasta que se entregan.
 - **Actividades contractuales › Contratos por terminar**: cada tarjeta muestra la salida prevista y la copropiedad, y suma los contratos que salen en el mes aunque su `fin_contrato` sea de otro mes.
-- El popup **Contratos por desocupar del mes** (antes solo recibos).
+- El popup **Contratos por desocupar del mes** (antes solo recibos), con los que salen en los próximos 30 días aunque sean del mes siguiente.
 - El popup grande **Bloquear en copropiedad · inmuebles por salir**.
 - El **Informe de cartera** (sus pendientes, imprevistos y atrasadas).
 

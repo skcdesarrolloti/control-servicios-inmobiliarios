@@ -416,14 +416,23 @@ final class ContractVacatePlan
   public static function moveOutAlertGroups(array $entries, array $contracts, DateTimeImmutable $today, bool $canOpenView = false): array
   {
     $report = self::monthReport($entries, $contracts, (int) $today->format('Y'), (int) $today->format('n'), $today);
-    if ($report['pendientes'] === []) {
+    // A fin de mes, lo que sale a comienzos del siguiente también se debe preparar.
+    $monthEnd = $today->format('Y-m-t');
+    $limit = $today->modify('+30 days')->format('Y-m-d');
+    $report['siguientes'] = array_values(array_map(
+      static fn(array $entry): array => ['fecha' => $entry['fin']] + $entry,
+      array_filter($entries, static fn(array $entry): bool => !empty($entry['abierto']) && $entry['fin'] > $monthEnd && $entry['fin'] <= $limit)
+    ));
+    usort($report['siguientes'], static fn(array $a, array $b): int => $a['fecha'] <=> $b['fecha']);
+    if ($report['pendientes'] === [] && $report['siguientes'] === []) {
       return []; // Sin nada por recibir no hay nada que recordar: lo ya recibido solo acompaña a lo pendiente.
     }
     $count = count($report['pendientes']) + count($report['realizadas']);
-    $note = $count . ($count === 1 ? ' contrato' : ' contratos') . ' con desocupación en ' . $report['periodo'] . '.';
+    $note = $count . ($count === 1 ? ' contrato' : ' contratos') . ' con desocupación en ' . $report['periodo'] . ($report['siguientes'] !== [] ? ' y ' . count($report['siguientes']) . ' más en los próximos 30 días' : '') . '.';
     $groups = [];
     foreach ([
       ['pendientes', 'contratos_por_recibir', 'Por recibir este mes', 'Recibo, carta respondida o aviso de desocupación', 'logout'],
+      ['siguientes', 'contratos_proximos', 'Salen en los próximos 30 días', 'Después de este mes, con salida confirmada', 'event_upcoming'],
       ['realizadas', 'contratos_recibidos', 'Ya recibidos este mes', 'Contrato marcado como recibido', 'task_alt'],
     ] as [$list, $key, $label, $hint, $icon]) {
       if ($report[$list] === []) continue;

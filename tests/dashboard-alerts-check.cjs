@@ -78,6 +78,9 @@ const harness = (groupsJson) => `
   window.setTabAlertAt = (tab, v) => { dashboardTabAlertAt[tab] = v; };
   window.getReminderAt = () => dashboardReminderAt;
   window.payloads = [];
+  window.opened = [];
+  function dashboardOpenDueCase(button) { window.opened.push('case:' + button.getAttribute('data-ticket-pk') + ':' + button.getAttribute('data-due-type')); }
+  function openAdministrativeActivityTab(type) { window.opened.push('type:' + type); }
   window.calls = [];
   window.log = [];
   window.config = alertPopupConfig;
@@ -121,6 +124,7 @@ const harness = (groupsJson) => `
 (async () => {
   const browser = await chromium.launch({ headless: true, executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' });
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.setDefaultTimeout(5000);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   const open = async (data) => {
@@ -254,8 +258,9 @@ const harness = (groupsJson) => `
   await page.waitForSelector('[data-scm-alert-group="credito_solicitudes"]');
   assert.match(await page.textContent('.scm-due-entry-swal h3'), /Créditos a propietarios/);
   assert.equal(await page.locator('[data-scm-alert-group="contratos_por_desocupar"]').count(), 0, 'each theme stays in its own popup');
-  await page.click('[data-scm-dashboard-alert-close]');
-  await page.click('[data-scm-popup-close-yes]');
+  assert.match(await page.textContent('.scm-due-entry-swal header'), /Pendiente 1 de 2/);
+  assert.match(await page.textContent('[data-scm-dashboard-alert-close]'), /Siguiente \(2 de 2\)/);
+  await page.click('[data-scm-dashboard-alert-close]'); // Con más temas pasa al siguiente sin confirmar.
   await page.waitForSelector('[data-scm-alert-group="contratos_por_desocupar"]');
   assert.match(await page.textContent('.scm-due-entry-swal h3'), /Contratos por desocupar/);
   assert.match(await page.textContent('.scm-due-entry-swal header'), /26 contratos terminan en noviembre de 2026/);
@@ -272,6 +277,20 @@ const harness = (groupsJson) => `
   await page.waitForTimeout(100);
   assert.deepEqual(await page.evaluate(() => window.log), ['alerts'], 'going to work on a credit leaves the next theme waiting');
   console.log('OK each theme opens its own popup, in order');
+
+  // Un caso atrasado se abre desde su fila y «Ir a atender» lleva a la pestaña del tipo; el resto espera.
+  await open([{ key: 'casos_atrasados_mantenimiento', label: 'Casos de mantenimiento', count: 1, popup: 'Casos atrasados', rows: [{ date: '01/12/2026', title: 'Caso #10', badge: '14 días hábiles sin actualizar', action: { type: 'case', id: 77 }, button: 'Ver caso' }] },
+    { key: 'cotizacion_sin_enviar', label: 'Cotizaciones sin enviar', count: 2, popup: 'Mantenimiento', open_type: 'cotizacion_sin_enviar', rows: [{ title: 'Cotización' }] }]);
+  await page.evaluate(() => { window.entry('login'); });
+  await page.click('[data-scm-dashboard-due-open-case]');
+  assert.deepEqual(await page.evaluate(() => window.opened), ['case:77:calendar_ticket']);
+  await page.evaluate(() => { window.Swal.close(); });
+  await page.evaluate(() => { window.resetShown(); window.entry('login'); });
+  await page.click('[data-scm-dashboard-alert-close]');
+  await page.click('[data-scm-dashboard-alert-type]');
+  assert.deepEqual(await page.evaluate(() => window.opened), ['case:77:calendar_ticket', 'type:cotizacion_sin_enviar']);
+  assert.equal(await page.locator('.scm-due-entry-swal').count(), 0);
+  console.log('OK overdue cases and due types open from their popup');
 
   // El botón del popup va a la vista por la misma opción del menú y deja esperando los siguientes temas.
   const withView = contracts.map(group => ({ ...group, popup_action: { label: 'Ver contratos por terminar', tab: 'metricas_por_terminar' } }));

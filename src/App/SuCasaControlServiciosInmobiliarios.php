@@ -1411,13 +1411,16 @@ final class SuCasaControlServiciosInmobiliarios
       ['label' => 'Popup general', 'items' => [
         self::ALERT_ADMIN_DUE => ['label' => 'Vencimientos administrativos', 'hint' => 'Popup al entrar al panel con todos los vencimientos que atiende el cargo. Sale si el cargo atiende algún tipo de vencimiento.'],
       ]],
+      ['label' => 'Casos', 'items' => [
+        'casos_atrasados' => ['label' => 'Casos atrasados', 'hint' => 'Casos de mantenimiento y preventivas asignados a la persona que pasaron los días hábiles sin actualizar. Con «Todo lo del cargo» y Casos abiertos, los de todo el equipo. Requiere ver Mis casos.'],
+      ]],
       ['label' => 'Popups por tema', 'items' => $this->adminDueThemeAlertCatalog()],
       ['label' => 'Créditos a propietarios', 'items' => [
         'credito_solicitudes' => ['label' => 'Solicitudes de crédito', 'hint' => 'Solicitudes sin aprobar ni rechazar. Requiere ver Créditos a propietarios.'],
         'credito_contabilidad' => ['label' => 'Créditos sin ingresar a contabilidad', 'hint' => 'Créditos con la respuesta enviada y sin marcar. Requiere ver Créditos a propietarios.'],
       ]],
       ['label' => 'Contratos', 'items' => [
-        'contratos_por_desocupar' => ['label' => 'Contratos por desocupar del mes', 'hint' => 'Popup propio con los contratos que se desocupan en el mes: casos de recibo, cartas de terminación o no prórroga contestadas y avisos de desocupación. Esta casilla basta para verlo.'],
+        'contratos_por_desocupar' => ['label' => 'Contratos por desocupar del mes', 'hint' => 'Popup propio con los contratos que se desocupan en el mes: casos de recibo, cartas de terminación o no prórroga contestadas y avisos de desocupación, más los que salen en los próximos 30 días. Esta casilla basta para verlo.'],
         'copropiedad_por_salir' => ['label' => 'Bloquear en copropiedad · inmuebles por salir', 'hint' => 'Popup grande con los inmuebles en propiedad horizontal que se desocupan en los próximos 30 días (o ya debían salir este mes), para bloquearlos en el programa contable. Solo avisa.'],
       ]],
       ['label' => 'Pestaña Vencimientos', 'items' => [
@@ -1433,7 +1436,37 @@ final class SuCasaControlServiciosInmobiliarios
   /** @return array<string,list<string>> cargo => alertas activas */
   private function dashboardAlertPermissions(): array
   {
+    if (\SCM\Support\DashboardPopupSettings::savedAllOff(\SCM\Core\App::settings()->all())) return $this->defaultDashboardAlertPermissions ??= $this->dashboardAlertDefaults();
     return $this->sanitizeDashboardAlertPermissions(\SCM\Core\App::settings()->get('dashboard_alert_permissions', []));
+  }
+
+  /** @var array<string,list<string>>|null */
+  private ?array $defaultDashboardAlertPermissions = null;
+
+  /**
+   * Sin configurar: un popup por tema según las pestañas del cargo. El general queda apagado para no juntarlos en uno
+   * solo, y los recordatorios por correo y WhatsApp también: esos envían mensajes y solo los activa una persona.
+   * @return array<string,list<string>>
+   */
+  private function dashboardAlertDefaults(): array
+  {
+    $defaults = [];
+    foreach ($this->getDashboardCargoOptions() as $option) {
+      $cargo = trim((string) ($option['id'] ?? ''));
+      if ($cargo === '') continue;
+      $tabs = $this->dashboardTabsForCargo($cargo);
+      $can = static fn(string ...$any): bool => array_intersect($any, $tabs) !== [];
+      $types = $this->adminDueAllowedTypes(static fn(string $tab): bool => $can($tab), in_array('case_respond', $this->dashboardActionsForCargo($cargo), true));
+      $keys = $can('mis_tickets') ? ['casos_atrasados'] : [];
+      foreach (self::ADMIN_DUE_THEME_POPUPS as $key => $theme) {
+        if (array_intersect($theme['types'], $types) !== []) $keys[] = $key;
+      }
+      if ($can('credito_propietario')) array_push($keys, 'credito_solicitudes', 'credito_contabilidad');
+      if ($can('cartera_desocupaciones', 'metricas_desocupaciones', 'contratos_por_terminar')) $keys[] = 'contratos_por_desocupar';
+      if ($can('cartera_desocupaciones')) $keys[] = 'copropiedad_por_salir';
+      $defaults[$cargo] = $keys;
+    }
+    return $defaults;
   }
 
   /** @param mixed $raw @return array<string,list<string>> */

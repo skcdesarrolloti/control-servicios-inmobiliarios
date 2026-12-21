@@ -55,8 +55,25 @@ final class DashboardPopupSettings
     'reminder_days' => [1, 2, 3, 4, 5, 6],
   ];
 
+  /** Se guarda al guardar Permisos y popups: desde ahí manda lo marcado, también si se apaga todo. */
+  public const CONFIGURED_SETTING = 'dashboard_popups_configured';
+
   /** Si el cron se cae, el recordatorio no sale más de estas horas después de la hora elegida. */
   public const REMINDER_WINDOW_HOURS = 3;
+
+  /**
+   * La configuración quedó guardada con todo apagado en todos los cargos (popups, alertas y hasta los vencimientos que
+   * atienden), así que nadie veía un popup ni un vencimiento. Mientras no se guarde de nuevo, cuenta como sin configurar.
+   * @param array<string,mixed> $settings
+   */
+  public static function savedAllOff(array $settings): bool
+  {
+    $types = $settings['dashboard_due_type_permissions'] ?? null;
+    if (!empty($settings[self::CONFIGURED_SETTING]) || !is_array($types) || $types === []) return false;
+    return array_filter($types) === []
+      && array_filter((array) ($settings['dashboard_alert_permissions'] ?? [])) === []
+      && (array) ($settings['admin_due_popup_cargo_ids'] ?? []) === [];
+  }
 
   /**
    * @param mixed $raw cargo => opciones

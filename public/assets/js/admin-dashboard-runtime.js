@@ -782,7 +782,7 @@
       });
       var sourceHtml = String(caseData.case_source_html || "").trim();
       if (sourceHtml) {
-        var card = button.closest(".scm-ticket-card");
+        var card = button.closest(".scm-ticket-card, [data-scm-alert-row]");
         var source = card ? card.querySelector(".scm-case-source") : null;
         if (source) source.innerHTML = sourceHtml;
       }
@@ -804,7 +804,7 @@
     }
 
     function dashboardDueCaseSourceHtml(button) {
-      var card = button && button.closest ? button.closest(".scm-ticket-card, [data-scm-due-row]") : null;
+      var card = button && button.closest ? button.closest(".scm-ticket-card, [data-scm-due-row], [data-scm-alert-row]") : null;
       var source = card ? card.querySelector(".scm-case-source") : null;
       return source ? String(source.innerHTML || "").trim() : "";
     }
@@ -1304,18 +1304,21 @@
       var action = row && row.action ? row.action : {};
       var id = escHtml(String(action.id || ""));
       var label = escHtml(row.button || "Ver");
+      // El caso completo se trae al tocarlo (admin_due_case) y se abre encima; al cerrarlo vuelven los popups.
+      if (action.type === "case") return '<button type="button" class="' + ui.secondary + '" data-scm-dashboard-due-open-case data-due-type="calendar_ticket" data-ticket-pk="' + id + '">' + label + '</button><div class="scm-case-source" aria-hidden="true" style="display:none;"></div>';
       if (action.type === "owner_credit_open") return '<button type="button" class="' + ui.secondary + '" data-owner-credit-open data-owner-credit-go-tab data-credit-id="' + id + '">' + label + "</button>";
       if (action.type === "owner_credit_detail") return '<button type="button" class="' + ui.secondary + '" data-owner-credit-detail data-owner-credit-go-tab data-credit-id="' + id + '">' + label + "</button>";
       return "";
     }
 
-    function dashboardAlertsPopupHtml(alertPopup) {
+    function dashboardAlertsPopupHtml(alertPopup, position, count) {
       var ui = DUE_POPUP_UI;
       var groups = alertPopup.groups;
+      var hasNext = position < count;
       var total = groups.reduce(function (sum, group) { return sum + Number(group.count || 0); }, 0);
       var cards = groups.map(function (group) {
         return '<div class="' + ui.card + ' !sp-p-4 !sp-flex !sp-items-start !sp-justify-between !sp-gap-3">' +
-          '<div><span class="' + ui.label + ' !sp-text-service-muted">' + escHtml(group.label || "Alerta") + '</span><strong class="!sp-block !sp-mt-2 !sp-text-3xl !sp-font-extrabold !sp-text-rose-600">' + escHtml(String(group.count || 0)) + '</strong><small class="!sp-block !sp-mt-1 !sp-text-[11px] !sp-text-service-muted">' + escHtml(group.hint || "") + "</small></div>" +
+          '<div><span class="' + ui.label + ' !sp-text-service-muted">' + escHtml(group.label || "Alerta") + '</span><strong class="!sp-block !sp-mt-2 !sp-text-3xl !sp-font-extrabold !sp-text-rose-600">' + escHtml(String(group.count || 0)) + '</strong><small class="!sp-block !sp-mt-1 !sp-text-[11px] !sp-text-service-muted">' + escHtml(group.hint || "") + "</small>" + (group.open_type && !(group.rows || []).length ? '<button type="button" class="' + ui.secondary + ' !sp-mt-2" data-scm-dashboard-alert-type="' + escHtml(group.open_type) + '">Ir a atender</button>' : "") + "</div>" +
           '<span class="material-symbols-outlined !sp-p-2 !sp-rounded-lg !sp-bg-rose-50 !sp-text-rose-600" aria-hidden="true">' + escHtml(group.icon || "notifications") + "</span></div>";
       }).join("");
       var sections = groups.map(function (group) {
@@ -1330,19 +1333,19 @@
             dashboardAlertActionHtml(row) + "</div>";
         }).join("");
         var more = rows.length > visibleRows.length ? '<p class="!sp-m-0 !sp-px-4 !sp-py-3 !sp-text-[11px] !sp-font-semibold !sp-text-amber-700">+' + escHtml(String(rows.length - visibleRows.length)) + " adicionales.</p>" : "";
-        return '<section class="' + ui.card + ' !sp-overflow-hidden" data-scm-alert-group="' + escHtml(group.key || "") + '"><div class="!sp-px-4 !sp-py-3 !sp-border-0 !sp-border-b !sp-border-solid !sp-border-slate-100"><h4 class="!sp-m-0 !sp-text-sm !sp-font-bold">' + escHtml(group.label || "Alerta") + '</h4></div><div class="!sp-max-h-[292px] !sp-overflow-y-auto">' + list + "</div>" + more + "</section>";
+        return '<section class="' + ui.card + ' !sp-overflow-hidden" data-scm-alert-group="' + escHtml(group.key || "") + '"><div class="!sp-px-4 !sp-py-3 !sp-border-0 !sp-border-b !sp-border-solid !sp-border-slate-100" style="display:flex;align-items:center;justify-content:space-between;gap:12px;"><h4 class="!sp-m-0 !sp-text-sm !sp-font-bold">' + escHtml(group.label || "Alerta") + '</h4>' + (group.open_type ? '<button type="button" class="' + ui.secondary + '" data-scm-dashboard-alert-type="' + escHtml(group.open_type) + '">Ir a atender</button>' : "") + '</div><div class="!sp-max-h-[292px] !sp-overflow-y-auto">' + list + "</div>" + more + "</section>";
       }).join("");
       return '<div class="!sp-font-sans !sp-text-service-navy !sp-text-left">' +
         '<header class="!sp-bg-service-navy !sp-text-white !sp-px-5 !sp-py-5 sm:!sp-px-6 !sp-flex !sp-items-start !sp-justify-between !sp-gap-3">' +
         '<div class="!sp-flex !sp-items-start !sp-gap-3"><span class="material-symbols-outlined !sp-p-2.5 !sp-rounded-xl !sp-bg-service-yellow/20 !sp-text-service-yellow" aria-hidden="true">notifications_active</span>' +
-        '<div><span class="!sp-inline-flex !sp-rounded-full !sp-bg-service-yellow/20 !sp-text-service-yellow !sp-px-3 !sp-py-1 !sp-text-[10px] !sp-font-semibold !sp-uppercase !sp-tracking-wide">Control preventivo · SKC SuCasa Inmobiliaria</span>' +
+        '<div><span class="!sp-inline-flex !sp-rounded-full !sp-bg-service-yellow/20 !sp-text-service-yellow !sp-px-3 !sp-py-1 !sp-text-[10px] !sp-font-semibold !sp-uppercase !sp-tracking-wide">' + (count > 1 ? "Pendiente " + position + " de " + count : "Control preventivo") + ' · SKC SuCasa Inmobiliaria</span>' +
         '<h3 class="!sp-m-0 !sp-mt-2 !sp-text-xl sm:!sp-text-2xl !sp-font-bold !sp-text-white">' + escHtml(alertPopup.title) + "</h3>" +
         '<p class="!sp-m-0 !sp-mt-1 !sp-text-xs !sp-text-blue-100">' + escHtml(alertPopup.note || String(total) + " tarea(s) por atender.") + "</p></div></div></header>" +
         '<div class="!sp-bg-service-background !sp-p-4 sm:!sp-p-6 !sp-space-y-5 !sp-overflow-y-auto !sp-max-h-[calc(100vh-300px)] sm:!sp-max-h-[calc(100vh-220px)]">' +
         '<div class="!sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-2 !sp-gap-3">' + cards + "</div>" + sections + "</div>" +
         '<footer class="!sp-bg-white !sp-px-5 !sp-py-4 sm:!sp-px-6 !sp-flex !sp-flex-wrap !sp-justify-end !sp-gap-2 !sp-border-0 !sp-border-t !sp-border-solid !sp-border-slate-200">' +
         (alertPopup.action ? '<button type="button" class="' + ui.primary + '" data-scm-dashboard-alert-go="' + escHtml(alertPopup.action.tab) + '">' + escHtml(alertPopup.action.label) + "</button>" : "") +
-        '<button type="button" class="' + ui.secondary + ' !sp-px-4 !sp-py-2.5 !sp-text-xs" data-scm-dashboard-alert-close>Cerrar</button></footer></div>';
+        '<button type="button" class="' + ui.secondary + ' !sp-px-4 !sp-py-2.5 !sp-text-xs" data-scm-dashboard-alert-close>' + (hasNext ? "Siguiente (" + (position + 1) + " de " + count + ")" : "Cerrar") + "</button></footer></div>";
     }
 
     // Cerrar pide confirmación en una ventana centrada sobre el popup: en el pie quedaba fuera de vista con listas largas.
@@ -1509,12 +1512,14 @@
     }
 
     // Swal muestra uno a la vez: el siguiente sale al cerrar. Si el funcionario fue a atender algo, los demás esperan.
-    function showDashboardAlertPopups(popups) {
+    function showDashboardAlertPopups(popups, position, count) {
+      position = position || 1;
+      count = count || popups.length;
       if (!popups.length || window.Swal.isVisible()) return;
       markPopupDisplayed();
       return window.Swal.fire({
         title: "",
-        html: dashboardAlertsPopupHtml(popups[0]),
+        html: dashboardAlertsPopupHtml(popups[0], position, count),
         target: root,
         width: "min(1024px, 96vw)",
         padding: 0,
@@ -1532,7 +1537,20 @@
           popup.addEventListener("click", function (event) {
             var target = event.target && event.target.closest ? event.target : null;
             if (!target) return;
-            if (target.closest("[data-scm-dashboard-alert-close]")) { dashboardClosePopup(popup); return; }
+            if (target.closest("[data-scm-dashboard-alert-close]")) {
+              // La confirmación sale una sola vez, en el último: con varios temas, pedirla en cada uno estorba.
+              if (popups.length > 1) window.Swal.close();
+              else dashboardClosePopup(popup);
+              return;
+            }
+            var caseButton = target.closest("[data-scm-dashboard-due-open-case]");
+            if (caseButton) { dashboardOpenDueCase(caseButton); return; }
+            var typeButton = target.closest("[data-scm-dashboard-alert-type]");
+            if (typeButton) {
+              window.Swal.close();
+              openAdministrativeActivityTab(typeButton.getAttribute("data-scm-dashboard-alert-type"));
+              return;
+            }
             var goButton = target.closest("[data-scm-dashboard-alert-go]");
             if (goButton) { openDashboardAlertTab(goButton.getAttribute("data-scm-dashboard-alert-go")); return; }
             // Los botones del crédito los atiende admin-owner-credits.js al llegar el clic al documento.
@@ -1540,7 +1558,7 @@
           });
         },
       }).then(function () {
-        if (!dashboardDueActionTaken) return showDashboardAlertPopups(popups.slice(1));
+        if (!dashboardDueActionTaken) return showDashboardAlertPopups(popups.slice(1), position + 1, count);
       });
     }
 
@@ -12474,6 +12492,7 @@
           popupGeneral[name] = Array.prototype.slice.call(form.querySelectorAll('[data-scm-popup-general-day="' + name + '"]:checked')).map(function (input) { return Number(input.value); });
         });
         fd.append("popup_general", JSON.stringify(popupGeneral));
+        fd.append("popup_defaults", "1");
         fetch(ajaxUrl, { method: "POST", body: fd, credentials: "same-origin" })
           .then(function (r) {
             return r.json();

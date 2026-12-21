@@ -534,6 +534,10 @@ trait HandlesTicketWorkflowActions
     foreach ($dueTypeMaps as $setting => $map) \SCM\Core\App::settings()->set($setting, $map, Auth::userId());
     \SCM\Core\App::settings()->set(\SCM\Support\DashboardPopupSettings::CARGO_SETTING, $popupBehavior, Auth::userId());
     \SCM\Core\App::settings()->set(\SCM\Support\DashboardPopupSettings::GENERAL_SETTING, $popupGeneral, Auth::userId());
+    // Solo lo manda el formulario que ya muestra los popups por defecto: uno abierto antes guardaría todo apagado.
+    if (($_POST['popup_defaults'] ?? '') === '1') {
+      \SCM\Core\App::settings()->set(\SCM\Support\DashboardPopupSettings::CONFIGURED_SETTING, true, Auth::userId());
+    }
     \SCM\Core\App::settings()->refresh();
     $this->clearDashboardPerformanceCache('dashboard-filter-options-v4');
     $this->clearDashboardPerformanceCache('dashboard-filter-options-v5');
@@ -2097,7 +2101,8 @@ trait HandlesTicketWorkflowActions
       // Los popups por tema se omiten solo cuando el general sale en ese mismo momento (Inicio o la misma pestaña).
       $generalShows = $this->shouldShowAdminDuePopup()
         && ($tab === '' || in_array(self::ALERT_ADMIN_DUE, $this->dashboardAlertsByMenuTabForCurrentCargo()[$tab] ?? [], true));
-      $groups = $this->adminDueThemeAlertGroups($keys, $generalShows);
+      $groups = in_array('casos_atrasados', $keys, true) && $this->canAccessDashboardTab('mis_tickets') ? $this->overdueCaseAlertGroups() : [];
+      $groups = array_merge($groups, $this->adminDueThemeAlertGroups($keys, $generalShows));
       if (array_intersect(['credito_solicitudes', 'credito_contabilidad'], $keys) !== [] && $this->canAccessDashboardTab('credito_propietario')) {
         $groups = array_merge($groups, array_map(static fn(array $group): array => $group + ['popup' => 'Créditos a propietarios'], $this->ownerCreditAlertGroups($keys)));
       }
@@ -2110,6 +2115,62 @@ trait HandlesTicketWorkflowActions
       error_log('[dashboard-alerts] ' . $error->getMessage());
       $this->jsonFail('No se pudieron cargar las alertas.');
     }
+  }
+
+  /** Popup «Casos atrasados»: mismas reglas del filtro Atrasado de Mis casos y Casos abiertos. @return list<array<string,mixed>> */
+  private function overdueCaseAlertGroups(): array
+  {
+    $scope = \SCM\Support\DashboardPopupSettings::forCargo($this->dashboardPopupBehaviorMap(), (string) Auth::userCargo())['scope'];
+    $team = $scope === 'cargo' && $this->canAccessDashboardTab('abiertos');
+    $employeeId = $this->current_employee_id();
+    if (!$team && $employeeId === '') return [];
+    [$overdueSql, $args] = \SCM\Support\CaseUpdateStatus::filterSql('atrasado', '', '?');
+    $table = $this->db->table('jet_cct_tickets');
+    $ownerSql = $team ? '' : " AND TRIM(COALESCE(`id_empleado`, '')) = ?";
+    if (!$team) $args[] = $employeeId;
+    $rows = $this->db->getResults(
+      "SELECT `_ID`, `id_ticket`, `asunto`, `tema_ayuda`, `id_inmueble`, `direccion`, `nombre_empleado`, `cct_modified`, `cct_created` FROM `{$table}`
+       WHERE LOWER(TRIM(COALESCE(`estado`, ''))) IN ('nuevo', 'en proceso')
+         AND LOWER(TRIM(COALESCE(`estado_administrativo`, ''))) NOT IN ('postergado', 'postergada', 'postergados', 'en espera de respuesta', 'cerrado', 'resuelto', 'finalizado', 'desistido')
+         AND LOWER(TRIM(COALESCE(`departamento`, ''))) <> 'servicio al cliente'
+         AND {$overdueSql}{$ownerSql}
+       ORDER BY COALESCE(NULLIF(`cct_modified`, '0000-00-00 00:00:00'), `cct_created`) ASC",
+      $args
+    );
+    return $this->overdueCaseGroups($rows, $team, $this->canOpenAdminDueCase());
+  }
+
+  /** @param list<array<string,mixed>> $rows @return list<array<string,mixed>> */
+  private function overdueCaseGroups(array $rows, bool $team, bool $canOpenCase): array
+  {
+    if ($rows === []) return [];
+    $byKind = ['mantenimiento' => [], 'preventiva' => []];
+    foreach ($rows as $row) {
+      $byKind[preg_match('/^revisi[oó]n preventiva/iu', trim((string) ($row['tema_ayuda'] ?? ''))) === 1 ? 'preventiva' : 'mantenimiento'][] = $row;
+    }
+    $total = count($rows);
+    $note = $total . ($total === 1 ? ' caso' : ' casos') . ($team ? ' del equipo' : ' a tu cargo') . ' sin actualizar en el tiempo permitido. Primero, los más atrasados.';
+    $groups = [];
+    foreach (['mantenimiento' => ['Casos de mantenimiento', 'engineering'], 'preventiva' => ['Casos de revisión preventiva', 'home_repair_service']] as $kind => [$label, $icon]) {
+      if ($byKind[$kind] === []) continue;
+      $groups[] = [
+        'key' => 'casos_atrasados_' . $kind, 'label' => $label, 'hint' => 'Atrasados sin actualizar', 'icon' => $icon, 'count' => count($byKind[$kind]),
+        'popup' => 'Casos atrasados', 'popup_note' => $note,
+        'popup_action' => $team ? ['label' => 'Ver casos abiertos', 'tab' => 'abiertos'] : ['label' => 'Ver mis casos', 'tab' => 'mis_tickets'],
+        'rows' => array_map(static function (array $row) use ($team, $canOpenCase): array {
+          $number = trim((string) ($row['id_ticket'] ?? '')) ?: (string) $row['_ID'];
+          $base = \SkcColombiaBusinessCalendar::parse($row['cct_modified'] ?? null) ?? \SkcColombiaBusinessCalendar::parse($row['cct_created'] ?? null);
+          $property = trim((string) ($row['id_inmueble'] ?? ''));
+          return [
+            'date' => $base !== null ? $base->setTimezone(new \DateTimeZone('America/Bogota'))->format('d/m/Y') : '-',
+            'title' => 'Caso #' . $number . ' · ' . (trim((string) ($row['asunto'] ?? '')) ?: trim((string) ($row['tema_ayuda'] ?? ''))),
+            'meta' => implode(' · ', array_filter([trim((string) ($row['tema_ayuda'] ?? '')), $property !== '' ? 'Inmueble ' . $property : '', trim((string) ($row['direccion'] ?? '')), $team ? trim((string) ($row['nombre_empleado'] ?? '')) : ''])),
+            'badge' => \SCM\Support\CaseUpdateStatus::evaluate($row)['label'] . ' sin actualizar',
+          ] + ($canOpenCase ? ['action' => ['type' => 'case', 'id' => (int) $row['_ID']], 'button' => 'Ver caso'] : []);
+        }, $byKind[$kind]),
+      ];
+    }
+    return $groups;
   }
 
   public function ajax_handler_admin_due_calendar(): void
@@ -2210,20 +2271,18 @@ trait HandlesTicketWorkflowActions
     return $owners;
   }
 
+  private function canOpenAdminDueCase(): bool
+  {
+    foreach (['cotizaciones_mantenimiento', 'preventivas_pendientes', 'servicios_publicos_pendientes', 'solicitudes_terminacion', 'solicitudes_no_prorroga', 'vencimientos', 'ordenes_mantenimiento', 'contratos_arrendamiento'] as $tab) {
+      if ($this->canAccessDashboardTab($tab)) return true;
+    }
+    return $this->canUseDashboardAction('case_respond');
+  }
+
   public function ajax_handler_admin_due_case(): void
   {
     $this->verifyCsrf();
-    if (
-      !$this->canAccessDashboardTab('cotizaciones_mantenimiento')
-      && !$this->canAccessDashboardTab('preventivas_pendientes')
-      && !$this->canAccessDashboardTab('servicios_publicos_pendientes')
-      && !$this->canAccessDashboardTab('solicitudes_terminacion')
-      && !$this->canAccessDashboardTab('solicitudes_no_prorroga')
-      && !$this->canAccessDashboardTab('vencimientos')
-      && !$this->canAccessDashboardTab('ordenes_mantenimiento')
-      && !$this->canAccessDashboardTab('contratos_arrendamiento')
-      && !$this->canUseDashboardAction('case_respond')
-    ) {
+    if (!$this->canOpenAdminDueCase()) {
       $this->jsonFail('No tienes permiso para ver vencimientos administrativos.');
     }
 
@@ -2533,7 +2592,7 @@ trait HandlesTicketWorkflowActions
         }
         $groups[] = [
           'key' => $type, 'label' => $labels[$type], 'hint' => 'En control del cargo', 'icon' => $theme['icon'], 'count' => count($typeItems),
-          'popup' => $theme['label'], 'popup_note' => $note,
+          'popup' => $theme['label'], 'popup_note' => $note, 'open_type' => $this->adminDueTypeOpenKey($type),
           'popup_action' => $canOpenTab ? ['label' => 'Ver vencimientos', 'tab' => 'due'] : null,
           'rows' => array_map($row, \SCM\Support\DashboardPopupSettings::itemsForScope($typeItems, $scope, $employeeId)),
         ];
@@ -2542,12 +2601,27 @@ trait HandlesTicketWorkflowActions
     return $groups;
   }
 
+  /** Pestaña que abre el popup para ese tipo (openAdministrativeActivityTab); vacío si el cargo no la ve. */
+  private function adminDueTypeOpenKey(string $type): string
+  {
+    $summaryTabs = ['preventiva_pendiente' => 'preventivas_pendientes', 'servicios_publicos_pendientes' => 'servicios_publicos_pendientes'];
+    if (isset($summaryTabs[$type])) return $this->canAccessDashboardTab($summaryTabs[$type]) ? $summaryTabs[$type] : '';
+    if ($type === 'caso_juridico_fecha_limite') return '';
+    foreach (self::ADMIN_DUE_TYPES_BY_TAB as $tab => $types) {
+      if (!in_array($type, $types, true)) continue;
+      if (!$this->canAccessDashboardTab($tab)) return '';
+      return ['terminacion_contrato_pendiente' => 'contract_termination', 'no_prorroga_contrato_pendiente' => 'contract_non_renewal'][$type] ?? $type;
+    }
+    return '';
+  }
+
   /**
    * Recorta $types a lo marcado para el cargo en $setting.
    * @param list<string> $types @return list<string>
    */
   private function adminDueTypesConfiguredFor(string $setting, string $cargo, array $types): array
   {
+    if (\SCM\Support\DashboardPopupSettings::savedAllOff(\SCM\Core\App::settings()->all())) return $types;
     $map = \SCM\Core\App::settings()->get($setting, []);
     if (!is_array($map) || !is_array($map[$cargo] ?? null)) return $types;
     return array_values(array_intersect($types, array_map('strval', $map[$cargo])));
