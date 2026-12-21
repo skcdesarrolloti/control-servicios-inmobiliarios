@@ -13,7 +13,7 @@ final class LegalCasePdf
   private const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   private const EVENT_TITLES = [
     'caso_creado' => 'Caso creado', 'caso_editado' => 'Caso editado', 'estado_cambiado' => 'Cambio de estado', 'parte_agregada' => 'Parte agregada', 'parte_retirada' => 'Parte retirada',
-    'nota' => 'Nota interna', 'respuesta_registrada' => 'Respuesta recibida', 'documento' => 'Documentos cargados', 'comunicacion_enviada' => 'Comunicación enviada', 'pdf_exportado' => 'Constancia exportada', 'recordatorio_fecha_limite' => 'Recordatorio de fecha límite', 'recordatorio_respuesta' => 'Recordatorio por falta de respuesta',
+    'nota' => 'Nota interna', 'respuesta_registrada' => 'Respuesta recibida', 'documento' => 'Documentos cargados', 'comunicacion_enviada' => 'Comunicación enviada', 'pdf_exportado' => 'Constancia exportada', 'recordatorio_fecha_limite' => 'Recordatorio de fecha límite',
   ];
 
   /** @param array<string,mixed> $detail @param list<array<string,mixed>> $communications */
@@ -110,7 +110,6 @@ final class LegalCasePdf
       'comunicacion_enviada' => ($d['asunto'] ?? '') . ' · ' . implode(' y ', $d['canales'] ?? []) . ' · Para: ' . implode(', ', $d['destinatarios'] ?? []),
       'pdf_exportado' => (string) ($d['documento'] ?? ''),
       'recordatorio_fecha_limite' => 'Fecha límite: ' . ($d['fecha_limite'] ?? ''),
-      'recordatorio_respuesta' => (string) ($d['texto'] ?? ''),
       default => '',
     };
     return $text === '' ? '' : '<p class="lcd-pre">' . self::e($text) . '</p>';

@@ -861,7 +861,6 @@ trait RendersDashboard
     <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/api-docs.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/api-docs.css'))); ?>" media="all">
     <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/contract-ownership.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/contract-ownership.css'))); ?>" media="all">
     <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/legal-cases.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/legal-cases.css'))); ?>" media="all">
-    <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/followup-reminders.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/followup-reminders.css'))); ?>" media="all">
     <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/organization-manager.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/organization-manager.css'))); ?>" media="all">
     <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/owner-net-income.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/owner-net-income.css'))); ?>" media="all">
     <script src="https://code.jquery.com/jquery-3.7.1.min.js" defer></script>
@@ -1747,7 +1746,6 @@ trait RendersDashboard
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-quote-quality.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-quote-quality.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-cost-benefit-metrics.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-cost-benefit-metrics.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-contract-ownership.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-contract-ownership.js'))); ?>" defer></script>
-    <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-followup-reminders.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-followup-reminders.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-legal-cases.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-legal-cases.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/organization-manager.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/organization-manager.js'))); ?>" defer></script>
     <script src="<?php echo $guideJsUrl; ?>" defer></script>
@@ -2560,7 +2558,7 @@ trait RendersDashboard
     $put = static function (string $target, array $keys) use (&$map): void {
       foreach ($keys as $key) $map[$key] = $target;
     };
-    $put('@caso', ['case_followup', 'case_schedule', 'case_note', 'case_postpone', 'case_respond', 'contract_history_manage', 'case_transfer', 'case_activate', 'case_close', 'case_edit_magnitude', 'case_edit_data', 'case_edit_executor', 'case_completion_act', 'corrective_review_manage', 'case_contacts_edit', 'case_link_property', 'case_magnitude_calculate', 'case_export_excel', 'followup_reminder_manage']);
+    $put('@caso', ['case_followup', 'case_schedule', 'case_note', 'case_postpone', 'case_respond', 'contract_history_manage', 'case_transfer', 'case_activate', 'case_close', 'case_edit_magnitude', 'case_edit_data', 'case_edit_executor', 'case_completion_act', 'corrective_review_manage', 'case_contacts_edit', 'case_link_property', 'case_magnitude_calculate', 'case_export_excel']);
     $put('preventivas_pendientes', ['preventive_review_manage', 'preventive_review_send']);
     $put('revisiones_ocupacion', ['delivery_review_manage']);
     $put('inventarios_entrega', ['inventory_manage', 'inventory_delete']);
@@ -5649,8 +5647,6 @@ trait RendersDashboard
       . ($cotizacionSinResponder && $canQuoteApprove ? '<button type="button" class="scm-case-work-btn scm-primary-action scm-cotizacion-approve-action" data-scm-approve-cotizacion data-cotizacion-id="' . esc_attr($id) . '">Marcar como aprobada</button>' : '')
       . ($cotizacionSinResponder && $canQuoteDelete ? '<button type="button" class="scm-case-work-btn scm-danger-action scm-cotizacion-delete-action" data-scm-delete-cotizacion data-cotizacion-id="' . esc_attr($id) . '">Desaprobar / anular cotizaci&oacute;n</button>' : '')
       . ($seguimientoReparacionesDisponible ? '<button type="button" class="scm-case-work-btn scm-primary-action" data-scm-repair-followup-notice data-ticket-pk="' . esc_attr($ticket) . '" data-ticket="' . esc_attr($ticket) . '" data-cotizacion-id="' . esc_attr($id) . '" data-cot-dias-calendario="' . esc_attr((string) $diasCalendarioSinRespuesta) . '">Seguimiento reparaciones</button>' : '')
-      // Recordatorio cada N días hábiles a quien debe aprobar, mientras la cotización siga esperando respuesta.
-      . ($enviada && $cotizacionSinResponder && $id !== '' ? '<button type="button" class="scm-case-work-btn" data-scm-followup-reminder data-source="cotizacion" data-key="cotizacion:' . esc_attr($id) . '" data-ticket-pk="' . esc_attr($ticket) . '" data-title="Recordatorio · Cotizaci&oacute;n #' . esc_attr($id) . '"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:16px;vertical-align:-3px;">notifications_active</span> Recordatorio si no responde</button>' : '')
       . ($cotizacionAprobada && $canQuoteOrderCreate && $this->maintenance_order_has_balance($row) ? '<button type="button" class="scm-case-work-btn scm-primary-action" data-scm-add-cotizacion-order data-cotizacion-id="' . esc_attr($id) . '" data-ticket-pk="' . esc_attr($ticket) . '">A&ntilde;adir orden</button>' : '')
       . ($actaInfo['url'] !== '' && $actaInfo['status'] !== 'legacy' && $canQuoteActaCreate ? '<button type="button" class="scm-case-work-btn scm-primary-action" data-scm-manage-cotizacion-acta data-cotizacion-id="' . esc_attr($id) . '" data-ticket-pk="' . esc_attr($ticket) . '">Gestionar acta · ' . esc_html(['pending' => 'Sin firmar', 'signed' => 'Firmada', 'archived' => 'Archivada', 'cancelled' => 'Anulada'][$actaInfo['status']] ?? $actaInfo['status']) . '</button>' : '')
       . ($actaInfo['url'] !== '' && ($actaInfo['status'] === 'legacy' || !$canQuoteActaCreate) ? '<button type="button" class="scm-case-work-btn scm-primary-action" data-scm-open-iframe data-iframe-url="' . esc_attr($actaInfo['url']) . '" data-iframe-title="Acta de satisfacci&oacute;n">Ver acta' . ($actaInfo['status'] === 'pending' ? ' pendiente' : '') . '</button>' : '')

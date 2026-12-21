@@ -124,12 +124,8 @@ trait HandlesLegalCases
     $service = $this->legalCaseManageService();
     try {
       $input = ['channel' => $this->legalCasePost('channel'), 'from' => $this->legalCasePost('from'), 'subject' => $this->legalCasePost('subject'), 'received_date' => $this->legalCasePost('received_date'), 'body' => $this->legalCaseText('body')];
-      $caseId = (int) ($_POST['case_id'] ?? 0);
-      $actor = $this->legalCaseActor();
-      $service->addManualReply($caseId, $input, $this->legalCaseUploads('files'), $actor);
-      $stopIds = array_map('intval', $this->legalCaseJsonList('stop_reminder_ids'));
-      $stopped = $stopIds === [] ? 0 : $this->closeLegalCaseReminders($caseId, 'respondido', 'Respuesta registrada por ' . $actor['name'] . ' (' . $input['from'] . ').', $actor, $stopIds);
-      $this->jsonOk(['message' => 'Respuesta registrada.' . ($stopped > 0 ? ' Se detuvieron ' . $stopped . ' recordatorio(s).' : '')]);
+      $service->addManualReply((int) ($_POST['case_id'] ?? 0), $input, $this->legalCaseUploads('files'), $this->legalCaseActor());
+      $this->jsonOk(['message' => 'Respuesta registrada.']);
     } catch (\Throwable $error) {
       $this->legalCaseFail($error, 'No se pudo registrar la respuesta.');
     }
@@ -185,13 +181,11 @@ trait HandlesLegalCases
     if (!$receipt || !flock($receipt, LOCK_EX)) $this->jsonFail('No se pudo bloquear la solicitud. Intenta nuevamente.');
     $result = null;
     $failure = null;
-    $fresh = false;
     try {
       $saved = json_decode((string) stream_get_contents($receipt), true);
       if (is_array($saved) && !empty($saved['communication_id'])) {
         $result = $saved;
       } else {
-        $fresh = true;
         $result = $this->legalCommunicationService($service)->send((int) ($_POST['case_id'] ?? 0), $this->legalCommunicationInput(), $this->legalCaseUploads('files'), $this->legalCaseActor());
         rewind($receipt);
         ftruncate($receipt, 0);
@@ -205,18 +199,7 @@ trait HandlesLegalCases
       fclose($receipt);
     }
     if ($failure !== null) $this->legalCaseFail($failure, 'No se pudo enviar la comunicación. No se envió nada.');
-    $message = 'Comunicación enviada a la cola.';
-    // Fuera de la transacción del envío: si falla, la comunicación ya salió y se avisa para programarlo a mano.
-    if (($_POST['reminder'] ?? '') === '1' && $fresh && $this->canUseDashboardAction('followup_reminder_manage')) {
-      try {
-        $count = $this->scheduleLegalCommunicationReminders((int) $result['communication_id'], ['interval_days' => (int) ($_POST['reminder_interval'] ?? 3), 'max_count' => (int) ($_POST['reminder_max'] ?? 3), 'cc_ids' => $this->followupJsonList('reminder_cc')], $this->legalCaseActor());
-        $message .= ' Recordatorio programado para ' . $count . ($count === 1 ? ' destinatario.' : ' destinatarios.');
-      } catch (\Throwable $error) {
-        error_log('[legal-case] recordatorio: ' . $error->getMessage());
-        $message .= ' No se pudo programar el recordatorio: ' . ($error instanceof \DomainException ? $error->getMessage() : 'inténtalo desde la comunicación.');
-      }
-    }
-    $this->jsonOk($result + ['message' => $message]);
+    $this->jsonOk($result + ['message' => 'Comunicación enviada a la cola.']);
   }
 
   public function ajax_handler_legal_case_communication(): void
@@ -391,26 +374,10 @@ trait HandlesLegalCases
         'employee_id' => Auth::employeeId(),
         'templates' => $this->legalCommunicationService($service)->templates(true),
         'variables' => LegalCommunicationService::VARIABLES,
-        'reminder' => $this->legalCaseReminderBoot(),
       ]);
     } catch (\Throwable $error) {
       $this->legalCaseFail($error, 'No se pudo cargar el módulo.');
     }
-  }
-
-  /** Opciones del recordatorio en Nueva comunicación: copias propuestas desde Notificaciones internas. @return array<string,mixed> */
-  private function legalCaseReminderBoot(): array
-  {
-    $emails = \SCM\Support\InternalNotificationRecipients::emailsForAction($this->db, 'recordatorio_sin_respuesta');
-    $cc = [];
-    foreach ($this->followupStaff() as $person) {
-      if (in_array($person['email'], $emails, true)) $cc[] = $person['id'];
-    }
-    return [
-      'can' => $this->canUseDashboardAction('followup_reminder_manage'), 'interval_days' => \SCM\Modules\FollowupReminders\FollowupReminderService::DEFAULT_INTERVAL,
-      'max_count' => \SCM\Modules\FollowupReminders\FollowupReminderService::DEFAULT_MAX, 'default_cc' => $cc,
-      'staff' => array_map(static fn(array $person): array => ['id' => $person['id'], 'name' => $person['name'], 'cargo' => $person['cargo'], 'email' => $person['email']], $this->followupStaff()),
-    ];
   }
 
   public function ajax_handler_legal_case_list(): void
@@ -436,7 +403,6 @@ trait HandlesLegalCases
         unset($document['stored_name']);
       }
       unset($document);
-      $detail['reminders'] = $this->followupLegalCaseReminders((int) ($_POST['case_id'] ?? 0));
       $this->jsonOk($detail);
     } catch (\Throwable $error) {
       $this->legalCaseFail($error, 'No se pudo abrir el caso.');
@@ -464,10 +430,7 @@ trait HandlesLegalCases
   {
     $service = $this->legalCaseManageService();
     try {
-      $caseId = (int) ($_POST['case_id'] ?? 0);
-      $actor = $this->legalCaseActor();
-      $service->changeStatus($caseId, $this->legalCasePost('status'), $this->legalCaseText('note'), $actor);
-      if ($this->legalCasePost('status') === 'cerrado') $this->closeLegalCaseReminders($caseId, 'cerrado', 'El caso jurídico se cerró.', $actor);
+      $service->changeStatus((int) ($_POST['case_id'] ?? 0), $this->legalCasePost('status'), $this->legalCaseText('note'), $this->legalCaseActor());
       $this->jsonOk(['message' => 'Estado actualizado.']);
     } catch (\Throwable $error) {
       $this->legalCaseFail($error, 'No se pudo cambiar el estado.');

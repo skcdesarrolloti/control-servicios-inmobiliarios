@@ -161,7 +161,7 @@ trait TableRowsConcern
         $caseSource .= '<div class="scm-case-description"><strong>Descripci&oacute;n del caso:</strong><div class="scm-case-description-content">' . $descripcionRaw . '</div></div>';
       }
       if ($isPreventivaTicket && !$tienePrev) {
-        $caseSource .= $this->renderPreventivaNoAccessSummary($preventivaNoAccessCount, (int) $ticketPk);
+        $caseSource .= $this->renderPreventivaNoAccessSummary($preventivaNoAccessCount);
       }
       $caseSource .= '<div class="scm-seg-wrap">';
       $caseSource .= (string) call_user_func($this->seguimientoFormRenderer, $ticketPk, $canSeguimiento, $cotizacionPendienteRespuesta);
@@ -457,7 +457,7 @@ trait TableRowsConcern
     return strtolower($text);
   }
 
-  private function renderPreventivaNoAccessSummary(int $count, int $ticketPk = 0): string
+  private function renderPreventivaNoAccessSummary(int $count): string
   {
     $next = $count + 1;
     $label = $count === 1 ? '1 comunicación registrada' : $count . ' comunicaciones registradas';
@@ -466,10 +466,7 @@ trait TableRowsConcern
       . '<div class="scm-preventiva-no-access-copy"><span>Constancias preventivas por no autorizaci&oacute;n</span>'
       . '<strong data-scm-preventiva-no-access-count-label>' . esc_html($label) . '</strong>'
       . '<p>Este contador ayuda a dejar trazabilidad cuando el arrendatario no responde o no permite coordinar la revisi&oacute;n preventiva.</p>'
-      . '<button type="button" class="btn btn-outline btn-xs scm-preventiva-create-notice-btn" data-scm-open-ticket-response style="align-self:flex-start;margin-top:6px;font-size:11px;font-weight:600;">Generar constancia #' . esc_html((string) $next) . '</button>'
-      // Recordatorio cada N días hábiles al arrendatario mientras no responda (docs/recordatorios-sin-respuesta.md).
-      . ($count > 0 && $ticketPk > 0 ? '<button type="button" class="btn btn-outline btn-xs" data-scm-followup-reminder data-source="preventiva" data-key="preventiva:' . $ticketPk . '" data-ticket-pk="' . $ticketPk . '" data-title="Recordatorio al arrendatario" style="align-self:flex-start;margin-top:6px;font-size:11px;font-weight:600;">Recordatorio si no responde</button>' : '')
-      . '</div>'
+      . '<button type="button" class="btn btn-outline btn-xs scm-preventiva-create-notice-btn" data-scm-open-ticket-response style="align-self:flex-start;margin-top:6px;font-size:11px;font-weight:600;">Generar constancia #' . esc_html((string) $next) . '</button></div>'
       . '<div class="scm-preventiva-no-access-next"><small>Pr&oacute;xima</small><b>#' . esc_html((string) $next) . '</b></div>'
       . '</section>';
   }

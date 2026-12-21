@@ -76,10 +76,6 @@ final class AuthenticatedActionRouter
       'scm_legal_case_config' => 'ajax_handler_legal_case_config',
       'scm_legal_case_type_save' => 'ajax_handler_legal_case_type_save',
       'scm_legal_case_template_save' => 'ajax_handler_legal_case_template_save',
-      // Recordatorios por falta de respuesta (HandlesFollowupReminders).
-      'scm_followup_reminders' => 'ajax_handler_followup_reminders',
-      'scm_followup_reminder_schedule' => 'ajax_handler_followup_reminder_schedule',
-      'scm_followup_reminder_stop' => 'ajax_handler_followup_reminder_stop',
       // Gestor organizacional (HandlesOrganizationManager).
       'scm_org_bootstrap' => 'ajax_handler_org_bootstrap',
       'scm_org_list' => 'ajax_handler_org_list',

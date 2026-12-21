@@ -9,15 +9,7 @@ if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) { echo "Recordatorio ya en ejecu
 try {
   $app = new \SCM\App\SuCasaControlServiciosInmobiliarios($scmDb);
   echo json_encode($app->processDailyTaskReminder(), JSON_UNESCAPED_UNICODE) . PHP_EOL;
-  // Cada proceso por separado: si uno falla, los demás igual salen.
-  foreach (['processLegalCaseReminders', 'processFollowupReminders'] as $process) {
-    try {
-      echo json_encode($app->{$process}(), JSON_UNESCAPED_UNICODE) . PHP_EOL;
-    } catch (Throwable $error) {
-      fwrite(STDERR, $process . ': ' . $error->getMessage() . PHP_EOL);
-      error_log('[' . $process . '] ' . $error->getMessage());
-    }
-  }
+  echo json_encode($app->processLegalCaseReminders(), JSON_UNESCAPED_UNICODE) . PHP_EOL;
 } catch (Throwable $error) {
   fwrite(STDERR, $error->getMessage() . PHP_EOL);
   exit(1);
