@@ -7,7 +7,7 @@ El menú **Configuración** del encabezado (`#global-config-dropdown-menu` en `i
 | Permisos y popups | Su propio modal (ver `docs/permisos-por-cargo.md`) |
 | Avisos y responsables | Notificaciones internas · Guardian |
 | Casos | Vencimientos · Temas de casos · Temas de ayuda · Casos jurídicos |
-| Módulos | Calendario · Honorarios de cotización · Hoja de cierre · Créditos a propietarios · Calculadora de aseo |
+| Módulos | Calendario · Honorarios de cotización · Hoja de cierre · Créditos a propietarios · Calculadora de aseo · Encuestas de atención |
 | Guías | Tipos de actas · Guías del sistema |
 
 ## Cómo funciona

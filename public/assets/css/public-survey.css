@@ -1,0 +1,28 @@
+/* Encuesta al cliente (public/encuesta.php). */
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6fd;color:#0f1f3d;font:16px/1.5 Poppins,system-ui,sans-serif}
+.sv-top{display:flex;align-items:center;gap:10px;padding:14px 20px;background:#061d49;color:#fff;font-weight:600;font-size:15px}
+.sv-top img{height:34px;width:auto;border-radius:8px}
+.sv-wrap{max-width:620px;margin:0 auto;padding:24px 16px 56px}
+h1{margin:0 0 8px;font-size:26px;line-height:1.25;color:#061d49}
+.sv-lead{margin:0 0 18px;color:#44506a}
+.sv-card{display:block;margin:0 0 14px;padding:18px;border:1px solid #dfe3ee;border-radius:20px;background:#fff}
+legend{float:left;width:100%;padding:0;margin:0 0 12px;font-weight:600;color:#061d49}
+.sv-options{clear:both;display:grid;gap:8px}
+.sv-options.is-short{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.sv-options label{position:relative;display:block;cursor:pointer}
+.sv-options input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.sv-options span{display:flex;align-items:center;min-height:46px;padding:10px 14px;border:1px solid #c7cde0;border-radius:14px;background:#f4f6fd;font-size:15px;transition:background-color .15s,border-color .15s,color .15s}
+.sv-options.is-short span{justify-content:center;text-align:center}
+.sv-options input:checked+span{border-color:#0b2a5b;background:#0b2a5b;color:#fff;font-weight:600}
+.sv-options input:focus-visible+span{outline:3px solid #f8cf4a;outline-offset:2px}
+.sv-comment span{font-weight:600;color:#061d49}
+.sv-comment small{font-weight:400;color:#5b6780}
+textarea{display:block;width:100%;margin-top:10px;padding:12px;border:1px solid #c7cde0;border-radius:14px;background:#f4f6fd;color:inherit;font:inherit;resize:vertical}
+button{width:100%;min-height:52px;border:0;border-radius:16px;background:#735c00;color:#fff;font:600 16px Poppins,system-ui,sans-serif;cursor:pointer}
+button:hover{background:#5c4a00}
+.sv-error{margin:0 0 14px;padding:12px 16px;border-radius:14px;background:#fde8e6;color:#8c1d18;font-weight:600}
+.sv-done{margin-top:24px;padding:36px 24px;text-align:center}
+.sv-mark{display:inline-flex;align-items:center;justify-content:center;width:60px;height:60px;margin-bottom:12px;border-radius:50%;background:#e3f4ea;color:#146c43;font-size:28px;font-weight:700}
+.sv-mark.is-off{background:#fff1cc;color:#6b4700}
+@media (prefers-reduced-motion:reduce){.sv-options span{transition:none}}

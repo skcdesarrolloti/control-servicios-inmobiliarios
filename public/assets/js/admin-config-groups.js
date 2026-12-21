@@ -73,6 +73,7 @@
       return !!title && title.textContent.trim() === "Configuración de créditos";
     }),
     "cleaning-settings": ciaModal("data-cleaning-settings-close"),
+    "survey-settings": ciaModal("data-survey-settings-close"),
     "actas-guide": swalModal,
     guide: classModal("scm-guide-modal", ".scm-go-dialog", "#scm-close-guide"),
   };

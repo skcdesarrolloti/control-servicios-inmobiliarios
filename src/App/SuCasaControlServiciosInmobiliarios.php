@@ -27,6 +27,7 @@ final class SuCasaControlServiciosInmobiliarios
   use \SCM\App\Concerns\HandlesAdministrativeNotifications;
   use \SCM\App\Concerns\HandlesCollectionManagement;
   use \SCM\App\Concerns\HandlesCanonInsuranceAudits;
+  use \SCM\App\Concerns\HandlesCaseSurveys;
   use \SCM\App\Concerns\HandlesRentIncreaseLetters;
   use \SCM\App\Concerns\HandlesPublicServicesLiquidator;
   use \SCM\App\Concerns\HandlesPropertyHistoryActions;
@@ -197,7 +198,7 @@ final class SuCasaControlServiciosInmobiliarios
   const AJAX_CONTRACT_OWNERS = 'scm_funcionario_contratos';
   const AJAX_CONTRACT_OWNERS_SAVE = 'scm_funcionario_contratos_guardar';
   /** Acciones que no se conceden por defecto a cargos sin permisos configurados. */
-  const SENSITIVE_DEFAULT_ACTIONS = ['maintenance_view_all', 'contract_history_manage', 'contract_owner_change', 'contract_end_date_update', 'quote_order_delete', 'case_export_excel', 'owner_credit_decide', 'owner_credit_manage', 'owner_credit_configure', 'owner_credit_accounting', 'admin_report_manage', 'admin_report_payments', 'admin_report_accounts', 'market_stats_admin', 'cleaning_internal_view', 'cleaning_configure', 'quote_fee_configure', 'calendar_categories_configure', 'quote_reset_dev', 'closing_sheet_respond', 'closing_sheet_policy_configure', 'legal_case_manage', 'legal_case_send', 'legal_case_config', 'legal_case_export', 'org_manager_view', 'org_manager_manage', 'org_manager_delete', 'org_manager_transfer', 'org_manager_export'];
+  const SENSITIVE_DEFAULT_ACTIONS = ['maintenance_view_all', 'contract_history_manage', 'contract_owner_change', 'contract_end_date_update', 'quote_order_delete', 'case_export_excel', 'owner_credit_decide', 'owner_credit_manage', 'owner_credit_configure', 'owner_credit_accounting', 'admin_report_manage', 'admin_report_payments', 'admin_report_accounts', 'market_stats_admin', 'cleaning_internal_view', 'cleaning_configure', 'quote_fee_configure', 'survey_configure', 'calendar_categories_configure', 'quote_reset_dev', 'closing_sheet_respond', 'closing_sheet_policy_configure', 'legal_case_manage', 'legal_case_send', 'legal_case_config', 'legal_case_export', 'org_manager_view', 'org_manager_manage', 'org_manager_delete', 'org_manager_transfer', 'org_manager_export'];
   /** Herramientas de pruebas: hasta guardar permisos solo las tiene el cargo de desarrollo (Asistente de Desarrollo TI). */
   const DEVELOPER_DEFAULT_ACTIONS = ['quote_reset_dev'];
   const DEVELOPER_CARGOS = ['13'];
@@ -475,6 +476,7 @@ final class SuCasaControlServiciosInmobiliarios
       'mis_presupuestos' => 'Mis presupuestos y ejecuciones',
       'reportes_gerenciales' => 'Reportes gerenciales',
       'presupuestos_funcionarios' => 'Presupuesto y ejecución de funcionario',
+      'encuestas_atencion' => 'Encuestas de atención',
       'credito_propietario' => 'Créditos a propietarios',
       'herramienta_pse' => 'Generar PSE',
       'herramienta_mora' => 'Calculadora de mora',
@@ -581,6 +583,11 @@ final class SuCasaControlServiciosInmobiliarios
           'postergar_ticket' => [
             'label' => 'Postergar caso',
             'description' => 'Copias al postergar un caso y seleccionar notificar a administración.',
+            'channel' => 'Email interno en cola',
+          ],
+          'encuesta_por_revisar' => [
+            'label' => 'Encuesta de atención por revisar',
+            'description' => 'Cuando alguien responde la encuesta de su caso con una mala nota o una queja. No dice qué respondió: se ve en Métricas › Encuestas de atención. Quien atendió el caso nunca lo recibe.',
             'channel' => 'Email interno en cola',
           ],
           'gestion_caso_admin' => [
@@ -1068,9 +1075,9 @@ final class SuCasaControlServiciosInmobiliarios
       if (!in_array('reportes_gerenciales', $knownTabs, true) && in_array('mis_presupuestos', (array) $raw[$cargo], true)) {
         $raw[$cargo] = array_merge((array) $raw[$cargo], ['reportes_gerenciales']);
       }
-      // Las vistas de costo y el presupuesto de otros funcionarios son sensibles: mientras no se guarden permisos que las conozcan, solo las ven quienes administran permisos.
+      // Las vistas de costo, el presupuesto de otros funcionarios y las encuestas de atención son sensibles: mientras no se guarden permisos que las conozcan, solo las ven quienes administran permisos.
       if (in_array((string) $cargo, $this->dashboardPermissionAdminCargos(), true)) {
-        $raw[$cargo] = array_merge((array) $raw[$cargo], array_diff([...self::COST_METRIC_TABS, 'presupuestos_funcionarios'], $knownTabs));
+        $raw[$cargo] = array_merge((array) $raw[$cargo], array_diff([...self::COST_METRIC_TABS, 'presupuestos_funcionarios', 'encuestas_atencion'], $knownTabs));
       }
     }
     return $this->sanitizeDashboardPermissions($raw);
@@ -1218,6 +1225,12 @@ final class SuCasaControlServiciosInmobiliarios
           'collection_action' => 'Registrar gestiones de cobro',
           'canon_audit_import' => 'Importar archivos de auditoría de canon y aseguradoras',
           'canon_audit_edit' => 'Registrar observaciones, solicitudes y mandatos de auditoría',
+        ],
+      ],
+      'encuestas' => [
+        'label' => 'Encuestas de atención',
+        'items' => [
+          'survey_configure' => 'Configurar las encuestas de atención: apagarlas, probarlas con un funcionario o activarlas para todos',
         ],
       ],
       'notificaciones' => [

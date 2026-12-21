@@ -160,6 +160,7 @@
         org_manager_export: "[data-om-export]",
         cleaning_configure: "[data-cleaning-settings]",
         quote_fee_configure: "[data-quote-fee-settings]",
+        survey_configure: "[data-survey-settings]",
         calendar_categories_configure: "[data-calendar-category-settings]",
         closing_sheet_policy_configure: "[data-closing-policy-settings]",
         collection_import: "[data-scm-portfolio-import]",
@@ -27571,6 +27572,7 @@
         activePanel.id !== "scm-panel-metricas-api-docs" &&
         activePanel.id !== "scm-panel-mis-presupuestos" &&
         activePanel.id !== "scm-panel-presupuestos-funcionarios" &&
+        activePanel.id !== "scm-panel-encuestas-atencion" &&
         activePanel.id !== "scm-panel-credito-propietario" &&
         activePanel.id !== "scm-panel-herramienta-pse" &&
         activePanel.id !== "scm-panel-herramienta-mora" &&
@@ -27604,8 +27606,8 @@
       if (activePanel.id === "scm-panel-cotizaciones-mantenimiento") {
         return loadPanelOnce(activePanel, "cotizaciones_mantenimiento");
       }
-      if (activePanel.id === "scm-panel-metricas-casos" || activePanel.id === "scm-panel-metricas-cotizaciones" || activePanel.id === "scm-panel-metricas-costo-entrega-recibo" || activePanel.id === "scm-panel-metricas-costo-beneficio") {
-        var metricsModule = activePanel.querySelector("[data-scm-case-metrics], [data-scm-quote-metrics], [data-scm-cost-benefit]");
+      if (activePanel.id === "scm-panel-metricas-casos" || activePanel.id === "scm-panel-metricas-cotizaciones" || activePanel.id === "scm-panel-metricas-costo-entrega-recibo" || activePanel.id === "scm-panel-metricas-costo-beneficio" || activePanel.id === "scm-panel-encuestas-atencion") {
+        var metricsModule = activePanel.querySelector("[data-scm-case-metrics], [data-scm-quote-metrics], [data-scm-cost-benefit], [data-scm-surveys]");
         if (metricsModule) {
           metricsModule.dispatchEvent(new CustomEvent("scm:load-metrics"));
         }

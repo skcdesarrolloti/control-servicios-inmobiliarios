@@ -48,6 +48,12 @@ try {
   } catch (\Throwable $exception) {
     error_log('[daily-task-reminder] ' . $exception->getMessage());
   }
+  // Encuesta de atención de los casos cerrados (Configuración › Encuestas de atención).
+  try {
+    (new \SCM\Modules\CaseSurveys\CaseSurveys($scmDb))->run(time());
+  } catch (\Throwable $exception) {
+    error_log('[encuesta:casos] ' . $exception->getMessage());
+  }
   $bridge = new \SCM\Support\SharedNotificationsBridge($scmDb);
   if (!$bridge->isAvailable()) {
     throw new \RuntimeException($bridge->lastError() !== '' ? $bridge->lastError() : 'No se pudo iniciar shared-notifications.');

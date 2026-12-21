@@ -196,6 +196,8 @@ trait RendersDashboard
       'mis_presupuestos' => 'scm-panel-mis-presupuestos',
       'scm-panel-mis-presupuestos' => 'scm-panel-mis-presupuestos',
       'presupuestos_funcionarios' => 'scm-panel-presupuestos-funcionarios',
+      'encuestas_atencion' => 'scm-panel-encuestas-atencion',
+      'scm-panel-encuestas-atencion' => 'scm-panel-encuestas-atencion',
       'scm-panel-presupuestos-funcionarios' => 'scm-panel-presupuestos-funcionarios',
       'credito_propietario' => 'scm-panel-credito-propietario',
       'metricas_creditos' => 'scm-panel-credito-propietario',
@@ -497,6 +499,7 @@ trait RendersDashboard
       'scm-panel-metricas-api-docs' => 'metricas_api_docs',
       'scm-panel-mis-presupuestos' => 'mis_presupuestos',
       'scm-panel-presupuestos-funcionarios' => 'presupuestos_funcionarios',
+      'scm-panel-encuestas-atencion' => 'encuestas_atencion',
       'scm-panel-credito-propietario' => 'credito_propietario',
       'scm-panel-movimientos-contratos' => 'metricas_contratos',
       'scm-panel-funcionario-contratos' => 'funcionario_contratos',
@@ -1585,6 +1588,11 @@ trait RendersDashboard
           <?php echo (new \SCM\Modules\Metrics\EmployeeBudgetView())->shell((int) $budgetToday->format('Y'), (int) $budgetToday->format('n')); ?>
         </div>
         <?php endif; ?>
+        <?php if (in_array('encuestas_atencion', $dashboardAllowedTabs, true)): ?>
+        <div class="scm-tab-panel<?php echo $initialTab === 'scm-panel-encuestas-atencion' ? ' active' : ''; ?>" id="scm-panel-encuestas-atencion" data-permission-tab="encuestas_atencion" data-scm-loaded="0">
+          <?php echo \SCM\Modules\CaseSurveys\CaseSurveysView::shell(); ?>
+        </div>
+        <?php endif; ?>
         <?php if (in_array('presupuestos_funcionarios', $dashboardAllowedTabs, true)): ?>
         <div class="scm-tab-panel<?php echo $initialTab === 'scm-panel-presupuestos-funcionarios' ? ' active' : ''; ?>" id="scm-panel-presupuestos-funcionarios" data-permission-tab="presupuestos_funcionarios" data-scm-loaded="0">
           <?php $budgetToday = new \DateTimeImmutable('today', new \DateTimeZone('America/Bogota')); ?>
@@ -1745,6 +1753,7 @@ trait RendersDashboard
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-quote-metrics.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-quote-metrics.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-quote-quality.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-quote-quality.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-cost-benefit-metrics.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-cost-benefit-metrics.js'))); ?>" defer></script>
+    <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-surveys.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-surveys.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-contract-ownership.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-contract-ownership.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-legal-cases.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-legal-cases.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/organization-manager.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/organization-manager.js'))); ?>" defer></script>
@@ -2173,6 +2182,7 @@ trait RendersDashboard
         'metricas_crecimiento' => '',
         'metricas_api_docs' => 'Documentación de la API de métricas para Excel, Power BI u otras apps',
         'mis_presupuestos' => '',
+        'encuestas_atencion' => 'Respuestas de clientes, propietarios, arrendatarios y terceros, y la calificación de cada funcionario',
         'presupuestos_funcionarios' => 'Permite consultar las metas de los funcionarios configurados en filtros',
         'reportes_gerenciales' => 'Enlace en el menú Métricas al tablero de Reportes gerenciales (lo que ve allá depende de su cargo)',
       ]],
@@ -2576,6 +2586,7 @@ trait RendersDashboard
     $put('herramienta_mercado', ['market_stats_admin']);
     $put('herramienta_aseo', ['cleaning_internal_view', 'cleaning_configure']);
     $put('gestiones_cobro', ['collection_import', 'collection_action']);
+    $put('encuestas_atencion', ['survey_configure']);
     $put('auditoria_canon_aseguradoras', ['canon_audit_import', 'canon_audit_edit']);
     $put('notificaciones', ['notifications_send', 'notifications_import', 'notifications_queue_delete', 'notifications_community_edit']);
     $put('contratos_arrendamiento', ['contract_annexes_send', 'contract_desist', 'contract_vacate_notice', 'contract_create', 'contract_owner_change', 'contract_documents_manage']);

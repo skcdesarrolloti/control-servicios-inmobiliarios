@@ -337,6 +337,8 @@ if (empty($current_page) || $current_page === 'tickets') {
     $current_page = 'mis_presupuestos';
   } elseif (in_array($tabParam, ['presupuestos_funcionarios', 'scm-panel-presupuestos-funcionarios'], true)) {
     $current_page = 'presupuestos_funcionarios';
+  } elseif (in_array($tabParam, ['encuestas_atencion', 'scm-panel-encuestas-atencion'], true)) {
+    $current_page = 'encuestas_atencion';
   } elseif (in_array($tabParam, ['metricas_crecimiento', 'crecimiento', 'scm-panel-metricas-crecimiento'], true)) {
     $current_page = 'metricas_crecimiento';
   } elseif (in_array($tabParam, ['metricas_api_docs', 'api_docs_casos', 'api_docs_mantenimiento', 'api_docs_servicios', 'api_docs_contratos', 'api_docs_presupuesto', 'scm-panel-metricas-api-docs'], true)) {
@@ -1071,6 +1073,18 @@ $rawNavItems = [
         'icon' => 'groups',
         'perms' => ['presupuestos_funcionarios'],
       ],
+      'encuestas_atencion' => [
+        'key' => 'encuestas_atencion',
+        'group' => 'Atención',
+        'group_icon' => 'reviews',
+        'group_description' => 'Lo que opinan de nuestra atención',
+        'label' => 'Encuestas de atención',
+        'description' => 'Respuestas y calificación del equipo',
+        'panel_id' => 'scm-panel-encuestas-atencion',
+        'url' => $baseUrl . '/index.php?tab=encuestas_atencion',
+        'icon' => 'reviews',
+        'perms' => ['encuestas_atencion'],
+      ],
       // Enlace externo (no abre un panel): public/reportes-gerenciales.php firma el enlace con el funcionario de la
       // sesión al hacer clic y abre el tablero en otra pestaña; lo que ve allá depende de su cargo.
       'reportes_gerenciales' => [
@@ -1466,6 +1480,7 @@ foreach ($rawNavItems as $k => $item) {
                     'quote-fee-settings' => ['percent', 'Honorarios de cotización', 'Variables del % de administración sugerido', 'data-quote-fee-settings'],
                     'closing-policy-settings' => ['gpp_maybe', 'Hoja de cierre', 'Políticas y archivos obligatorios de la lista de chequeo', 'data-closing-policy-settings'],
                     'owner-credit-settings' => ['payments', 'Créditos a propietarios', 'Tasa, plazos y condiciones del crédito', 'data-owner-credit-settings'],
+                    'survey-settings' => ['reviews', 'Encuestas de atención', 'Probarla, activarla y sus preguntas', 'data-survey-settings'],
                     'cleaning-settings' => ['cleaning_services', 'Calculadora de aseo', 'Salario, márgenes, insumos y transporte', 'data-cleaning-settings'],
                     'actas-guide' => ['description', 'Tipos de actas', 'Guía de los tipos de actas', ''],
                     'guide' => ['menu_book', 'Guías del sistema', 'Manuales de uso del panel', ''],
@@ -1473,7 +1488,7 @@ foreach ($rawNavItems as $k => $item) {
                   $scmConfigGroups = [
                     'avisos' => ['notifications_active', 'Avisos y responsables', 'Notificaciones internas y Guardian', ['notifications', 'guardian-settings']],
                     'casos' => ['folder_open', 'Casos', 'Vencimientos, temas de casos, temas de ayuda y casos jurídicos', ['due-settings', 'ticket-topic-settings', 'case-catalog-settings', 'legal-case-settings']],
-                    'modulos' => ['widgets', 'Módulos', 'Calendario, honorarios, hoja de cierre, créditos y aseo', ['calendar-category-settings', 'quote-fee-settings', 'closing-policy-settings', 'owner-credit-settings', 'cleaning-settings']],
+                    'modulos' => ['widgets', 'Módulos', 'Calendario, honorarios, hoja de cierre, créditos, aseo y encuestas', ['calendar-category-settings', 'quote-fee-settings', 'closing-policy-settings', 'owner-credit-settings', 'cleaning-settings', 'survey-settings']],
                     'guias' => ['menu_book', 'Guías', 'Tipos de actas y guías del sistema', ['actas-guide', 'guide']],
                   ];
                   $scmConfigEsc = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
