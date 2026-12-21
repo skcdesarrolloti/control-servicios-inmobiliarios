@@ -1344,9 +1344,8 @@
         '<button type="button" class="!sp-w-9 !sp-h-9 !sp-shrink-0 !sp-rounded-lg !sp-border-0 !sp-bg-white/10 !sp-text-white !sp-text-xl !sp-cursor-pointer hover:!sp-bg-white/20 focus-visible:!sp-ring-2 focus-visible:!sp-ring-service-yellow" data-scm-dashboard-alert-close aria-label="' + (hasNext ? "Cerrar y ver el siguiente" : "Cerrar") + '">&times;</button></header>' +
         '<div class="!sp-bg-service-background !sp-p-4 sm:!sp-p-6 !sp-space-y-5 !sp-overflow-y-auto !sp-max-h-[calc(100vh-300px)] sm:!sp-max-h-[calc(100vh-220px)]">' +
         '<div class="!sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-2 !sp-gap-3">' + cards + "</div>" + sections + "</div>" +
-        '<footer class="!sp-bg-white !sp-px-5 !sp-py-4 sm:!sp-px-6 !sp-flex !sp-flex-wrap !sp-justify-end !sp-gap-2 !sp-border-0 !sp-border-t !sp-border-solid !sp-border-slate-200">' +
-        (alertPopup.action ? '<button type="button" class="' + ui.primary + '" data-scm-dashboard-alert-go="' + escHtml(alertPopup.action.tab) + '">' + escHtml(alertPopup.action.label) + "</button>" : "") +
-        '<button type="button" class="' + ui.secondary + ' !sp-px-4 !sp-py-2.5 !sp-text-xs" data-scm-dashboard-alert-close>' + (hasNext ? "Cerrar y ver el siguiente (" + (position + 1) + " de " + count + ")" : "Cerrar") + "</button></footer></div>";
+        // Se cierra con la X del encabezado, que pasa al siguiente.
+        (alertPopup.action ? '<footer class="!sp-bg-white !sp-px-5 !sp-py-4 sm:!sp-px-6 !sp-flex !sp-flex-wrap !sp-justify-end !sp-gap-2 !sp-border-0 !sp-border-t !sp-border-solid !sp-border-slate-200"><button type="button" class="' + ui.primary + '" data-scm-dashboard-alert-go="' + escHtml(alertPopup.action.tab) + '">' + escHtml(alertPopup.action.label) + "</button></footer>" : "") + "</div>";
     }
 
     // Cerrar pide confirmación en una ventana centrada sobre el popup: en el pie quedaba fuera de vista con listas largas.

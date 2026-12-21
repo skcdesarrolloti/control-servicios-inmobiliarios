@@ -259,7 +259,7 @@ const harness = (groupsJson) => `
   assert.match(await page.textContent('.scm-due-entry-swal h3'), /Créditos a propietarios/);
   assert.equal(await page.locator('[data-scm-alert-group="contratos_por_desocupar"]').count(), 0, 'each theme stays in its own popup');
   assert.match(await page.textContent('.scm-due-entry-swal header'), /Pendiente 1 de 2/);
-  assert.match(await page.textContent('footer [data-scm-dashboard-alert-close]'), /Cerrar y ver el siguiente \(2 de 2\)/);
+  assert.equal(await page.locator('[data-scm-dashboard-alert-close]').count(), 1, 'the X is the only way to close');
   assert.equal(await page.getAttribute('header [data-scm-dashboard-alert-close]', 'aria-label'), 'Cerrar y ver el siguiente', 'the X also moves on to the next one');
   await page.click('[data-scm-dashboard-alert-close]'); // Con más temas pasa al siguiente sin confirmar.
   await page.waitForSelector('[data-scm-alert-group="contratos_por_desocupar"]');
