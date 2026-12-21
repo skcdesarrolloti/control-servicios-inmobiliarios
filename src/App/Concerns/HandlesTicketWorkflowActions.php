@@ -2102,7 +2102,7 @@ trait HandlesTicketWorkflowActions
       $generalShows = $this->shouldShowAdminDuePopup()
         && ($tab === '' || in_array(self::ALERT_ADMIN_DUE, $this->dashboardAlertsByMenuTabForCurrentCargo()[$tab] ?? [], true));
       $groups = in_array('casos_atrasados', $keys, true) && $this->canAccessDashboardTab('mis_tickets') ? $this->overdueCaseAlertGroups() : [];
-      $groups = array_merge($groups, $this->adminDueThemeAlertGroups($keys, $generalShows));
+      $groups = array_merge($groups, $this->adminDueThemeAlertGroups($keys, $generalShows, $tab));
       if (array_intersect(['credito_solicitudes', 'credito_contabilidad'], $keys) !== [] && $this->canAccessDashboardTab('credito_propietario')) {
         $groups = array_merge($groups, array_map(static fn(array $group): array => $group + ['popup' => 'Créditos a propietarios'], $this->ownerCreditAlertGroups($keys)));
       }
@@ -2541,13 +2541,15 @@ trait HandlesTicketWorkflowActions
   }
 
   /** El popup general ya contiene todo: si sale en el mismo momento, los popups por tema no se repiten. @param list<string> $keys @return list<array<string,mixed>> */
-  private function adminDueThemeAlertGroups(array $keys, bool $generalShows): array
+  private function adminDueThemeAlertGroups(array $keys, bool $generalShows, string $menuTab = ''): array
   {
     $themes = array_intersect_key(self::ADMIN_DUE_THEME_POPUPS, array_flip($keys));
     if ($themes === [] || $generalShows) {
       return [];
     }
-    $types = array_values(array_intersect($this->adminDueTypesForCurrentCargo(), array_merge(...array_column($themes, 'types'))));
+    $themeTypes = array_merge(...array_values(array_column($themes, 'types')));
+    if ($menuTab !== '') $themeTypes = \SCM\Support\DashboardAlertTabs::typesForMenuTab($menuTab, $themeTypes, self::ADMIN_DUE_TYPES_BY_TAB);
+    $types = array_values(array_intersect($this->adminDueTypesForCurrentCargo(), $themeTypes));
     [$fromTs, $toTs] = $this->adminDueCalendarRange([]);
     $items = array_merge(
       $this->adminDueCalendarItems($this->adminDueCalendarSettings(), $fromTs, $toTs, $types),

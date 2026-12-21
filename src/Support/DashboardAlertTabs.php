@@ -28,6 +28,51 @@ final class DashboardAlertTabs
     'metricas_ocupaciones_vs' => 'ocupaciones_vs_desocupaciones',
   ];
 
+  /** Pestañas donde se atiende cada alerta: ahí también sale mientras no se configure otra cosa. */
+  private const DEFAULT_TABS = [
+    'casos_atrasados' => ['mis_tickets', 'abiertos'],
+    'tema_preventivas' => ['preventivas_pendientes'],
+    'tema_servicios_publicos' => ['servicios_publicos_pendientes'],
+    'tema_mantenimiento' => ['cotizaciones_mantenimiento', 'ordenes_mantenimiento'],
+    'tema_contractual' => ['solicitudes_terminacion', 'solicitudes_no_prorroga', 'contratos_arrendamiento'],
+    'tema_juridicos' => ['casos_juridicos'],
+    'credito_solicitudes' => ['credito_propietario'],
+    'credito_contabilidad' => ['credito_propietario'],
+    'contratos_por_desocupar' => ['contratos_por_terminar', 'cartera_desocupaciones'],
+    'copropiedad_por_salir' => ['cartera_desocupaciones'],
+  ];
+
+  /**
+   * @param list<string> $alerts alertas activas del cargo
+   * @param list<string> $tabs pestañas del cargo
+   * @return array<string,list<string>> alerta => pestañas
+   */
+  public static function defaults(array $alerts, array $tabs): array
+  {
+    $byAlert = [];
+    foreach ($alerts as $alert) {
+      $own = array_values(array_intersect(self::DEFAULT_TABS[$alert] ?? [], $tabs));
+      if ($own !== []) $byAlert[$alert] = $own;
+    }
+    return $byAlert;
+  }
+
+  /**
+   * En la pestaña donde se atienden unos tipos, el popup trae solo esos; en otra pestaña elegida a mano, todo el tema.
+   * @param list<string> $types tipos del tema
+   * @param array<string,list<string>> $typesByTab permiso de pestaña => tipos
+   * @return list<string>
+   */
+  public static function typesForMenuTab(string $menuTab, array $types, array $typesByTab): array
+  {
+    foreach ($typesByTab as $permission => $tabTypes) {
+      if ((self::MENU_TAB_BY_PERMISSION[$permission] ?? $permission) !== $menuTab) continue;
+      $own = array_values(array_intersect($types, $tabTypes));
+      return $own !== [] ? $own : $types;
+    }
+    return $types;
+  }
+
   /**
    * @param mixed $raw
    * @param list<string> $cargos

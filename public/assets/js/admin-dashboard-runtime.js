@@ -1340,12 +1340,13 @@
         '<div class="!sp-flex !sp-items-start !sp-gap-3"><span class="material-symbols-outlined !sp-p-2.5 !sp-rounded-xl !sp-bg-service-yellow/20 !sp-text-service-yellow" aria-hidden="true">notifications_active</span>' +
         '<div><span class="!sp-inline-flex !sp-rounded-full !sp-bg-service-yellow/20 !sp-text-service-yellow !sp-px-3 !sp-py-1 !sp-text-[10px] !sp-font-semibold !sp-uppercase !sp-tracking-wide">' + (count > 1 ? "Pendiente " + position + " de " + count : "Control preventivo") + ' · SKC SuCasa Inmobiliaria</span>' +
         '<h3 class="!sp-m-0 !sp-mt-2 !sp-text-xl sm:!sp-text-2xl !sp-font-bold !sp-text-white">' + escHtml(alertPopup.title) + "</h3>" +
-        '<p class="!sp-m-0 !sp-mt-1 !sp-text-xs !sp-text-blue-100">' + escHtml(alertPopup.note || String(total) + " tarea(s) por atender.") + "</p></div></div></header>" +
+        '<p class="!sp-m-0 !sp-mt-1 !sp-text-xs !sp-text-blue-100">' + escHtml(alertPopup.note || String(total) + " tarea(s) por atender.") + "</p></div></div>" +
+        '<button type="button" class="!sp-w-9 !sp-h-9 !sp-shrink-0 !sp-rounded-lg !sp-border-0 !sp-bg-white/10 !sp-text-white !sp-text-xl !sp-cursor-pointer hover:!sp-bg-white/20 focus-visible:!sp-ring-2 focus-visible:!sp-ring-service-yellow" data-scm-dashboard-alert-close aria-label="' + (hasNext ? "Cerrar y ver el siguiente" : "Cerrar") + '">&times;</button></header>' +
         '<div class="!sp-bg-service-background !sp-p-4 sm:!sp-p-6 !sp-space-y-5 !sp-overflow-y-auto !sp-max-h-[calc(100vh-300px)] sm:!sp-max-h-[calc(100vh-220px)]">' +
         '<div class="!sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-2 !sp-gap-3">' + cards + "</div>" + sections + "</div>" +
         '<footer class="!sp-bg-white !sp-px-5 !sp-py-4 sm:!sp-px-6 !sp-flex !sp-flex-wrap !sp-justify-end !sp-gap-2 !sp-border-0 !sp-border-t !sp-border-solid !sp-border-slate-200">' +
         (alertPopup.action ? '<button type="button" class="' + ui.primary + '" data-scm-dashboard-alert-go="' + escHtml(alertPopup.action.tab) + '">' + escHtml(alertPopup.action.label) + "</button>" : "") +
-        '<button type="button" class="' + ui.secondary + ' !sp-px-4 !sp-py-2.5 !sp-text-xs" data-scm-dashboard-alert-close>' + (hasNext ? "Siguiente (" + (position + 1) + " de " + count + ")" : "Cerrar") + "</button></footer></div>";
+        '<button type="button" class="' + ui.secondary + ' !sp-px-4 !sp-py-2.5 !sp-text-xs" data-scm-dashboard-alert-close>' + (hasNext ? "Cerrar y ver el siguiente (" + (position + 1) + " de " + count + ")" : "Cerrar") + "</button></footer></div>";
     }
 
     // Cerrar pide confirmación en una ventana centrada sobre el popup: en el pie quedaba fuera de vista con listas largas.
@@ -1501,6 +1502,8 @@
     // Usa la misma opción del menú, que ya sabe abrir el panel y su vista.
     function openDashboardAlertTab(tab) {
       window.Swal.close();
+      // Acaba de ver ese pendiente: al llegar a la pestaña no se le repite el mismo popup.
+      markDashboardTabAlertShown(tab);
       var item = document.querySelector('.nav-tab-dropdown-item[data-tab-key="' + tab + '"]');
       if (item) {
         item.click();

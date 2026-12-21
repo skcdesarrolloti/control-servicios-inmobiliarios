@@ -259,7 +259,8 @@ const harness = (groupsJson) => `
   assert.match(await page.textContent('.scm-due-entry-swal h3'), /Créditos a propietarios/);
   assert.equal(await page.locator('[data-scm-alert-group="contratos_por_desocupar"]').count(), 0, 'each theme stays in its own popup');
   assert.match(await page.textContent('.scm-due-entry-swal header'), /Pendiente 1 de 2/);
-  assert.match(await page.textContent('[data-scm-dashboard-alert-close]'), /Siguiente \(2 de 2\)/);
+  assert.match(await page.textContent('footer [data-scm-dashboard-alert-close]'), /Cerrar y ver el siguiente \(2 de 2\)/);
+  assert.equal(await page.getAttribute('header [data-scm-dashboard-alert-close]', 'aria-label'), 'Cerrar y ver el siguiente', 'the X also moves on to the next one');
   await page.click('[data-scm-dashboard-alert-close]'); // Con más temas pasa al siguiente sin confirmar.
   await page.waitForSelector('[data-scm-alert-group="contratos_por_desocupar"]');
   assert.match(await page.textContent('.scm-due-entry-swal h3'), /Contratos por desocupar/);
@@ -307,6 +308,10 @@ const harness = (groupsJson) => `
   await page.waitForTimeout(100);
   assert.equal(await page.locator('.scm-due-entry-swal').count(), 0, 'the popup closes without asking to confirm');
   assert.equal(await page.evaluate(() => window.menuClicks), 1, 'it opens the view through the menu option');
+  await page.evaluate(() => { window.log = []; window.config.tabs = { metricas_por_terminar: ['contratos_por_desocupar'] }; window.enterTab('metricas_por_terminar'); });
+  await page.waitForTimeout(50);
+  assert.deepEqual(await page.evaluate(() => window.log), [], 'arriving from the popup does not repeat it');
+  await page.evaluate(() => { window.log = ['alerts']; });
   assert.deepEqual(await page.evaluate(() => window.log), ['alerts'], 'the next theme waits while the view is open');
   await open(contracts);
   await page.evaluate(() => { window.entry('login'); });

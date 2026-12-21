@@ -1510,6 +1510,13 @@ final class SuCasaControlServiciosInmobiliarios
   /** @return array<string,array<string,list<string>>> */
   private function dashboardAlertTabs(): array
   {
+    if (\SCM\Support\DashboardPopupSettings::savedAllOff(\SCM\Core\App::settings()->all())) {
+      $byCargo = [];
+      foreach ($this->dashboardAlertPermissions() as $cargo => $alerts) {
+        $byCargo[$cargo] = DashboardAlertTabs::defaults($alerts, $this->dashboardTabsForCargo((string) $cargo));
+      }
+      return array_filter($byCargo);
+    }
     return $this->sanitizeDashboardAlertTabs(\SCM\Core\App::settings()->get(DashboardAlertTabs::SETTING, []));
   }
 

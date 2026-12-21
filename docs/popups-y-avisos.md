@@ -21,8 +21,12 @@ Vencimientos estaba vacío. Mientras no se guarde **Permisos y popups** de nuevo
 cargo ve un popup por tema según sus pestañas, con el general apagado para que no se junten. El correo y el WhatsApp
 diario siguen apagados. Al guardar (`dashboard_popups_configured`) manda lo marcado, también si se apaga todo.
 
-Los popups salen uno detrás de otro («Pendiente 1 de N», botón **Siguiente**). La confirmación al cerrar sale solo en el
+Los popups salen uno detrás de otro («Pendiente 1 de N»): al cerrar uno, con la X o con **Cerrar y ver el siguiente**, sale el otro. La confirmación al cerrar sale solo en el
 último. **Ir a atender** abre la pestaña de ese pendiente y **Ver caso** abre el caso; los demás popups esperan.
+
+Sin configurar, cada popup sale también al entrar a la pestaña donde se atiende (cotizaciones, órdenes, preventivas,
+servicios públicos, solicitudes contractuales, contratos, casos jurídicos, créditos, desocupaciones, Mis casos y Casos
+abiertos), con solo lo de esa pestaña y con la frecuencia del cargo. Si llega con el botón amarillo del popup, no se repite.
 
 ## Cómo salen (por cargo)
 

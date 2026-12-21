@@ -8,6 +8,7 @@ require_once __DIR__ . '/../src/Support/ColombiaBusinessCalendar.php';
 
 use SCM\App\SuCasaControlServiciosInmobiliarios as Panel;
 use SCM\Modules\ContractMovements\ContractVacatePlan;
+use SCM\Support\DashboardAlertTabs as Tabs;
 use SCM\Support\DashboardPopupSettings as Popups;
 
 ini_set('error_log', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null');
@@ -25,6 +26,13 @@ $check(!Popups::savedAllOff(['dashboard_alert_permissions' => ['3' => ['tema_jur
 $check(!Popups::savedAllOff(['dashboard_due_type_permissions' => ['3' => ['cotizacion_sin_enviar']]] + $off), 'con un vencimiento marcado manda lo guardado');
 $check(!Popups::savedAllOff(['admin_due_popup_cargo_ids' => ['13']] + $off), 'con el popup general marcado manda lo guardado');
 $check(!Popups::savedAllOff([]), 'una instalación nueva conserva sus valores de siempre');
+
+$tabs = Tabs::defaults(['tema_mantenimiento', 'casos_atrasados', 'tema_juridicos'], ['mis_tickets', 'cotizaciones_mantenimiento', 'vencimientos']);
+$check($tabs === ['tema_mantenimiento' => ['cotizaciones_mantenimiento'], 'casos_atrasados' => ['mis_tickets']], 'cada popup sale también en las pestañas del cargo donde se atiende');
+$byTab = ['cotizaciones_mantenimiento' => ['cotizacion_sin_enviar'], 'solicitudes_terminacion' => ['terminacion_contrato_pendiente']];
+$check(Tabs::typesForMenuTab('cotizaciones_mantenimiento', ['cotizacion_sin_enviar', 'orden_mantenimiento_sin_respuesta'], $byTab) === ['cotizacion_sin_enviar'], 'en Cotizaciones no salen las órdenes');
+$check(Tabs::typesForMenuTab('contract_termination', ['terminacion_contrato_pendiente', 'otro'], $byTab) === ['terminacion_contrato_pendiente'], 'reconoce la pestaña por su nombre del menú');
+$check(Tabs::typesForMenuTab('due', ['a', 'b'], $byTab) === ['a', 'b'], 'en una pestaña elegida a mano sale el tema completo');
 
 $panel = (new ReflectionClass(Panel::class))->newInstanceWithoutConstructor();
 $groups = static fn(array $rows, bool $team, bool $open): array => (new ReflectionMethod(Panel::class, 'overdueCaseGroups'))->invoke($panel, $rows, $team, $open);
