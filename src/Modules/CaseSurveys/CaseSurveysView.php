@@ -110,7 +110,7 @@ final class CaseSurveysView
   /** @param array<string,mixed> $view SurveySettings::view */
   public static function settingsForm(array $view): string
   {
-    $help = ['apagada' => 'No se le envía a nadie.', 'prueba' => 'Solo por los casos de una persona. El aviso de revisión le llega solo a ella.', 'activa' => 'Por los casos de todo el equipo, desde que guardes.'];
+    $help = ['apagada' => 'No se le envía a nadie.', 'prueba' => 'Para ensayar: solo se pregunta por los casos del funcionario que elijas abajo. Por los demás no se envía nada.', 'activa' => 'Se pregunta por los casos de todo el equipo, desde que guardes.'];
     $modes = '';
     foreach ($view['modos'] as $mode => $label) {
       $modes .= '<label class="!sp-flex !sp-items-start !sp-gap-2 !sp-p-3 !sp-rounded-lg !sp-bg-white !sp-border !sp-border-solid !sp-border-slate-200 !sp-cursor-pointer"><input type="radio" name="modo" value="' . self::e($mode) . '"' . ($view['modo'] === $mode ? ' checked' : '') . '><span><strong class="!sp-block !sp-text-xs">' . self::e($label) . '</strong><span class="!sp-text-[11px] !sp-text-service-muted">' . self::e($help[$mode] ?? '') . '</span></span></label>';
@@ -130,7 +130,7 @@ final class CaseSurveysView
     return '<form class="!sp-flex !sp-flex-col !sp-min-h-0 !sp-font-sans !sp-text-service-navy" data-survey-settings-form autocomplete="off" novalidate><div class="!sp-flex-1 !sp-overflow-y-auto !sp-p-4 sm:!sp-p-6 !sp-space-y-5">'
       . '<p class="!sp-m-0 !sp-text-[11px] !sp-text-service-muted !sp-leading-relaxed">A quien pidió el caso se le pregunta, por correo y WhatsApp, cómo fue su atención. Las respuestas se ven en Métricas › Encuestas de atención; quien atendió no las ve. El panel comercial tiene su propia activación.</p>'
       . '<div class="!sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-3 !sp-gap-3">' . $modes . '</div>'
-      . '<div class="!sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-2 !sp-gap-4"><label class="!sp-block" data-survey-trial><span class="' . UI::LABEL . '">Probar con</span><select class="' . UI::INPUT . '" name="prueba">' . $people . '</select></label>'
+      . '<div class="!sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-2 !sp-gap-4"><label class="!sp-block" data-survey-trial><span class="' . UI::LABEL . '">¿Con qué funcionario se ensaya?</span><select class="' . UI::INPUT . '" name="prueba">' . $people . '</select></label>'
       . '<label class="!sp-block"><span class="' . UI::LABEL . '">Respuestas para mostrar la nota de una persona</span><input type="number" min="1" max="200" class="' . UI::INPUT . '" name="minimo" value="' . (int) $view['minimo'] . '"></label></div>'
       . '<h4 class="!sp-m-0 !sp-text-xs !sp-font-bold">Cuándo se pregunta</h4>' . $moments . '</div>'
       . '<footer class="!sp-flex !sp-flex-wrap !sp-items-center !sp-justify-between !sp-gap-3 !sp-px-4 sm:!sp-px-6 !sp-py-3 !sp-bg-white !sp-border-0 !sp-border-t !sp-border-solid !sp-border-slate-200"><span class="!sp-text-[11px] !sp-text-service-muted" role="status" data-survey-settings-status></span>'
