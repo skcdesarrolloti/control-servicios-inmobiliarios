@@ -17,7 +17,7 @@
     body.append("action", action);
     body.append("nonce", nonce());
     const response = await fetch(api, { method: "POST", body, credentials: "same-origin" });
-    if (response.status === 401) throw new Error("Tu sesión venció. Recarga la página e inicia sesión.");
+    if (response.status === 401) throw new Error("Tu sesión se cerró. Vuelve a intentarlo y entra de nuevo.");
     const json = await response.json().catch(() => null);
     if (!json || !json.success) throw new Error((json && json.data && json.data.message) || "No se pudo completar. Intenta de nuevo.");
     return json.data || {};

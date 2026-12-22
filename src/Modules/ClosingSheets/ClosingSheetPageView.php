@@ -44,6 +44,7 @@ final class ClosingSheetPageView
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200">
   <?php foreach ($page['css'] as $href): ?><link rel="stylesheet" href="<?= $h($href) ?>">
   <?php endforeach; ?>
+  <?= \SCM\Views\SessionGuardView::tags($page['base_url']) ?>
   <?php foreach ($page['js'] as $src): ?><script src="<?= $h($src) ?>" defer></script>
   <?php endforeach; ?>
 </head>

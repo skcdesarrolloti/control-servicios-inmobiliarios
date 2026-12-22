@@ -34,7 +34,7 @@ final class ClosingSheetFlowView
       . ($page['favicon'] !== '' ? '<link rel="icon" href="' . $h($page['favicon']) . '" sizes="32x32">' : '')
       . '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">'
       . '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200">'
-      . $css . $js . '</head><body class="scm-review-page cs-page csf-page' . (!empty($page['embed']) ? ' is-embed' : '') . '">'
+      . $css . \SCM\Views\SessionGuardView::tags($page['base_url']) . $js . '</head><body class="scm-review-page cs-page csf-page' . (!empty($page['embed']) ? ' is-embed' : '') . '">'
       . '<main class="scm-review-page-shell cs-shell">'
       . ($hero ? '<section class="rp-hero"><span class="rp-hero-icon material-symbols-outlined" aria-hidden="true">' . $h($icon) . '</span><div class="rp-hero-text">'
         . '<p class="rp-eyebrow">' . $h($eyebrow) . '</p><h1>' . $h($title) . ($state !== '' ? ' ' . self::badge($state) : '') . '</h1>'

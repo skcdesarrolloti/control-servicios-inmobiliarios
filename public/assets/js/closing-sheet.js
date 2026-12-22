@@ -491,9 +491,9 @@
     try {
       const response = await fetch(form.dataset.csApi, { method: "POST", body: new FormData(form), credentials: "same-origin" });
       if (response.status === 401) {
-        showError("Tu sesión venció. Lo escrito quedó como borrador en este navegador: inicia sesión y recupéralo. La página se recargará.");
+        // Eligió «Ahora no» en la ventana de sesión cerrada (scm-session.js): la hoja sigue en pantalla, no se recarga.
+        showError("Tu sesión se cerró. Vuelve a guardar y entra de nuevo: lo que escribiste sigue aquí.");
         if (draft) draft.keep();
-        setTimeout(() => window.location.reload(), 2500);
         return;
       }
       const json = await response.json().catch(() => null);

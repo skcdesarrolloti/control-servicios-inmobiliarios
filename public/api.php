@@ -35,7 +35,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
   exit;
 }
 if (!\SCM\Core\Auth::isLoggedIn()) {
-  $respondError('Tu sesión venció. Inicia sesión nuevamente.', 401, 'AUTH_REQUIRED');
+  $respondError('Tu sesión se cerró. Entra de nuevo para continuar: lo que escribiste sigue aquí.', 401, 'AUTH_REQUIRED');
 }
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
   header('Allow: POST, OPTIONS');

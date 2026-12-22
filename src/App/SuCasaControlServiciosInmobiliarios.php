@@ -129,7 +129,6 @@ final class SuCasaControlServiciosInmobiliarios
   const AJAX_TICKET_TOPIC_SETTINGS_SAVE = 'scm_ticket_topic_settings_save';
   const AJAX_CASE_CATALOG_SETTINGS_SAVE = 'scm_case_catalog_settings_save';
   const AJAX_FILTER_PQR_PUBLICO = 'scm_filtrar_pqr_publico';
-  const AJAX_SESSION_HEARTBEAT = 'scm_session_heartbeat';
   const AJAX_DASHBOARD_PERMISSIONS_READ = 'scm_dashboard_permissions_read';
   const AJAX_DASHBOARD_PERMISSIONS_SAVE = 'scm_dashboard_permissions_save';
   const AJAX_CALENDAR_CITA_NOTIFY = 'scm_calendar_cita_notificar';
@@ -2163,7 +2162,7 @@ final class SuCasaControlServiciosInmobiliarios
       echo json_encode([
         'success' => false,
         'data' => [
-          'message' => 'La verificación de seguridad venció. Inicia sesión nuevamente.',
+          'message' => 'La verificación de seguridad venció. Vuelve a intentarlo o recarga la página.',
           'code' => 'CSRF_EXPIRED',
         ],
       ]);

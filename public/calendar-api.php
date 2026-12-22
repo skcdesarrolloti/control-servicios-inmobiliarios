@@ -26,7 +26,7 @@ $failure = static fn(string $message, int $status): array => ['success' => false
 
 if (!\SCM\Core\Auth::isLoggedIn()) {
   header('X-SCM-Auth: required');
-  $respond($failure('Tu sesión terminó. Vuelve a iniciar sesión.', 401));
+  $respond($failure('Tu sesión se cerró. Entra de nuevo para continuar: lo que escribiste sigue aquí.', 401));
 }
 $method = (string) ($_SERVER['REQUEST_METHOD'] ?? '');
 if (!in_array($method, ['GET', 'POST'], true) || ($method === 'GET' && !in_array($action, ['listar_categorias', 'listar_funcionarios'], true))) {

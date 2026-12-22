@@ -91,43 +91,19 @@ $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   $user = trim(sanitize_text_field($_POST['username'] ?? ''));
-  $clientIp = (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
-  $rateLimiter = new \SCM\Support\FileRateLimiter(SCM_STORAGE_PATH . '/data/rate-limits');
-  $ipKey = 'login-v2-ip|' . $clientIp;
-  $userKey = 'login-v2-user|' . $clientIp . '|' . strtolower($user);
+  $login = new \SCM\Core\StaffLogin($scmAuth, new \SCM\Support\FileRateLimiter(SCM_STORAGE_PATH . '/data/rate-limits'), (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+  $retryAfter = $login->retryAfter($user);
 
-  $ipRetryAfter = $rateLimiter->retryAfter($ipKey, 30, 900);
-  $userRetryAfter = $rateLimiter->retryAfter($userKey, 10, 900);
-  $retryAfter = max($ipRetryAfter, $userRetryAfter);
-  $withinAttemptLimit = $retryAfter === 0;
-  if (!$withinAttemptLimit) {
+  if ($retryAfter > 0) {
     http_response_code(429);
     header('Retry-After: ' . $retryAfter);
-    $minutes = max(1, (int) ceil($retryAfter / 60));
-    $error = sprintf(
-      'Demasiados intentos fallidos. Intenta nuevamente en %d %s.',
-      $minutes,
-      $minutes === 1 ? 'minuto' : 'minutos'
-    );
-  }
-
-  $token  = $_POST['_csrf_token'] ?? '';
-  $action = $_POST['_csrf_action'] ?? 'login';
-
-  if ($withinAttemptLimit && !$scmCsrf->verify($action, $token, true)) {
+    $error = \SCM\Core\StaffLogin::limitMessage($retryAfter);
+  } elseif (!$scmCsrf->verify((string) ($_POST['_csrf_action'] ?? 'login'), (string) ($_POST['_csrf_token'] ?? ''), true)) {
     $error = 'Token de seguridad inválido. Recarga la página.';
-  } elseif ($withinAttemptLimit) {
-    $pass = $_POST['password'] ?? '';
-
-    if ($scmAuth->attempt($user, $pass)) {
-      $rateLimiter->clear($ipKey);
-      $rateLimiter->clear($userKey);
-      header('Location: ' . $afterLogin);
-      exit;
-    }
-
-    $rateLimiter->consume($ipKey, 30, 900);
-    $rateLimiter->consume($userKey, 10, 900);
+  } elseif ($login->attempt($user, (string) ($_POST['password'] ?? ''))) {
+    header('Location: ' . $afterLogin);
+    exit;
+  } else {
     $error = 'Usuario o contraseña incorrectos.';
   }
 }

@@ -648,7 +648,6 @@ trait RendersDashboard
         'notif_responsable_pqr' => self::AJAX_GUARDAR_NOTIF_RESPONSABLE_PQR,
         'ticket_topic_settings_save' => self::AJAX_TICKET_TOPIC_SETTINGS_SAVE,
         'case_catalog_settings_save' => self::AJAX_CASE_CATALOG_SETTINGS_SAVE,
-        'session_heartbeat' => self::AJAX_SESSION_HEARTBEAT,
         'dashboard_permissions_read' => self::AJAX_DASHBOARD_PERMISSIONS_READ,
         'dashboard_permissions_save' => self::AJAX_DASHBOARD_PERMISSIONS_SAVE,
         'calendar_cita_notify' => self::AJAX_CALENDAR_CITA_NOTIFY,
@@ -796,11 +795,6 @@ trait RendersDashboard
       // Configuración › Popups y avisos: cómo salen los popups de este cargo.
       'popupBehavior' => \SCM\Support\DashboardPopupSettings::forCargo($this->dashboardPopupBehaviorMap(), (string) Auth::userCargo())
         + ['work' => $this->dashboardPopupGeneral()],
-      'session' => [
-        'loginUrl' => rtrim((string) SCM_BASE_URL, '/') . '/login.php',
-        'idleTimeoutSeconds' => defined('SCM_SESSION_IDLE_TIMEOUT') ? (int) SCM_SESSION_IDLE_TIMEOUT : 7200,
-        'heartbeatIntervalMs' => 240000,
-      ],
     ];
 
     $runtimeData['actions'] = $this->filterRuntimeActionsByPermission((array) $runtimeData['actions']);
@@ -810,7 +804,6 @@ trait RendersDashboard
 
     $cssRel = 'assets/css/scm-admin.css';
     $jsRel  = 'assets/js/scm-admin.js';
-    $sessionGuardJsRel = 'assets/js/scm-session-guard.js';
     $dashboardRuntimeJsRel = 'assets/js/admin-dashboard-runtime.js';
     $collectionManagementJsRel = 'assets/js/admin-collection-management.js';
     $canonInsuranceAuditJsRel = 'assets/js/admin-canon-insurance-audit.js';
@@ -819,7 +812,6 @@ trait RendersDashboard
     $damageJsRel  = 'assets/js/scm-damage-magnitude.js';
     $cssPath = $assetBasePath . $cssRel;
     $jsPath  = $assetBasePath . $jsRel;
-    $sessionGuardJsPath = $assetBasePath . $sessionGuardJsRel;
     $dashboardRuntimeJsPath = $assetBasePath . $dashboardRuntimeJsRel;
     $collectionManagementJsPath = $assetBasePath . $collectionManagementJsRel;
     $canonInsuranceAuditJsPath = $assetBasePath . $canonInsuranceAuditJsRel;
@@ -832,7 +824,6 @@ trait RendersDashboard
     };
     $cssVer = $assetVersion($cssPath);
     $jsVer  = $assetVersion($jsPath);
-    $sessionGuardJsVer = $assetVersion($sessionGuardJsPath);
     $dashboardRuntimeJsVer = $assetVersion($dashboardRuntimeJsPath);
     $collectionManagementJsVer = $assetVersion($collectionManagementJsPath);
     $canonInsuranceAuditJsVer = $assetVersion($canonInsuranceAuditJsPath);
@@ -841,7 +832,6 @@ trait RendersDashboard
     $damageJsVer  = $assetVersion($damageJsPath);
     $cssUrl = self::h($assetBaseUrl . $cssRel . '?v=' . rawurlencode($cssVer));
     $jsUrl  = self::h($assetBaseUrl . $jsRel  . '?v=' . rawurlencode($jsVer));
-    $sessionGuardJsUrl = self::h($assetBaseUrl . $sessionGuardJsRel . '?v=' . rawurlencode($sessionGuardJsVer));
     $dashboardRuntimeJsUrl = self::h($assetBaseUrl . $dashboardRuntimeJsRel . '?v=' . rawurlencode($dashboardRuntimeJsVer));
     $collectionManagementJsUrl = self::h($assetBaseUrl . $collectionManagementJsRel . '?v=' . rawurlencode($collectionManagementJsVer));
     $canonInsuranceAuditJsUrl = self::h($assetBaseUrl . $canonInsuranceAuditJsRel . '?v=' . rawurlencode($canonInsuranceAuditJsVer));
@@ -866,10 +856,11 @@ trait RendersDashboard
     <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/legal-cases.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/legal-cases.css'))); ?>" media="all">
     <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/organization-manager.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/organization-manager.css'))); ?>" media="all">
     <link rel="stylesheet" href="<?php echo self::h($assetBaseUrl . 'assets/css/owner-net-income.css?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/css/owner-net-income.css'))); ?>" media="all">
+    <?php // Primero: vigila las peticiones de todos los demás scripts. ?>
+    <?php echo \SCM\Views\SessionGuardView::tags((string) SCM_BASE_URL); ?>
     <script src="https://code.jquery.com/jquery-3.7.1.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11" defer></script>
-    <script src="<?php echo $sessionGuardJsUrl; ?>" defer></script>
     <div id="scm-app" class="scm-wrap scm-daisy" data-theme="scm-daisy" data-scm-runtime="<?php echo self::h((string)$runtimeJson); ?>">
       <div class="scm-panel-loader" data-scm-panel-loader hidden aria-hidden="true">
         <div class="scm-panel-loader-card" role="status" aria-live="polite" aria-atomic="true">

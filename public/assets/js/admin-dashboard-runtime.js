@@ -560,11 +560,9 @@
             var looksLikeLogin =
               response.status === 401 ||
               /iniciar sesi[oó]n|tu sesi[oó]n termin[oó]|seguridad de la cuenta|name=["']?(?:password|pwd)["'\s>]/i.test(trimmed);
-            if (looksLikeLogin && window.SCMSessionGuard && typeof window.SCMSessionGuard.expire === "function") {
-              window.SCMSessionGuard.expire(
-                response.status === 401 || response.status === 403 ? "expired" : "csrf",
-              );
-              throw new Error("Tu sesion vencio. Inicia sesion nuevamente y repite la accion.");
+            if (looksLikeLogin && window.SCMSession) {
+              window.SCMSession.renew();
+              throw new Error("Tu sesión se cerró. Entra de nuevo y repite la acción: lo que escribiste sigue aquí.");
             }
             if (response.status === 413) {
               throw new Error("El archivo es demasiado grande para el servidor. Reduce su tamaño e intenta de nuevo.");

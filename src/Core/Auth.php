@@ -91,6 +91,10 @@ final class Auth
   private function startSessionFromFuncionario(array $row, string $login): void
   {
     session_regenerate_id(true);
+    // Si entra otra persona, las pestañas que dejó abiertas la anterior ya no pueden guardar a nombre de ella.
+    if (!empty($_SESSION['scm_logged_in']) && (int) ($_SESSION['scm_user_id'] ?? 0) !== (int) $row['_ID']) {
+      unset($_SESSION['scm_csrf'], $_SESSION['scm_csrf_pool']);
+    }
     $_SESSION['scm_logged_in']  = true;
     $_SESSION['scm_user_id']    = (int) $row['_ID'];
     $_SESSION['scm_employee_id'] = trim((string) ($row['id_empleado'] ?? ''));

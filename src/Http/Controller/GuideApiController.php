@@ -206,6 +206,7 @@ final class GuideApiController
   private function verify(array $input): void
   {
     if (!$this->csrf->verify('scm_nonce', (string) ($input['nonce'] ?? ''), false)) {
+      header('X-SCM-Auth: csrf-expired');
       JsonResponse::error('Verificación de seguridad fallida.', 403);
     }
   }

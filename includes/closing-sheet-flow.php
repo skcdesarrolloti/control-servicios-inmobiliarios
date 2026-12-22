@@ -102,6 +102,7 @@ $jsonGuard = static function (array $gate, string $capability, string $message) 
     $json(false, ['message' => $gate['error'] !== '' ? $gate['error'] : 'Tu sesión terminó. Vuelve a abrir el enlace o inicia sesión.'], 401);
   }
   if ($gate['access'] === null && !App::csrf()->verify('scm_nonce', (string) ($params['nonce'] ?? ''), false)) {
+    header('X-SCM-Auth: csrf-expired'); // scm-session.js renueva el token y repite la petición.
     $json(false, ['message' => 'La verificación de seguridad venció. Recarga la página.'], 403);
   }
   if (empty($gate['can'][$capability])) {

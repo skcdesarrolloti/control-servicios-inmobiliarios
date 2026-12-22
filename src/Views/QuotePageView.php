@@ -64,6 +64,7 @@ final class QuotePageView
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
   <?php foreach ($data['css'] as $href): ?><link rel="stylesheet" href="<?= $h($href) ?>">
   <?php endforeach; ?>
+  <?php echo SessionGuardView::tags(); ?>
   <?php foreach ($data['js'] as $src): ?><script src="<?= $h($src) ?>" defer></script>
   <?php endforeach; ?>
 </head>

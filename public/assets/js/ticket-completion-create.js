@@ -27,10 +27,6 @@
     if (window.console && console.warn) console.warn("[acta]", text);
   }
 
-  function goLogin() {
-    window.location.assign(root.dataset.loginUrl || "login.php");
-  }
-
   function refreshNonce(silent) {
     return fetch(root.dataset.nonceUrl || "acta-nonce.php", {
       method: "GET",
@@ -38,7 +34,7 @@
       headers: { Accept: "application/json" },
     }).then(function (response) {
       if (response.status === 401) {
-        throw new Error("Tu sesión venció. Inicia sesión nuevamente.");
+        throw new Error("Tu sesión se cerró. Entra de nuevo y vuelve a guardar: el acta y las fotos siguen aquí.");
       }
       return response.json();
     }).then(function (json) {
@@ -460,9 +456,6 @@
     }).catch(function (error) {
       saveActaDraft();
       notifyError(error.message || "No se pudo crear el acta. Revisa los datos e inténtalo nuevamente.");
-      if (/sesión venció/i.test(error.message || "")) {
-        window.setTimeout(goLogin, 900);
-      }
     }).finally(function () {
       busy = false;
       form.querySelectorAll("button").forEach(function (button) { button.disabled = false; });

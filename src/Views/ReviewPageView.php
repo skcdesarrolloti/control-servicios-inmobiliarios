@@ -53,6 +53,7 @@ final class ReviewPageView
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200">
   <?php foreach ($data['assets']['css'] as $href): ?><link rel="stylesheet" href="<?= $h($href) ?>">
   <?php endforeach; ?>
+  <?php echo SessionGuardView::tags(); ?>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
   <script src="<?= $h($data['assets']['drafts']) ?>" data-scm-draft-user="<?= $h($data['draft_user']) ?>" defer></script>
   <?php foreach ($data['assets']['js'] as $src): ?><script src="<?= $h($src) ?>" defer></script>
