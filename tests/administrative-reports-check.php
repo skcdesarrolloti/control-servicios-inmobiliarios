@@ -98,9 +98,9 @@ $checks = [
     return (int) $db->getVar('SELECT valor FROM wp_jet_cct_reportes_administrativos WHERE _ID = 1') === 250 && (int) $db->getVar('SELECT valor FROM wp_jet_cct_reportes_administrativos WHERE _ID = 2') === 300;
   })(),
   'manual charge is hidden once the service was charged, except when received with the insurer' => Service::manualChargeState([], false) === ''
-    && Service::manualChargeState([['valor' => '8000', 'transporte' => '8000']], false) === '' && Service::manualChargeState([['valor' => '56767', 'transporte' => '0']], false) === 'cobrado'
-    && Service::manualChargeState([['valor' => '', 'valor_revision' => '56767']], false) === 'cobrado' && Service::manualChargeState([['valor' => '56767', 'transporte' => '0']], true) === 'aseguradora'
-    && Service::manualChargeState([['valor' => '1'], ['valor' => '1']], true) === 'cobrado',
+    && Service::manualChargeState([['valor' => '8000', 'transporte' => '8000']], false) === '' && Service::manualChargeState([['valor' => '64767', 'transporte' => '8000']], false) === 'cobrado'
+    && Service::manualChargeState([['valor' => '', 'valor_revision' => '56767']], false) === 'transporte' && Service::manualChargeState([['valor' => '56767', 'transporte' => '0'], ['valor' => '8000', 'transporte' => '8000']], false) === 'cobrado' && Service::manualChargeState([['valor' => '56767', 'transporte' => '0']], true) === 'aseguradora'
+    && Service::manualChargeState([['valor' => '1'], ['valor' => '1']], true) === 'transporte' && Service::manualChargeState([['valor' => '3', 'transporte' => '1'], ['valor' => '3', 'transporte' => '1']], true) === 'cobrado',
   'cuenta totals come from the database, not the browser' => str_contains($service, "AND COALESCE(`exportado`, '') <> 'Si' AND COALESCE(`fue_pagado`, '') <> 'Si' FOR UPDATE") && !str_contains($handlers, "\$_POST['total_general']"),
   'reports are tied to the real employee id' => str_contains($handlers, 'Auth::employeeId()') && str_contains($service, "'cct_author_id' => \$actorEmployee"),
   'dashboard renders the panel and loads the script' => str_contains($dashboard, '$this->renderAdministrativeReportsPanel(') && str_contains($dashboard, 'assets/js/admin-administrative-reports.js'),

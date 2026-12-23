@@ -161,6 +161,22 @@ const shots = process.env.RECEIPT_SHOTS || '';
     assert.equal(chargeCreate.field('cobro'), 'transporte');
     assert.equal(chargeCreate.field('transporte'), '12.000');
 
+    // Recibo con el servicio cobrado y transporte 0: solo ese transporte, a nombre de quien hizo la visita.
+    kind = 'missing';
+    await page.evaluate(() => window.openKind('cobro_manual'));
+    await page.locator('input[name="reporte_sin_transporte"]').waitFor({ state: 'attached' });
+    assert.equal(await page.textContent('[data-charge-total]'), '$8.000');
+    assert.equal(await page.inputValue('select[name="funcionario_visita"]'), '3200');
+    if (shots) await page.screenshot({ path: path.join(shots, 'recibo-8-transporte-faltante.png'), fullPage: true });
+    await page.fill('textarea[name="descripcion"]', 'Fue al inmueble');
+    const missingBefore = posts.filter(p => p.operation === 'create').length;
+    await page.locator('[data-manual-charge-form] button[type="submit"]').click();
+    await page.waitForFunction(() => document.body.textContent.includes('Guardada'));
+    const missingCreate = posts.filter(p => p.operation === 'create').pop();
+    assert.equal(posts.filter(p => p.operation === 'create').length, missingBefore + 1);
+    assert.equal(missingCreate.field('cobro'), 'transporte');
+    assert.equal(missingCreate.field('reporte_sin_transporte'), '9001');
+
     // Mantenimiento: transporte de una visita no atendida, a nombre del funcionario elegido.
     kind = 'visit';
     await page.evaluate(() => window.openKind('cobro_manual'));

@@ -12,7 +12,11 @@ editor del caso en `scm-admin.js`).
   cobran cerrados:** el caso sigue cerrado y no cambia su `fecha_actualizacion`, que es la que usa la encuesta de atención.
 - **Entrega y recibo, solo si el servicio no se ha cobrado:** con un reporte del caso que tenga servicio (inventario, revisión,
   acta o cobro manual) el botón no sale (`data-cobro-manual = cobrado`) y el servidor lo rechaza, también si el servicio se
-  cobró con el formulario abierto. Si falta el transporte, se corrige el valor de ese reporte en *Reportes administrativos*.
+  cobró con el formulario abierto.
+  **Si se cobró con transporte 0** (`data-cobro-manual = transporte`), sale solo para ese transporte, también con el caso
+  cerrado: un reporte de solo transporte por cada reporte que quedó en 0, a nombre del funcionario que hizo la visita (propone
+  el del reporte). No suma al contador `reportes`, para no gastar el cobro del acta que aún falte, y lleva el número del
+  reporte (`reporte_sin_transporte`) para que un envío repetido no cobre dos veces.
   **Excepción: recibido con la aseguradora** (`recibido_con_aseguradora = Si`): se ofrece aunque haya servicio cobrado y el
   caso esté cerrado, hasta el máximo de 2. Regla: `AdministrativeReportsService::manualChargeState()`.
 - **Qué se cobra:** en los casos de **entrega, solo transporte** (el servicio lo cobran el inventario, la revisión y el

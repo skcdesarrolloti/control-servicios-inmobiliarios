@@ -419,7 +419,7 @@ trait HandlesInventoryActions
       return '';
     }
     $ticketId = (int) ($ticket['_ID'] ?? 0);
-    $count = (int) $this->db->getVar("SELECT COUNT(*) FROM `{$table}` WHERE `id_ticket` = ? AND `categoria` = ?", [(string) $ticketId, InventoryBilling::REPORT_CATEGORY]);
+    $count = (int) $this->db->getVar("SELECT COUNT(*) FROM `{$table}` WHERE `id_ticket` = ? AND `categoria` = ? AND NOT " . \SCM\Modules\AdministrativeReports\AdministrativeReportsService::transportOnlySql(), [(string) $ticketId, InventoryBilling::REPORT_CATEGORY]);
     if ($count >= InventoryBilling::MAX_REPORTS_PER_CASE) {
       return ' No se generó reporte administrativo: el caso ya tiene ' . InventoryBilling::MAX_REPORTS_PER_CASE . '.';
     }

@@ -342,7 +342,7 @@ try {
   $assert(str_contains($error->getMessage(), 'está cerrado'), $error->getMessage());
 }
 // Con el servicio ya cobrado no se ofrece; con solo transporte cobrado, sí.
-$pdo->exec("INSERT INTO wp_jet_cct_reportes_administrativos (cct_status, id_ticket, categoria, valor, transporte, valor_revision) VALUES ('publish', '941', 'Revision antes de la desocupacion', '56767', '0', '56767'), ('publish', '942', 'Revision antes de la ocupacion', '64767', '8000', '56767'), ('publish', '943', 'Recibo', '8000', '8000', '0')");
+$pdo->exec("INSERT INTO wp_jet_cct_reportes_administrativos (cct_status, id_ticket, categoria, valor, transporte, valor_revision) VALUES ('publish', '941', 'Revision antes de la desocupacion', '64767', '8000', '56767'), ('publish', '942', 'Revision antes de la ocupacion', '64767', '8000', '56767'), ('publish', '943', 'Recibo', '8000', '8000', '0')");
 foreach ([941 => 'Recibo', 942 => 'Entrega'] as $chargedId => $category) {
   $charged = $call('manualChargeContext', $chargedId);
   $chargedPanel = $call('renderManualChargePanel', $charged, false);
@@ -359,6 +359,38 @@ foreach ([941 => 'Recibo', 942 => 'Entrega'] as $chargedId => $category) {
   }
 }
 $assert(str_contains($call('renderManualChargePanel', $call('manualChargeContext', 943), false), 'data-manual-charge-form'), 'Con solo el transporte cobrado sí se ofrece.');
+// Servicio cobrado con transporte 0 en la revisión y el acta, caso cerrado y 2 reportes: ofrece solo cada transporte.
+$pdo->exec("INSERT INTO wp_jet_cct_funcionarios (_ID, id_empleado, nombre, correo, celular) VALUES (9, '3200', 'Técnico Recibo', 'recibo@example.invalid', '3002223355')");
+$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, estado_administrativo, id_contrato, reportes, fecha_actualizacion) VALUES (944, '944', 'Recibo de inmuebles', 'Cerrado', 'Recibido', '801', '2', '1700000000')");
+$pdo->exec("INSERT INTO wp_jet_cct_reportes_administrativos (_ID, cct_status, id_ticket, id_empleado, categoria, valor, transporte, valor_revision) VALUES (9001, 'publish', '944', '3200', 'Revision antes de la desocupacion', '56767', '0', '56767'), (9002, 'publish', '944', '3200', 'Recibo', '56767', '0', '56767')");
+$first = $call('manualChargeContext', 944);
+$missingPanel = $call('renderManualChargePanel', $first, false);
+$assert($first['charge_state'] === 'transporte' && str_contains($missingPanel, 'name="reporte_sin_transporte" value="9001"') && str_contains($missingPanel, '<input type="hidden" name="cobro" value="transporte">') && !str_contains($missingPanel, 'name="servicio"') && str_contains($missingPanel, '<option value="3200" selected>') && str_contains($missingPanel, '<option value="Revision antes de la desocupacion" selected>'), 'Ofrece solo el transporte que faltó.');
+$missingPost = ['cobro' => 'transporte', 'transporte' => '8.000', 'categoria' => 'Revision antes de la desocupacion', 'descripcion' => 'Fue al inmueble', 'funcionario_visita' => '3200', 'reporte_sin_transporte' => '9001'];
+$rejects = static function (array $context, array $post, string $label) use ($call, $assert): void {
+  $_POST = $post;
+  try {
+    $call('manualChargeCreate', $context);
+  } catch (DomainException) {
+    return;
+  }
+  $assert(false, $label);
+};
+$rejects($first, ['cobro' => 'servicio_transporte', 'servicio' => '56767'] + $missingPost, 'No cobra otra vez el servicio.');
+$rejects($first, ['funcionario_visita' => ''] + $missingPost, 'Pide el funcionario de la visita.');
+$_POST = $missingPost;
+$missingRow = $db->getRow('SELECT * FROM wp_jet_cct_reportes_administrativos WHERE _ID = ?', [(int) $call('manualChargeCreate', $first)['report_id']]);
+$assert((int) $missingRow['valor'] === 8000 && (int) $missingRow['transporte'] === 8000 && (int) $missingRow['valor_revision'] === 0 && $missingRow['id_empleado'] === '3200' && $missingRow['cct_author_id'] === '2706' && str_contains($missingRow['descripcion'], 'transporte que faltó en el reporte #9001'), 'Transporte a nombre de quien hizo la visita: ' . json_encode($missingRow));
+$second = $call('manualChargeContext', 944);
+$rejects($first, $missingPost, 'El mismo envío dos veces no cobra dos.');
+$rejects($second, $missingPost, 'Ni con el caso recargado.');
+$assert((int) $second['missing_transport']['_ID'] === 9002, 'Queda el transporte del acta.');
+$_POST = ['reporte_sin_transporte' => '9002', 'categoria' => 'Recibo'] + $missingPost;
+$call('manualChargeCreate', $second);
+$covered = $call('manualChargeContext', 944);
+$assert($covered['charge_state'] === 'cobrado' && !str_contains($call('renderManualChargePanel', $covered, false), 'data-manual-charge-form'), 'Con los dos transportes ya no se ofrece.');
+$coveredTicket = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 944');
+$assert($coveredTicket['estado'] === 'Cerrado' && $coveredTicket['estado_administrativo'] === 'Recibido' && $coveredTicket['reportes'] === '2' && $coveredTicket['fecha_actualizacion'] === '1700000000', 'El caso no cambia: ' . json_encode($coveredTicket));
 // Recibido con la aseguradora: se ofrece aunque el caso esté cerrado (y con servicio cobrado), hasta 2 reportes.
 $insurerCase = $call('manualChargeContext', 951);
 $assert($insurerCase['closed'] === true && $insurerCase['charge_state'] === 'aseguradora' && str_contains($call('renderManualChargePanel', $insurerCase, false), 'el máximo por caso'), 'Aseguradora con 2 reportes: en el máximo.');
@@ -514,7 +546,7 @@ $assert((new ReflectionMethod($app, 'internalWhatsAppSignature'))->invoke(null, 
 // Para tests/receipt-form-check.cjs: el HTML de los dos formularios.
 if (getenv('RECEIPT_EMIT_FORMS') === '1') {
   ob_start();
-  echo json_encode(['review' => $form, 'act' => $actForm, 'insurer' => $insurerPanel, 'charge' => $chargePanel, 'visit' => $maintenancePanel, 'unquoted' => $unquotedPanel], JSON_UNESCAPED_UNICODE);
+  echo json_encode(['review' => $form, 'act' => $actForm, 'insurer' => $insurerPanel, 'charge' => $chargePanel, 'missing' => $missingPanel, 'visit' => $maintenancePanel, 'unquoted' => $unquotedPanel], JSON_UNESCAPED_UNICODE);
   exit;
 }
 echo "receipt-check: OK\n";

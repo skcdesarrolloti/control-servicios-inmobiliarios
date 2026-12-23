@@ -104,18 +104,34 @@ final class AdministrativeReportsService
   }
 
   /**
-   * Cobro manual de un caso de entrega o de recibo: «cobrado» (ya se cobró el servicio: no se ofrece), «aseguradora» (se
-   * recibió con la aseguradora: se ofrece aunque ya haya servicio y el caso esté cerrado, hasta el máximo) o vacío.
-   * @param list<array<string,mixed>> $reports reportes publicados del caso
+   * Cobro manual de un caso de entrega o de recibo: «cobrado» (servicio y transporte ya cobrados: no se ofrece),
+   * «transporte» (el servicio se cobró con transporte 0: solo se ofrece ese transporte, también con el caso cerrado),
+   * «aseguradora» (se recibió con la aseguradora: se ofrece aunque ya haya servicio y el caso esté cerrado, hasta el máximo)
+   * o vacío. @param list<array<string,mixed>> $reports reportes publicados del caso
    */
   public static function manualChargeState(array $reports, bool $withInsurer, int $max = 2): string
   {
-    if ($withInsurer) return count($reports) >= $max ? 'cobrado' : 'aseguradora';
-    foreach ($reports as $row) {
-      $total = self::stored($row['valor'] ?? 0);
-      if ($total > 0 ? $total > self::stored($row['transporte'] ?? 0) : self::serviceValue($row) > 0) return 'cobrado';
-    }
-    return '';
+    if ($withInsurer && count($reports) < $max) return 'aseguradora';
+    if (self::reportsWithoutTransport($reports) !== []) return 'transporte';
+    return $withInsurer || array_filter($reports, self::chargesService(...)) !== [] ? 'cobrado' : '';
+  }
+
+  /**
+   * Reportes con servicio y transporte 0 que aún no tienen su transporte aparte: cada reporte de solo transporte del caso
+   * cubre uno. @param list<array<string,mixed>> $reports @return list<array<string,mixed>>
+   */
+  public static function reportsWithoutTransport(array $reports): array
+  {
+    $missing = array_values(array_filter($reports, static fn(array $row): bool => self::chargesService($row) && self::stored($row['transporte'] ?? 0) === 0));
+    $transports = count(array_filter($reports, static fn(array $row): bool => !self::chargesService($row) && self::stored($row['transporte'] ?? 0) > 0));
+    return array_slice($missing, $transports);
+  }
+
+  /** @param array<string,mixed> $row */
+  private static function chargesService(array $row): bool
+  {
+    $total = self::stored($row['valor'] ?? 0);
+    return $total > 0 ? $total > self::stored($row['transporte'] ?? 0) : self::serviceValue($row) > 0;
   }
 
   public static function isYes(mixed $value): bool
