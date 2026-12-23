@@ -2149,7 +2149,11 @@ trait HandlesMaintenanceActions
     $payload = $schema->filterTableData($table, $payload);
     if ($existingReportId > 0) {
       // Un cobro ya exportado o pagado no se toca.
-      $locked = $this->db->getRow("SELECT `exportado`, `fue_pagado` FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$existingReportId]) ?: [];
+      $locked = $this->db->getRow("SELECT `exportado`, `fue_pagado`, `descripcion` FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$existingReportId]) ?: [];
+      // El servicio que ya se cobró a mano sin cotización (HandlesManualCaseCharges) conserva su valor y su evidencia.
+      if (str_contains((string) ($locked['descripcion'] ?? ''), 'cobro manual de servicio')) {
+        return $existingReportId;
+      }
       if (strcasecmp(trim((string) ($locked['exportado'] ?? '')), 'Si') === 0 || strcasecmp(trim((string) ($locked['fue_pagado'] ?? '')), 'Si') === 0) {
         return $existingReportId;
       }

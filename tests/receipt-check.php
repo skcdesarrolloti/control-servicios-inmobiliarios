@@ -65,7 +65,9 @@ $tables = [
   'jet_cct_confi_sistema' => '_ID funcion valor',
   'jet_cct_historial_del_ticket' => '_ID cct_status cct_author_id cct_created cct_modified id_ticket fecha nombre correo celular respuesta id_revision_recibo id_acta_revision id_acta_recibo id_empleado',
   'jet_cct_historial_del_inmueble' => '_ID cct_status cct_author_id cct_created cct_modified id_empleado id_inmueble fecha tipo_reporte observacion funcionario id_ticket',
-  'jet_cct_reportes_administrativos' => '_ID cct_status cct_author_id cct_created cct_modified id_ticket id_empleado creador fecha categoria descripcion valor transporte valor_mantenimiento valor_revision contrato id_contrato id_revision_recibo id_acta_recibo fue_pagado',
+  'jet_cct_reportes_administrativos' => '_ID cct_status cct_author_id cct_created cct_modified id_ticket id_empleado creador fecha categoria descripcion valor transporte valor_mantenimiento valor_revision contrato id_contrato id_revision_recibo id_acta_recibo fue_pagado id_revision_correctiva',
+  'jet_cct_revision_correctiva' => '_ID id_ticket id_empleado',
+  'jet_cct_cotizacion_mantenimiento' => '_ID id_ticket',
   'jet_cct_funcionarios' => '_ID id_empleado nombre correo celular rol gestion id_cargo',
   'jet_rel_863' => '_ID created rel_id parent_rel parent_object_id child_object_id',
   'jet_cct_inmuebles' => '_ID codigo estado cct_modified id_contrato_arrendamiento id_ticket',
@@ -416,6 +418,45 @@ $_POST = array_replace($visitPost, ['categoria' => 'Revision preventiva']);
 $preventiveRow = $db->getRow('SELECT * FROM wp_jet_cct_reportes_administrativos WHERE _ID = ?', [(int) $call('manualChargeCreate', $preventive)['report_id']]);
 $assert((int) $preventiveRow['valor'] === 8000 && $preventiveRow['categoria'] === 'Revision preventiva' && $preventiveRow['id_empleado'] === '3100', 'Transporte de la visita preventiva: ' . json_encode($preventiveRow));
 
+// Correctiva sin cotización (le corresponde a administración): el servicio se cobra una vez, ligado a la revisión, aunque
+// ya estén las 2 visitas.
+$pdo->exec("INSERT INTO wp_jet_cct_confi_sistema (funcion, valor) VALUES ('porcentaje_smlmv_co_pre', '53')");
+$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, estado_administrativo, id_contrato, reportes, id_empleado) VALUES (956, '956', 'Reparaciones necesarias', 'En proceso', 'Inspeccionado', '801', '0', '2706'), (957, '957', 'Reparaciones necesarias', 'En proceso', 'Inspeccionado', '801', '0', '2706')");
+$pdo->exec("INSERT INTO wp_jet_cct_revision_correctiva (_ID, id_ticket, id_empleado) VALUES (60, '956', '2706'), (61, '956', '3100'), (62, '957', '3100')");
+$unquoted = $call('manualChargeContext', 956);
+$unquotedPanel = $call('renderManualChargePanel', $unquoted, false);
+$assert(str_contains($unquotedPanel, 'revisión correctiva #61') && str_contains($unquotedPanel, 'value="servicio_transporte" required checked') && str_contains($unquotedPanel, 'name="servicio" data-charge-money value="22.967"') && str_contains($unquotedPanel, '<option value="3100" selected>') && str_contains($unquotedPanel, 'Solo transporte (visita no atendida)'), 'Ofrece el servicio sin cotización con la tarifa y quien hizo la revisión.');
+$_POST = $visitPost;
+$call('manualChargeCreate', $unquoted);
+$call('manualChargeCreate', $call('manualChargeContext', 956));
+$unquoted = $call('manualChargeContext', 956);
+$assert(!str_contains($call('renderManualChargePanel', $unquoted, false), 'name="cobro" value="transporte"') && str_contains($call('renderManualChargePanel', $unquoted, false), 'name="cobro" value="servicio"'), 'Con 2 visitas queda solo el servicio.');
+$servicePost = array_replace($visitPost, ['cobro' => 'servicio_transporte', 'servicio' => '22.967', 'descripcion' => 'Le corresponde a administración']);
+$_POST = array_replace($servicePost, ['categoria' => 'Revision preventiva']);
+try {
+  $call('manualChargeCreate', $unquoted);
+  $assert(false, 'El servicio es de la correctiva.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), 'Revision correctiva'), $error->getMessage());
+}
+$_POST = $servicePost;
+$serviceRow = $db->getRow('SELECT * FROM wp_jet_cct_reportes_administrativos WHERE _ID = ?', [(int) $call('manualChargeCreate', $unquoted)['report_id']]);
+$assert((int) $serviceRow['valor'] === 30967 && (int) $serviceRow['valor_revision'] === 22967 && (int) $serviceRow['transporte'] === 8000 && $serviceRow['id_revision_correctiva'] === '61' && $serviceRow['id_empleado'] === '3100' && str_contains($serviceRow['descripcion'], 'cobro manual de servicio y transporte sin cotización'), 'Servicio ligado a la revisión: ' . json_encode($serviceRow, JSON_UNESCAPED_UNICODE));
+$assert($db->getVar('SELECT estado_administrativo FROM wp_jet_cct_tickets WHERE _ID = 956') === 'Inspeccionado', 'No cambia el estado administrativo.');
+// Ni con el formulario viejo abierto (otra pestaña) ni recargando se cobra dos veces.
+foreach ([$unquoted, $call('manualChargeContext', 956)] as $again) {
+  try {
+    $call('manualChargeCreate', $again);
+  } catch (DomainException $error) {
+    $assert(str_contains($error->getMessage(), 'cobro del servicio'), $error->getMessage());
+    continue;
+  }
+  $assert(false, 'El servicio se cobró dos veces.');
+}
+$pdo->exec("INSERT INTO wp_jet_cct_cotizacion_mantenimiento (id_ticket) VALUES ('957')");
+$quoted = $call('manualChargeContext', 957);
+$assert($quoted['service_review'] === [] && !str_contains($call('renderManualChargePanel', $quoted, false), 'name="servicio"'), 'Con cotización no ofrece el servicio.');
+
 // WhatsApp interno: firma Nombre - Cargo - Cel. (sin indicativo ni correo).
 $sig = (new ReflectionMethod($app, 'internalWhatsAppSignature'))->invoke(null, ['name' => 'Royner Guardo', 'cargo' => 'Asistente de Desarrollo TI', 'phone' => '+57 301 523 2054', 'email' => 'x@example.test']);
 $assert($sig === 'Royner Guardo - Asistente de Desarrollo TI - Cel. 3015232054', 'Firma del WhatsApp interno: ' . $sig);
@@ -424,7 +465,7 @@ $assert((new ReflectionMethod($app, 'internalWhatsAppSignature'))->invoke(null, 
 // Para tests/receipt-form-check.cjs: el HTML de los dos formularios.
 if (getenv('RECEIPT_EMIT_FORMS') === '1') {
   ob_start();
-  echo json_encode(['review' => $form, 'act' => $actForm, 'insurer' => $insurerPanel, 'charge' => $chargePanel, 'visit' => $maintenancePanel], JSON_UNESCAPED_UNICODE);
+  echo json_encode(['review' => $form, 'act' => $actForm, 'insurer' => $insurerPanel, 'charge' => $chargePanel, 'visit' => $maintenancePanel, 'unquoted' => $unquotedPanel], JSON_UNESCAPED_UNICODE);
   exit;
 }
 echo "receipt-check: OK\n";

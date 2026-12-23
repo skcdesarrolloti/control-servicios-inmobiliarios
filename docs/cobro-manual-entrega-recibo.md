@@ -38,6 +38,19 @@ de eso, y el transporte se registra con *Cobro manual* en el caso (pestañas Man
 - La revisión preventiva o la cotización posterior crea su cobro aparte: no toma ni modifica un reporte de solo transporte
   (`AdministrativeReportsService::transportOnlySql()`).
 
+### Servicio de una correctiva sin cotización
+
+Cuando la reparación no lleva cotización (por ejemplo, le corresponde a administración), el servicio de la revisión nunca se
+cobraría. Si el caso abierto tiene revisión correctiva y no tiene cotización ni otro reporte con servicio, *Cobro manual*
+ofrece además **servicio y transporte** o **solo servicio**:
+
+- Propone la tarifa de mantenimiento (la misma de la cotización) y a quien hizo la revisión; el tipo es `Revision correctiva`.
+- Se cobra **una sola vez** por caso y no gasta el máximo de visitas. El motivo va en la evidencia y en el historial.
+- El reporte guarda `id_revision_correctiva`: si después se cotiza esa revisión, la cotización lo reconoce, no crea otro
+  cobro ni cambia su valor o su evidencia.
+- Un reporte hecho en *Reportes administrativos › Crear reporte administrativo* no queda ligado a la revisión: una
+  cotización posterior sí podría cobrar otra vez.
+
 El mismo reporte (`caseChargeReport`) lo usa el **recibo con la aseguradora** (docs/recibo-inmueble-nativo.md).
 
 Pruebas: `tests/receipt-check.php` (secciones 8, 9 y 10), `tests/receipt-form-check.cjs` y

@@ -4056,7 +4056,7 @@
     var digits = function (value) { return Number(String(value || "").replace(/\D+/g, "")) || 0; };
     var money = function (value) { return "$" + String(value).replace(/\B(?=(\d{3})+(?!\d))/g, "."); };
     function sync() {
-      // Entrega y mantenimiento: solo transporte (campo oculto); recibo: el elegido.
+      // Entrega y visitas de mantenimiento: solo transporte (campo oculto); recibo y servicio sin cotización: el elegido.
       var picked = form.querySelector('input[name="cobro"]:checked') || form.querySelector('input[type="hidden"][name="cobro"]');
       var mode = picked ? picked.value : "servicio_transporte";
       var total = 0;
@@ -11711,12 +11711,12 @@
           }
         }
         // Entrega y recibo: cobro manual de servicio y/o transporte (máximo 2 reportes por caso), solo con el caso abierto.
-        // Mantenimiento y preventiva: solo el transporte de una visita que no atendieron.
+        // Mantenimiento y preventiva: el transporte de una visita que no atendieron o el servicio de una correctiva sin cotización.
         var isVisitCharge = isMaintenanceForActions || (isPreventivaCase(btn) && !isEntregaCase(btn) && !isReciboCase(btn));
         if (!isPublicPqr && statusBucket !== "cerrados" && (isEntregaCase(btn) || isReciboCase(btn) || isVisitCharge) && canUseDashboardAction("admin_report_manage")) {
           complementaryActionButtons.push(
             '<button type="button" class="scm-case-work-btn" data-scm-open-manual-charge><span class="material-symbols-outlined scm-btn-icon">request_quote</span><div class="scm-btn-text"><span class="scm-btn-label">Cobro manual</span>' +
-              '<span class="scm-btn-sub">' + (isVisitCharge ? "Transporte por visita no atendida" : isEntregaCase(btn) ? "Transporte" : "Servicio y/o transporte") + ' · reporte administrativo</span></div></button>',
+              '<span class="scm-btn-sub">' + (isVisitCharge ? (hasCorrectiveReview && !cotizacionId ? "Servicio sin cotización o transporte por visita" : "Transporte por visita no atendida") : isEntregaCase(btn) ? "Transporte" : "Servicio y/o transporte") + ' · reporte administrativo</span></div></button>',
           );
         }
         if (!isPublicPqr && (cotizacionUrl || cotizacionId)) {          if (canUseDashboardAction("quote_manage")) {

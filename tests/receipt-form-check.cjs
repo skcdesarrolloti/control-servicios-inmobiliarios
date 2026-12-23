@@ -165,6 +165,22 @@ const shots = process.env.RECEIPT_SHOTS || '';
     const visitCreate = posts.filter(p => p.operation === 'create').pop();
     assert.equal(visitCreate.field('cobro'), 'transporte');
     assert.equal(visitCreate.field('funcionario_visita'), '3100');
+
+    // Correctiva sin cotización: servicio y transporte, solo servicio o la visita no atendida.
+    kind = 'unquoted';
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.evaluate(() => window.openKind('cobro_manual'));
+    await page.locator('input[name="cobro"][value="servicio"]').waitFor({ state: 'attached' });
+    assert.equal(await page.textContent('[data-charge-total]'), '$30.967');
+    if (shots) await page.screenshot({ path: path.join(shots, 'mantenimiento-sin-cotizacion.png'), fullPage: true });
+    await page.locator('input[name="cobro"][value="servicio"]').check({ force: true });
+    assert.equal(await page.textContent('[data-charge-total]'), '$22.967');
+    await page.setViewportSize({ width: 390, height: 800 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 1, 'Unquoted form fits a phone');
+    await page.fill('textarea[name="descripcion"]', 'Le corresponde a administración');
+    await page.locator('[data-manual-charge-form] button[type="submit"]').click();
+    await page.waitForFunction(() => document.body.textContent.includes('Guardada'));
+    assert.equal(posts.filter(p => p.operation === 'create').pop().field('cobro'), 'servicio');
     assert.deepEqual(errors, [], 'No page errors');
     console.log('Receipt form checks passed: wizard steps, final state per item, same-as-inventory, furniture, services, act readings, confirmation, mobile, insurer manual act upload, manual charge.');
   } finally {

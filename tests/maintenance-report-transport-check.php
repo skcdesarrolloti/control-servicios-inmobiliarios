@@ -4,7 +4,7 @@ require dirname(__DIR__) . '/src/Core/Autoloader.php';
 \SCM\Core\Autoloader::register(dirname(__DIR__) . '/src');
 $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-$columns = ['_ID','id_ticket','id_revision_correctiva','id_revision_preventiva','valor','transporte','valor_revision','valor_mantenimiento','id_cotizacion_mantenimiento','fue_pagado','exportado','categoria'];
+$columns = ['_ID','id_ticket','id_revision_correctiva','id_revision_preventiva','valor','transporte','valor_revision','valor_mantenimiento','id_cotizacion_mantenimiento','fue_pagado','exportado','categoria','descripcion'];
 $pdo->exec('CREATE TABLE wp_jet_cct_reportes_administrativos (_ID INTEGER PRIMARY KEY AUTOINCREMENT, ' . implode(', ', array_map(static fn(string $name): string => $name . ' TEXT', array_slice($columns, 1))) . ')');
 $pdo->exec('CREATE TABLE wp_jet_cct_confi_sistema (_ID INTEGER PRIMARY KEY AUTOINCREMENT, funcion TEXT, valor TEXT)');
 $insert = $pdo->prepare('INSERT INTO wp_jet_cct_confi_sistema (funcion,valor) VALUES (?,?)');
@@ -44,4 +44,8 @@ foreach ([[4, 'Correctiva', '', 'Revision correctiva'], [5, 'Preventiva', '', 'R
   if ($id === $visit || (int)$kept['valor']!==8000 || (int)$db->getVar('SELECT valor FROM wp_jet_cct_reportes_administrativos WHERE _ID=?',[$id])!==38933) throw new RuntimeException('La cotización tomó el transporte de la visita como su cobro: caso ' . $ticket);
   if ($subject->report($ticket, $type, $revision)!==$id) throw new RuntimeException('Se duplicó el cobro de la cotización: caso ' . $ticket);
 }
+// El servicio cobrado a mano sin cotización: la cotización posterior lo reconoce y no lo cambia.
+$pdo->exec("INSERT INTO wp_jet_cct_reportes_administrativos (id_ticket,id_revision_correctiva,valor,transporte,valor_revision,categoria,descripcion,fue_pagado,exportado) VALUES ('7','55','30000','0','30000','Revision correctiva','Contrato #1: cobro manual de servicio sin cotización, revisión correctiva #55. Administración','No','No')");
+$manual = (int) $pdo->lastInsertId();
+if ($subject->report(7)!==$manual || (int)$db->getVar('SELECT valor FROM wp_jet_cct_reportes_administrativos WHERE _ID=?',[$manual])!==30000 || (int)$db->getVar("SELECT COUNT(*) FROM wp_jet_cct_reportes_administrativos WHERE id_ticket='7'")!==1) throw new RuntimeException('La cotización cobró otra vez o cambió el servicio cobrado a mano.');
 echo "Maintenance report transport checks passed: totals, breakdown, deduplication, preventive, current configuration, invalid transport, unattended visits.\n";
