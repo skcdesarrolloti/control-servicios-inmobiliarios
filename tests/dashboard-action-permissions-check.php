@@ -59,6 +59,20 @@ $setSettings([
 $config = $invoke('dashboardActionPermissionsConfig');
 $check(!in_array('quote_financing', $config['5'], true) && !in_array('notifications_send', $config['5'], true), 'saved permissions stop inheriting new actions');
 
+// Reportes administrativos: editar valores y ver los de otros se separaron de crear; nadie gana ni pierde accesos.
+$split = ['admin_report_edit_values', 'admin_report_view_all'];
+$beforeSplit = array_values(array_diff($keys, $split));
+$setSettings([
+  'dashboard_action_permissions' => ['5' => ['admin_report_manage'], '6' => ['case_followup'], '11' => ['case_followup']],
+  'dashboard_action_permissions_known_keys' => $beforeSplit,
+]);
+$config = $invoke('dashboardActionPermissionsConfig');
+$check(!array_diff($split, $config['5']), 'report permissions inherit from the combined one');
+$check(!array_intersect($split, $config['6']) && !array_intersect($split, $config['11']), 'nobody gains the split report permissions, not even permission administrators');
+$check(!array_intersect($split, $invoke('dashboardActionsForCargo', '13')), 'an unconfigured administrator does not gain them either');
+$setSettings(['dashboard_action_permissions' => ['5' => ['admin_report_manage']], 'dashboard_action_permissions_known_keys' => $keys]);
+$check(!array_intersect($split, $invoke('dashboardActionPermissionsConfig')['5']), 'after saving, creating reports alone does not edit values or show others');
+
 // El runtime no entrega al navegador acciones AJAX que el cargo no puede usar.
 $_SESSION['scm_user_cargo'] = '5';
 $runtime = $invoke('filterRuntimeActionsByPermission', ['admin_notifications_send' => 'a', 'collection_portfolio_import' => 'b', 'mant' => 'c', 'export_cases_excel' => 'd']);

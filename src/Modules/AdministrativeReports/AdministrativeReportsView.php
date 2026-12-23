@@ -38,7 +38,7 @@ final class AdministrativeReportsView
   /**
    * @param array<int,string> $tabs Pestañas permitidas, en orden.
    * @param array<int,array<string,string>> $funcionarios
-   * @param array<string,bool> $can manage (crear/editar reportes), payments, accounts
+   * @param array<string,bool> $can manage (crear reportes), view_all (ver los de otros funcionarios)
    */
   public function panel(array $tabs, string $pendingHtml, array $funcionarios, string $employeeId, array $can): string
   {
@@ -104,7 +104,7 @@ final class AdministrativeReportsView
   /** @param array<int,array<string,string>> $funcionarios @param array<string,bool> $can */
   private function ownShell(array $funcionarios, string $employeeId, array $can): string
   {
-    $extra = !empty($can['manage']) ? $this->staffSelect($funcionarios, 'employee', 'Funcionario', $employeeId, '') : '';
+    $extra = !empty($can['view_all']) ? $this->staffSelect($funcionarios, 'employee', 'Funcionario', $employeeId, '') : '';
     $html = $this->filterForm('own', 'Mis reportes', [
       'consecutivo' => ['Consecutivo', 'Ej: 1240', 'text'],
       'tipo' => ['Tipo', 'Ej: Entrega', 'text'],
@@ -233,7 +233,7 @@ final class AdministrativeReportsView
    * @param array<string,mixed> $data AdministrativeReportsService::ownReports()
    * @param array<int,array<string,mixed>> $accounts Cuentas propias (estado "cuentas").
    */
-  public function ownResults(array $data, string $state, bool $canEdit, array $accounts, bool $isSelf): string
+  public function ownResults(array $data, string $state, bool $canEdit, array $accounts, bool $isSelf, bool $canCharge = true): string
   {
     $s = $data['summary'];
     $counts = $data['counts'];
@@ -252,8 +252,9 @@ final class AdministrativeReportsView
 
     if ($state === 'cuentas') return $html . $this->accountsTable($accounts, false);
 
-    $selectable = $state === 'no_exportados';
-    $editable = $selectable && $canEdit;
+    // $canCharge: crear la cuenta de cobro (la propia, o la de otro si además se pueden crear reportes).
+    $selectable = $state === 'no_exportados' && $canCharge;
+    $editable = $state === 'no_exportados' && $canEdit;
     if ($selectable) {
       $html .= '<div class="!sp-flex !sp-flex-wrap !sp-items-center !sp-gap-3 !sp-mb-3"><button type="button" class="' . UI::PRIMARY . '" data-ar-create-account disabled>' . UI::icon('document') . 'Crear cuenta de cobro</button>'
         . '<span class="!sp-text-[11px] !sp-text-service-muted">Selecciona los reportes: se registra la cuenta, se genera el PDF y se descarga el Excel.</span></div>';

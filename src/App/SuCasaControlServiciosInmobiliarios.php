@@ -197,7 +197,7 @@ final class SuCasaControlServiciosInmobiliarios
   const AJAX_CONTRACT_OWNERS = 'scm_funcionario_contratos';
   const AJAX_CONTRACT_OWNERS_SAVE = 'scm_funcionario_contratos_guardar';
   /** Acciones que no se conceden por defecto a cargos sin permisos configurados. */
-  const SENSITIVE_DEFAULT_ACTIONS = ['maintenance_view_all', 'contract_history_manage', 'contract_owner_change', 'contract_end_date_update', 'quote_order_delete', 'case_export_excel', 'owner_credit_decide', 'owner_credit_manage', 'owner_credit_configure', 'owner_credit_accounting', 'admin_report_manage', 'admin_report_payments', 'admin_report_accounts', 'market_stats_admin', 'cleaning_internal_view', 'cleaning_configure', 'quote_fee_configure', 'survey_configure', 'calendar_categories_configure', 'quote_reset_dev', 'closing_sheet_respond', 'closing_sheet_policy_configure', 'legal_case_manage', 'legal_case_send', 'legal_case_config', 'legal_case_export', 'org_manager_view', 'org_manager_manage', 'org_manager_delete', 'org_manager_transfer', 'org_manager_export'];
+  const SENSITIVE_DEFAULT_ACTIONS = ['maintenance_view_all', 'contract_history_manage', 'contract_owner_change', 'contract_end_date_update', 'quote_order_delete', 'case_export_excel', 'owner_credit_decide', 'owner_credit_manage', 'owner_credit_configure', 'owner_credit_accounting', 'admin_report_manage', 'admin_report_edit_values', 'admin_report_view_all', 'admin_report_payments', 'admin_report_accounts', 'market_stats_admin', 'cleaning_internal_view', 'cleaning_configure', 'quote_fee_configure', 'survey_configure', 'calendar_categories_configure', 'quote_reset_dev', 'closing_sheet_respond', 'closing_sheet_policy_configure', 'legal_case_manage', 'legal_case_send', 'legal_case_config', 'legal_case_export', 'org_manager_view', 'org_manager_manage', 'org_manager_delete', 'org_manager_transfer', 'org_manager_export'];
   /** Herramientas de pruebas: hasta guardar permisos solo las tiene el cargo de desarrollo (Asistente de Desarrollo TI). */
   const DEVELOPER_DEFAULT_ACTIONS = ['quote_reset_dev'];
   const DEVELOPER_CARGOS = ['13'];
@@ -1186,7 +1186,9 @@ final class SuCasaControlServiciosInmobiliarios
           'admin_report_review' => 'Aprobar o desaprobar reportes administrativos',
           'admin_report_pending_view' => 'Reportes administrativos: ver la pestaña Por aprobar',
           'admin_report_own' => 'Reportes administrativos: ver mis reportes y crear mis cuentas de cobro',
-          'admin_report_manage' => 'Reportes administrativos: crear reportes desde un caso, editar valores y ver reportes de otros funcionarios',
+          'admin_report_manage' => 'Reportes administrativos: crear reportes y cobros manuales desde un caso',
+          'admin_report_edit_values' => 'Reportes administrativos: editar los valores de los reportes',
+          'admin_report_view_all' => 'Reportes administrativos: ver los reportes y cuentas de cobro de otros funcionarios',
           'admin_report_payments' => 'Reportes administrativos: consolidado de pagos (marcar reportes como pagados)',
           'admin_report_accounts' => 'Reportes administrativos: ver todas las cuentas de cobro y marcarlas como pagadas',
           'public_services_review_save' => 'Guardar revisión de servicios públicos',
@@ -1360,6 +1362,9 @@ final class SuCasaControlServiciosInmobiliarios
       'quote_order_edit' => ['quote_order_create'],
       'act_resend' => ['case_completion_act', 'quote_acta_create'],
       'act_cancel' => ['case_completion_act', 'quote_acta_create'],
+      // Se separaron de «crear reportes, editar valores y ver reportes de otros funcionarios».
+      'admin_report_edit_values' => ['admin_report_manage'],
+      'admin_report_view_all' => ['admin_report_manage'],
     ];
     $adminCargos = $this->dashboardPermissionAdminCargos();
     foreach ($permissions as $cargo => $actions) {
@@ -1367,10 +1372,11 @@ final class SuCasaControlServiciosInmobiliarios
         if (in_array($key, $actions, true)) continue;
         if (in_array($key, self::DEVELOPER_DEFAULT_ACTIONS, true)) {
           $grant = in_array((string) $cargo, self::DEVELOPER_CARGOS, true);
+        } elseif (isset($inherits[$key])) {
+          // Con lo concedido hasta aquí: la acción de origen también puede ser nueva para el cargo.
+          $grant = (bool) array_intersect($inherits[$key], $permissions[$cargo]);
         } elseif (in_array($key, self::SENSITIVE_DEFAULT_ACTIONS, true)) {
           $grant = in_array((string) $cargo, $adminCargos, true);
-        } elseif (isset($inherits[$key])) {
-          $grant = (bool) array_intersect($inherits[$key], $actions);
         } else {
           $grant = true;
         }
@@ -1380,7 +1386,10 @@ final class SuCasaControlServiciosInmobiliarios
     // Cargos administradores sin configurar: conservan las acciones sensibles nuevas (antes solo ellos las tenían).
     foreach ($adminCargos as $cargo) {
       if (array_key_exists($cargo, $permissions)) continue;
-      $sensitiveNew = array_values(array_intersect($newKeys, self::SENSITIVE_DEFAULT_ACTIONS));
+      $sensitiveNew = array_values(array_filter(
+        array_intersect($newKeys, self::SENSITIVE_DEFAULT_ACTIONS),
+        static fn(string $key): bool => !isset($inherits[$key]) || (bool) array_intersect($inherits[$key], $newKeys)
+      ));
       if (!in_array($cargo, self::DEVELOPER_CARGOS, true)) $sensitiveNew = array_values(array_diff($sensitiveNew, self::DEVELOPER_DEFAULT_ACTIONS));
       if ($sensitiveNew) {
         $permissions[$cargo] = array_values(array_unique(array_merge(array_values(array_diff($this->dashboardActionPermissionKeys(), self::SENSITIVE_DEFAULT_ACTIONS)), $sensitiveNew)));

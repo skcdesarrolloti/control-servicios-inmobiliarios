@@ -57,7 +57,7 @@ $checks = [
     && str_contains(BillingAccountDocument::html($account, []), Service::COMPANY_NIT),
   'cuenta PDF avoids cutting rows and signature when printing' => str_contains(BillingAccountDocument::html($account, []), 'page-break-inside:avoid'),
   'permission catalog lists the new actions' => str_contains($app, "'admin_report_own'") && str_contains($app, "'admin_report_pending_view'") && str_contains($app, "'admin_report_payments'") && str_contains($app, "'admin_report_accounts'") && str_contains($app, "'admin_report_manage'"),
-  'payments, accounts and management are sensitive defaults' => (bool) preg_match("/SENSITIVE_DEFAULT_ACTIONS = \[[^\]]*'admin_report_manage', 'admin_report_payments', 'admin_report_accounts'\]/", $app),
+  'payments, accounts and management are sensitive defaults' => (bool) preg_match("/SENSITIVE_DEFAULT_ACTIONS = \[[^\]]*'admin_report_manage', 'admin_report_edit_values', 'admin_report_view_all', 'admin_report_payments', 'admin_report_accounts'/", $app),
   'trait is registered' => str_contains($app, 'use \\SCM\\App\\Concerns\\HandlesAdministrativeReports;'),
   'every endpoint is routed to an existing handler' => (static function () use ($router, $handlers, $script): bool {
     preg_match_all("/'(scm_admin_reports_[a-z_]+)' => '([a-z_]+)'/", $router, $routes, PREG_SET_ORDER);
@@ -68,7 +68,35 @@ $checks = [
     return count($routed) === 13;
   })(),
   'every handler checks CSRF and its permission' => substr_count($handlers, '$this->adminReportsRequire(') === 10 && str_contains($handlers, "private function adminReportsAccount(): array\n  {\n    \$this->verifyCsrf();"),
-  'other employees reports require the manage permission' => str_contains($handlers, "if (!\$this->canUseDashboardAction('admin_report_manage')) \$this->jsonFail('Solo puedes ver tus propios reportes.');"),
+  'other employees reports require their own permission' => str_contains($handlers, "if (!\$this->canUseDashboardAction(\$action)) \$this->jsonFail('Solo puedes trabajar con tus propios reportes.');") && substr_count($handlers, "adminReportsEmployee('admin_report_view_all')") === 1 && substr_count($handlers, "adminReportsEmployee('admin_report_manage')") === 3,
+  'creating, editing and viewing others are separate' => (static function () use ($view, $own): bool {
+    $staff = [['id' => '42', 'label' => 'Ana'], ['id' => '43', 'label' => 'Luis']];
+    $create = $view->panel(['mis_reportes'], '', $staff, '42', ['manage' => true, 'view_all' => false]);
+    $see = $view->panel(['mis_reportes'], '', $staff, '42', ['manage' => false, 'view_all' => true]);
+    $filters = static fn(string $html): string => substr($html, (int) strpos($html, 'data-ar-filters="own"'));
+    $other = $view->ownResults($own, 'no_exportados', true, [], false, false);
+    return str_contains($create, 'data-ar-open-report="proceso"') && !str_contains($filters($create), 'name="employee"')
+      && !str_contains($see, 'data-ar-open-report') && str_contains($filters($see), 'name="employee"')
+      && !str_contains($other, 'data-ar-create-account') && !str_contains($other, 'data-ar-check') && str_contains($other, 'data-ar-save-values');
+  })(),
+  'editing without seeing others is limited to own reports' => (static function () use ($root): bool {
+    $pdo = new PDO('sqlite::memory:');
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $columns = ['_ID', 'id_empleado', 'categoria', 'valor', 'transporte', 'valor_revision', 'exportado', 'fue_pagado'];
+    $pdo->exec('CREATE TABLE wp_jet_cct_reportes_administrativos (_ID INTEGER PRIMARY KEY, id_empleado, categoria, valor, transporte, valor_revision, exportado, fue_pagado)');
+    $pdo->exec("INSERT INTO wp_jet_cct_reportes_administrativos VALUES (1, '42', 'Revision correctiva', '100', '0', '100', 'No', 'No'), (2, '43', 'Revision correctiva', '100', '0', '100', 'No', 'No')");
+    $db = new \SCM\Core\Database($pdo, 'wp_');
+    $service = new Service($db);
+    $schema = (new ReflectionProperty($service, 'schema'))->getValue($service);
+    (new ReflectionProperty($schema, 'tableExistsCache'))->setValue($schema, ['wp_jet_cct_reportes_administrativos' => true]);
+    (new ReflectionProperty($schema, 'tableColumnsCache'))->setValue($schema, ['wp_jet_cct_reportes_administrativos' => $columns]);
+    $service->updateValues(1, 200, 50, '42');
+    $service->updateValues(2, 300, 0);
+    foreach (['42', ''] as $employee) {
+      try { $service->updateValues(2, 999, 0, $employee); return false; } catch (DomainException) {}
+    }
+    return (int) $db->getVar('SELECT valor FROM wp_jet_cct_reportes_administrativos WHERE _ID = 1') === 250 && (int) $db->getVar('SELECT valor FROM wp_jet_cct_reportes_administrativos WHERE _ID = 2') === 300;
+  })(),
   'cuenta totals come from the database, not the browser' => str_contains($service, "AND COALESCE(`exportado`, '') <> 'Si' AND COALESCE(`fue_pagado`, '') <> 'Si' FOR UPDATE") && !str_contains($handlers, "\$_POST['total_general']"),
   'reports are tied to the real employee id' => str_contains($handlers, 'Auth::employeeId()') && str_contains($service, "'cct_author_id' => \$actorEmployee"),
   'dashboard renders the panel and loads the script' => str_contains($dashboard, '$this->renderAdministrativeReportsPanel(') && str_contains($dashboard, 'assets/js/admin-administrative-reports.js'),

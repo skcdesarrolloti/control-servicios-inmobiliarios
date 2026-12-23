@@ -41,6 +41,16 @@ En **Acciones › Cotizaciones, órdenes, actas y preventivas: qué registros ve
 
 El servidor impone la regla aunque se manipule el formulario. Es un permiso sensible: los cargos nuevos nacen sin él.
 
+## Reportes administrativos: crear, editar y ver
+
+Antes eran un solo permiso; ahora son tres, todos sensibles:
+
+- `admin_report_manage`: **crear** reportes (*Crear reporte administrativo*, *Añadir transporte por visita* y **Cobro manual** del caso), a nombre propio o de otro funcionario.
+- `admin_report_edit_values`: **editar** servicio y transporte de reportes sin exportar ni pagar. Sin `admin_report_view_all`, solo los propios.
+- `admin_report_view_all`: **ver** los reportes y cuentas de cobro de otros funcionarios. Crear la cuenta de cobro de otro exige además `admin_report_manage`.
+
+Hasta guardar los permisos, los dos nuevos los hereda quien ya tenía `admin_report_manage`.
+
 ## Contratos por desocupar
 
 El popup **Contratos por desocupar** (alerta `contratos_por_desocupar`) lista los casos de **Recibo de inmuebles** cuya `fecha_terminacion_contrato` cae en el mes en curso (`ContractReceiptCases`), separados en **Por recibir** (caso abierto) y **Ya cerrados**. La casilla del cargo basta para verlo, porque cartera lo necesita sin acceso a contratos ni métricas.

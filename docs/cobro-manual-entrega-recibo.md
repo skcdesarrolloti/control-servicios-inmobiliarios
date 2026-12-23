@@ -5,7 +5,7 @@ crea un reporte administrativo para cobrar lo que el caso no cobró solo (una vi
 del panel…). Código: `src/App/Concerns/HandlesManualCaseCharges.php` (acción `scm_cobro_manual`, tipo `cobro_manual` del
 editor del caso en `scm-admin.js`).
 
-- **Permiso:** `admin_report_manage` («Reportes administrativos: crear reportes desde un caso…»), el mismo del formulario
+- **Permiso:** `admin_report_manage` («Crear reportes y cobros manuales desde un caso», en *Reportes Administrativos*), el mismo del formulario
   de *Reportes administrativos*. Además el funcionario debe poder ver el caso.
 - **Solo con el caso abierto:** con el caso cerrado (estado o estado administrativo Cerrado/Resuelto/Finalizado) el
   botón no sale y el servidor rechaza el cobro.

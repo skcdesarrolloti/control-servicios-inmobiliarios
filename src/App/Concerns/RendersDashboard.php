@@ -2568,7 +2568,7 @@ trait RendersDashboard
     $put('ordenes_mantenimiento', ['quote_order_view', 'quote_order_create', 'quote_order_edit', 'quote_order_respond', 'quote_order_delete']);
     $put('@mantenimiento', ['maintenance_view_all']);
     $put('vencimientos', ['admin_case_create']);
-    $put('reportes_administrativos_pendientes', ['admin_report_review', 'admin_report_pending_view', 'admin_report_own', 'admin_report_manage', 'admin_report_payments', 'admin_report_accounts']);
+    $put('reportes_administrativos_pendientes', ['admin_report_review', 'admin_report_pending_view', 'admin_report_own', 'admin_report_manage', 'admin_report_edit_values', 'admin_report_view_all', 'admin_report_payments', 'admin_report_accounts']);
     $put('servicios_publicos_pendientes', ['public_services_review_save']);
     $put('liquidador_servicios_publicos', ['public_services_liquidation_generate']);
     $put('cartas_aumento', ['rent_increase_letter_create']);

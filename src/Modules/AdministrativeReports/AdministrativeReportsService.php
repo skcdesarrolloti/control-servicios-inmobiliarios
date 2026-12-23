@@ -497,11 +497,14 @@ final class AdministrativeReportsService
   // Edición y creación (funcionarios con permiso) ------------------------------
 
   /** @return array<string,int> */
-  public function updateValues(int $id, int $service, int $transport): array
+  public function updateValues(int $id, int $service, int $transport, ?string $onlyEmployee = null): array
   {
     $table = $this->reportsTable();
     $row = $id > 0 && $this->available() ? $this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$id]) : null;
     if (!is_array($row)) throw new \DomainException('Reporte no encontrado.');
+    if ($onlyEmployee !== null && ($onlyEmployee === '' || trim((string) ($row['id_empleado'] ?? '')) !== $onlyEmployee)) {
+      throw new \DomainException('Solo puedes editar los valores de tus propios reportes.');
+    }
     if (self::isYes($row['exportado'] ?? '') || self::isYes($row['fue_pagado'] ?? '')) {
       throw new \DomainException('El reporte ya está en una cuenta de cobro o pagado; no se pueden cambiar sus valores.');
     }
