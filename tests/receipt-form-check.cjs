@@ -149,6 +149,22 @@ const shots = process.env.RECEIPT_SHOTS || '';
     const chargeCreate = posts.filter(p => p.operation === 'create').pop();
     assert.equal(chargeCreate.field('cobro'), 'transporte');
     assert.equal(chargeCreate.field('transporte'), '12.000');
+
+    // Mantenimiento: transporte de una visita no atendida, a nombre del funcionario elegido.
+    kind = 'visit';
+    await page.evaluate(() => window.openKind('cobro_manual'));
+    await page.locator('select[name="funcionario_visita"]').waitFor();
+    assert.equal(await page.inputValue('select[name="funcionario_visita"]'), '3100');
+    assert.equal(await page.textContent('[data-charge-total]'), '$8.000');
+    if (shots) await page.screenshot({ path: path.join(shots, 'mantenimiento-visita.png'), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 800 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 1, 'Visit form fits a phone');
+    await page.fill('textarea[name="descripcion"]', 'Nadie abrió');
+    await page.locator('[data-manual-charge-form] button[type="submit"]').click();
+    await page.waitForFunction(() => document.body.textContent.includes('Guardada'));
+    const visitCreate = posts.filter(p => p.operation === 'create').pop();
+    assert.equal(visitCreate.field('cobro'), 'transporte');
+    assert.equal(visitCreate.field('funcionario_visita'), '3100');
     assert.deepEqual(errors, [], 'No page errors');
     console.log('Receipt form checks passed: wizard steps, final state per item, same-as-inventory, furniture, services, act readings, confirmation, mobile, insurer manual act upload, manual charge.');
   } finally {

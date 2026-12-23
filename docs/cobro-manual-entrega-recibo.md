@@ -1,6 +1,6 @@
-# Cobro manual en casos de entrega y de recibo
+# Cobro manual en casos de entrega, de recibo y de mantenimiento
 
-En los casos de **Entrega de inmuebles** y **Recibo de inmuebles**, *Acciones del caso › Complementarias › Cobro manual*
+En los casos de **Entrega de inmuebles**, **Recibo de inmuebles** y **Mantenimiento** (ver abajo), *Acciones del caso › Complementarias › Cobro manual*
 crea un reporte administrativo para cobrar lo que el caso no cobró solo (una visita adicional, un recibo hecho por fuera
 del panel…). Código: `src/App/Concerns/HandlesManualCaseCharges.php` (acción `scm_cobro_manual`, tipo `cobro_manual` del
 editor del caso en `scm-admin.js`).
@@ -23,6 +23,22 @@ editor del caso en `scm-admin.js`).
 - El reporte lleva contrato, inmueble, arrendatario, sucursal, `id_contrato`, `id_inmueble` e `id_estudio_aseguradora`
   del caso, en estado Pendiente / no exportado / no pagado. No cambia el estado del caso.
 
+## Mantenimiento: transporte por visita no atendida
+
+En mantenimiento la revisión correctiva no cobra: el reporte (tarifa + transporte de ida y vuelta) se crea solo al guardar
+la **cotización**, y el de la preventiva al guardar la **revisión**. Si el funcionario fue y no lo atendieron no hay nada
+de eso, y el transporte se registra con *Cobro manual* en el caso (pestaña Mantenimiento, caso abierto, mismo permiso):
+
+- **Solo transporte**: propone `valor_transporte` × 2 y se puede cambiar. Tipo `Revision correctiva` o `Revision preventiva`
+  (los que cuenta el costo-beneficio de mantenimiento).
+- **Funcionario que hizo la visita** obligatorio: propone el asignado al caso. El reporte y su pago quedan a su nombre
+  (`id_empleado`, `creador`); quien lo registra queda en `cct_author_id` y en el historial del caso.
+- **Máximo 2 transportes por visita por caso.** Se cuentan los reportes de solo transporte del caso, también los de
+  *Añadir transporte por visita* de Reportes administrativos; el cobro de la cotización no cuenta.
+- La cotización posterior crea su cobro aparte: no toma ni modifica un reporte de solo transporte
+  (`AdministrativeReportsService::transportOnlySql()`).
+
 El mismo reporte (`caseChargeReport`) lo usa el **recibo con la aseguradora** (docs/recibo-inmueble-nativo.md).
 
-Pruebas: `tests/receipt-check.php` (secciones 8 y 9) y `tests/receipt-form-check.cjs`.
+Pruebas: `tests/receipt-check.php` (secciones 8, 9 y 10), `tests/receipt-form-check.cjs` y
+`tests/maintenance-report-transport-check.php`.

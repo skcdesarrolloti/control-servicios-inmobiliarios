@@ -55,7 +55,7 @@ foreach (InventorySchema::sections() as $key => $section) {
 }
 $inventoryCols = '_ID cct_status cct_modified id_ticket id_contrato contrato inmueble direccion tipo_de_inmueble tipo_inventario categoria_inventario cantidad_pisos cantidad_habitaciones cantidad_banos tipos_espacios registro_fotografico ' . implode(' ', $sectionCols) . ' ' . $sign . ' se_envio';
 $tables = [
-  'jet_cct_tickets' => '_ID cct_modified id_ticket tema_ayuda estado estado_administrativo id_contrato contrato id_inmueble inmueble id_sucursal reportes tuvo_reporte fecha_actualizacion fecha id_revision_recibo id_acta_revision_desocupacion estado_rev_recibo estado_acta_desocupacion resultado_revision_recibo id_acta_recibo estado_acta_recibo id_arrendatario',
+  'jet_cct_tickets' => '_ID cct_modified id_ticket tema_ayuda estado estado_administrativo id_contrato contrato id_inmueble inmueble id_sucursal reportes tuvo_reporte fecha_actualizacion fecha id_revision_recibo id_acta_revision_desocupacion estado_rev_recibo estado_acta_desocupacion resultado_revision_recibo id_acta_recibo estado_acta_recibo id_arrendatario id_empleado departamento',
   'jet_cct_contratos_arrendamiento' => '_ID cct_modified contrato estado tipo id_inmueble inmueble direccion propietario correo_propietario celular_propietario arrendatario documento_arrendatario correo_arrendatario celular_arrendatario tiene_delegado delegado documento_delegado correo_delegado celular_delegado sucursal registro_fotografico id_inventario servicios_publicos luz medidor_luz lectura_inicial_luz lectura_final_luz agua medidor_agua lectura_inicial_agua lectura_final_agua gas medidor_gas lectura_inicial_gas lectura_final_gas tiene_parqueadero tipo_parqueadero parqueaderos numero_parqueadero tiene_deposito depositos tipo_inmueble id_arrendatario id_revision_recibo id_acta_revision_desocupacion id_acta_recibo fecha_recibo aseguradora',
   'jet_cct_inventario' => $inventoryCols,
   'jet_cct_revision_recibo' => $base . ' habitaciones banos detalle_espacios resultado_revision ' . implode(' ', $sectionCols) . ' ' . implode(' ', $obsCols),
@@ -351,7 +351,7 @@ try {
 } catch (DomainException $error) {
   $assert(str_contains($error->getMessage(), 'el máximo por caso'), $error->getMessage());
 }
-$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, id_contrato, reportes) VALUES (952, '952', 'Entrega de inmuebles', 'Nuevo', '801', '0'), (953, '953', 'Reparaciones necesarias', 'Nuevo', '801', '0')");
+$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, id_contrato, reportes) VALUES (952, '952', 'Entrega de inmuebles', 'Nuevo', '801', '0'), (953, '953', 'Solicitud de documentos', 'Nuevo', '801', '0'), (954, '954', 'Reparaciones necesarias', 'Nuevo', '801', '3')");
 $delivery = $call('manualChargeContext', 952);
 $deliveryPanel = $call('renderManualChargePanel', $delivery, false);
 $assert($delivery['kind'] === 'entrega' && str_contains($deliveryPanel, '<option value="Entrega" selected>') && str_contains($deliveryPanel, '<input type="hidden" name="cobro" value="transporte">') && !str_contains($deliveryPanel, 'value="servicio_transporte"') && !str_contains($deliveryPanel, 'name="servicio"'), 'En entrega el cobro manual es solo de transporte (tipos Entrega y Revisión antes de la ocupación).');
@@ -367,9 +367,44 @@ $deliveryCharge = $db->getRow('SELECT * FROM wp_jet_cct_reportes_administrativos
 $assert((int) $deliveryCharge['valor'] === 8000 && (int) $deliveryCharge['valor_revision'] === 0, 'Solo transporte en un caso de entrega.');
 try {
   $call('manualChargeContext', 953);
-  $assert(false, 'Solo entrega y recibo.');
+  $assert(false, 'Solo mantenimiento, entrega y recibo.');
 } catch (DomainException $error) {
   $assert(str_contains($error->getMessage(), 'entrega o de recibo'), $error->getMessage());
+}
+
+// 10. Mantenimiento: solo el transporte de una visita que no atendieron, a nombre del funcionario que fue. El cobro de la
+// cotización y el contador del caso no gastan el máximo de 2.
+$pdo->exec("INSERT INTO wp_jet_cct_funcionarios (_ID, id_empleado, nombre, correo, celular) VALUES (8, '3100', 'Técnico Visita', 'tecnico@example.invalid', '3002223344')");
+$pdo->exec("UPDATE wp_jet_cct_tickets SET id_empleado = '3100', estado_administrativo = 'Nuevo' WHERE _ID = 954");
+$pdo->exec("INSERT INTO wp_jet_cct_reportes_administrativos (cct_status, id_ticket, categoria, valor, transporte) VALUES ('publish', '954', 'Revision correctiva', '38933', '8000')");
+$maintenance = $call('manualChargeContext', 954);
+$maintenancePanel = $call('renderManualChargePanel', $maintenance, false);
+$assert($maintenance['kind'] === 'mantenimiento' && $maintenance['report_count'] === 0 && str_contains($maintenancePanel, 'transporte por visita: 0 de 2') && str_contains($maintenancePanel, '<input type="hidden" name="cobro" value="transporte">') && !str_contains($maintenancePanel, 'name="servicio"') && str_contains($maintenancePanel, '<option value="3100" selected>Técnico Visita</option>') && str_contains($maintenancePanel, '<option value="Revision correctiva" selected>'), 'Formulario de mantenimiento: solo transporte y el funcionario del caso.');
+$visitPost = ['cobro' => 'transporte', 'transporte' => '8.000', 'categoria' => 'Revision correctiva', 'descripcion' => 'Nadie abrió', 'funcionario_visita' => '3100'];
+foreach ([['cobro' => 'servicio_transporte', 'servicio' => '50000'], ['funcionario_visita' => ''], ['funcionario_visita' => '99999'], ['descripcion' => ''], ['transporte' => '0']] as $bad) {
+  $_POST = array_replace($visitPost, $bad);
+  try {
+    $call('manualChargeCreate', $maintenance);
+  } catch (DomainException) {
+    continue;
+  }
+  $assert(false, 'Debe rechazar: ' . json_encode($bad));
+}
+$_POST = $visitPost;
+$visit = $call('manualChargeCreate', $maintenance);
+$visitRow = $db->getRow('SELECT * FROM wp_jet_cct_reportes_administrativos WHERE _ID = ?', [(int) $visit['report_id']]);
+$assert((int) $visitRow['valor'] === 8000 && (int) $visitRow['transporte'] === 8000 && (int) $visitRow['valor_revision'] === 0 && $visitRow['id_empleado'] === '3100' && $visitRow['creador'] === 'Técnico Visita' && $visitRow['cct_author_id'] === '2706' && $visitRow['fue_pagado'] === 'No', 'El transporte queda a nombre de quien fue y la autoría de quien lo registra: ' . json_encode($visitRow));
+$visitTicket = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 954');
+$assert($visitTicket['estado'] === 'Nuevo' && $visitTicket['estado_administrativo'] === 'Nuevo' && $visitTicket['reportes'] === '4', 'No cambia el estado del caso.');
+$assert(str_contains((string) $db->getVar("SELECT respuesta FROM wp_jet_cct_historial_del_ticket WHERE id_ticket = '954' ORDER BY _ID DESC LIMIT 1"), 'a nombre de Técnico Visita'), 'El historial dice quién fue.');
+$call('manualChargeCreate', $call('manualChargeContext', 954));
+$full = $call('manualChargeContext', 954);
+$assert($full['report_count'] === 2 && !str_contains($call('renderManualChargePanel', $full, false), 'data-manual-charge-form'), 'Con 2 visitas no ofrece otra.');
+try {
+  $call('manualChargeCreate', $full);
+  $assert(false, 'Bloquea la tercera visita.');
+} catch (DomainException $error) {
+  $assert(str_contains($error->getMessage(), '2 reportes de transporte por visita'), $error->getMessage());
 }
 
 // WhatsApp interno: firma Nombre - Cargo - Cel. (sin indicativo ni correo).
@@ -380,7 +415,7 @@ $assert((new ReflectionMethod($app, 'internalWhatsAppSignature'))->invoke(null, 
 // Para tests/receipt-form-check.cjs: el HTML de los dos formularios.
 if (getenv('RECEIPT_EMIT_FORMS') === '1') {
   ob_start();
-  echo json_encode(['review' => $form, 'act' => $actForm, 'insurer' => $insurerPanel, 'charge' => $chargePanel], JSON_UNESCAPED_UNICODE);
+  echo json_encode(['review' => $form, 'act' => $actForm, 'insurer' => $insurerPanel, 'charge' => $chargePanel, 'visit' => $maintenancePanel], JSON_UNESCAPED_UNICODE);
   exit;
 }
 echo "receipt-check: OK\n";

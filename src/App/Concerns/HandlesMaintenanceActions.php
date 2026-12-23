@@ -2076,7 +2076,9 @@ trait HandlesMaintenanceActions
     $tipo = trim((string) ($quoteData['tipo_mantenimiento'] ?? 'Correctiva'));
     $isPreventive = stripos($tipo, 'prevent') !== false;
     $reportCategory = $isPreventive ? 'Revision preventiva' : 'Revision correctiva';
-    $where = ['TRIM(COALESCE(`id_ticket`, "")) = ?'];
+    // El transporte de una visita que no atendieron es otro cobro: ni reemplaza al de la cotización ni se sobrescribe.
+    $notVisit = 'NOT ' . \SCM\Modules\AdministrativeReports\AdministrativeReportsService::transportOnlySql();
+    $where = ['TRIM(COALESCE(`id_ticket`, "")) = ?', $notVisit];
     $params = [$ticketRef];
     if ($revisionId !== '') {
       $column = $isPreventive ? 'id_revision_preventiva' : 'id_revision_correctiva';
@@ -2088,7 +2090,7 @@ trait HandlesMaintenanceActions
     // modifica el existente (puede estar exportado o pagado).
     if ($isPreventive) {
       $previousCharge = $existingReportId > 0 ? $existingReportId : (int) $this->db->getVar(
-        "SELECT `_ID` FROM `{$table}` WHERE TRIM(COALESCE(`id_ticket`, '')) = ? AND LOWER(TRIM(COALESCE(`categoria`, ''))) = 'revision preventiva' LIMIT 1",
+        "SELECT `_ID` FROM `{$table}` WHERE TRIM(COALESCE(`id_ticket`, '')) = ? AND LOWER(TRIM(COALESCE(`categoria`, ''))) = 'revision preventiva' AND {$notVisit} LIMIT 1",
         [$ticketRef]
       );
       if ($previousCharge > 0) {
@@ -5173,22 +5175,27 @@ trait HandlesMaintenanceActions
    */
   private function caseExecutorApplies(array $ticket): bool
   {
-    $normalize = static fn(string $value): string => strtr(
-      mb_strtolower(trim($value), 'UTF-8'),
-      ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u']
-    );
-    $tema = $normalize((string) ($ticket['tema_ayuda'] ?? ''));
-    if (
-      $normalize((string) ($ticket['departamento'] ?? '')) === 'mantenimiento'
-      || in_array($tema, \SCM\Repositories\TicketsRepository::MAINTENANCE_TOPICS, true)
-      || str_contains($tema, 'reparacion')
-      || str_contains($tema, 'mantenimiento')
-    ) {
+    if ($this->caseIsMaintenance($ticket)) {
       return true;
     }
     $isPreventiva = trim((string) ($ticket['id_revision_preventiva'] ?? '')) !== ''
-      || str_contains($normalize($tema . ' ' . (string) ($ticket['asunto'] ?? '') . ' ' . (string) ($ticket['descripcion'] ?? '')), 'preventiva');
+      || str_contains(self::normalizeCaseText((string) ($ticket['tema_ayuda'] ?? '') . ' ' . (string) ($ticket['asunto'] ?? '') . ' ' . (string) ($ticket['descripcion'] ?? '')), 'preventiva');
     return $isPreventiva && $this->caseHasMaintenanceQuote((int) ($ticket['_ID'] ?? 0));
+  }
+
+  private static function normalizeCaseText(string $value): string
+  {
+    return strtr(mb_strtolower(trim($value), 'UTF-8'), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u']);
+  }
+
+  /** Caso de mantenimiento por departamento o tema, como la pestaña Mantenimiento. @param array<string,mixed> $ticket */
+  private function caseIsMaintenance(array $ticket): bool
+  {
+    $tema = self::normalizeCaseText((string) ($ticket['tema_ayuda'] ?? ''));
+    return self::normalizeCaseText((string) ($ticket['departamento'] ?? '')) === 'mantenimiento'
+      || in_array($tema, \SCM\Repositories\TicketsRepository::MAINTENANCE_TOPICS, true)
+      || str_contains($tema, 'reparacion')
+      || str_contains($tema, 'mantenimiento');
   }
 
   public function ajax_handler_edit_case_data(): void

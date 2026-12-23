@@ -94,6 +94,15 @@ final class AdministrativeReportsService
     return 0;
   }
 
+  /**
+   * Condición SQL de los reportes que son solo transporte (una visita que no atendieron): no son el cobro de la revisión
+   * ni de la cotización, así que no cuentan como tal ni se modifican al crear una cotización.
+   */
+  public static function transportOnlySql(): string
+  {
+    return '((COALESCE(`transporte`, 0) + 0) > 0 AND (COALESCE(`valor`, 0) + 0) = (COALESCE(`transporte`, 0) + 0))';
+  }
+
   public static function isYes(mixed $value): bool
   {
     return strcasecmp(trim((string) $value), 'Si') === 0;
