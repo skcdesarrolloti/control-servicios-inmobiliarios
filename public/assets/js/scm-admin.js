@@ -11710,19 +11710,18 @@
             );
           }
         }
-        // Entrega y recibo: cobro manual de servicio y/o transporte (máximo 2 reportes por caso), solo con el caso abierto y si
-        // el servicio no se ha cobrado; recibido con la aseguradora, también con servicio cobrado y cerrado; y si el servicio
-        // se cobró con transporte 0, solo ese transporte (data-cobro-manual).
+        // Entrega y recibo: cobro manual de servicio y/o transporte (máximo 2 reportes por caso). Con el servicio ya cobrado o el
+        // caso cerrado sale solo para transporte; recibido con la aseguradora, también para servicio (data-cobro-manual).
         // Mantenimiento y preventiva: el transporte de una visita que no atendieron o el servicio de una correctiva sin cotización,
         // también con el caso cerrado.
         var isDeliveryCharge = isEntregaCase(btn) || isReciboCase(btn);
         var isVisitCharge = !isDeliveryCharge && (isMaintenanceForActions || isPreventivaCase(btn));
         var chargeState = String(btn.dataset.cobroManual || "");
-        var offersDeliveryCharge = isDeliveryCharge && chargeState !== "cobrado" && (statusBucket !== "cerrados" || chargeState === "aseguradora" || chargeState === "transporte");
-        if (!isPublicPqr && (isVisitCharge || offersDeliveryCharge) && canUseDashboardAction("admin_report_manage")) {
+        var onlyTransport = isEntregaCase(btn) || chargeState === "cobrado" || chargeState === "transporte" || (statusBucket === "cerrados" && chargeState !== "aseguradora");
+        if (!isPublicPqr && (isVisitCharge || isDeliveryCharge) && canUseDashboardAction("admin_report_manage")) {
           complementaryActionButtons.push(
             '<button type="button" class="scm-case-work-btn" data-scm-open-manual-charge><span class="material-symbols-outlined scm-btn-icon">request_quote</span><div class="scm-btn-text"><span class="scm-btn-label">Cobro manual</span>' +
-              '<span class="scm-btn-sub">' + (isVisitCharge ? (hasCorrectiveReview && !cotizacionId ? "Servicio sin cotización o transporte por visita" : "Transporte por visita no atendida") : chargeState === "transporte" ? "Solo el transporte que faltó" : isEntregaCase(btn) ? "Transporte" : "Servicio y/o transporte") + ' · reporte administrativo</span></div></button>',
+              '<span class="scm-btn-sub">' + (isVisitCharge ? (hasCorrectiveReview && !cotizacionId ? "Servicio sin cotización o transporte por visita" : "Transporte por visita no atendida") : chargeState === "transporte" ? "Solo el transporte que faltó" : onlyTransport ? "Transporte de una visita" : "Servicio y/o transporte") + ' · reporte administrativo</span></div></button>',
           );
         }
         if (!isPublicPqr && (cotizacionUrl || cotizacionId)) {          if (canUseDashboardAction("quote_manage")) {

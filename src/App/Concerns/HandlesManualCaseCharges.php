@@ -19,8 +19,9 @@ use SCM\Support\SchemaInspector;
  * crear otro. El valor del servicio sugerido es la tarifa del caso (doble si es amoblado, de 2 pisos o más o de más de 3
  * habitaciones) y el transporte el configurado; ambos se pueden cambiar. Ver docs/cobro-manual-entrega-recibo.md.
  *
- * En entrega y recibo no se ofrece si el servicio del caso ya se cobró, salvo que se haya recibido con la aseguradora. Si se
- * cobró con transporte 0, ofrece solo ese transporte, también con el caso cerrado y sin gastar el máximo de 2.
+ * En entrega y recibo, con el servicio ya cobrado, el caso cerrado o el máximo de 2 gastado, cobra solo transporte (el que
+ * quedó en 0 en un reporte o el de otra visita), a nombre del funcionario que fue: hasta 2 por caso, sin sumar al contador.
+ * Lo recibido con la aseguradora también deja cobrar servicio con el caso cerrado.
  *
  * En los casos de mantenimiento y de preventiva cobra solo el transporte de una visita que no atendieron, a nombre del funcionario que
  * fue; el máximo son 2 de esos reportes por caso (el cobro de la cotización no cuenta). Si el caso tiene revisión
@@ -29,7 +30,7 @@ use SCM\Support\SchemaInspector;
 trait HandlesManualCaseCharges
 {
   private static int $manualChargeMaxReports = 2;
-  private static string $manualChargeServiceDone = 'El servicio de este caso ya se cobró, con su transporte: no se crea otro cobro manual.';
+  private static string $manualChargeServiceDone = 'El servicio de este caso ya se cobró o cambió su cobro: cierra esta ventana y abre otra vez el Cobro manual.';
 
   public function ajax_handler_case_manual_charge(): void
   {
@@ -87,7 +88,12 @@ trait HandlesManualCaseCharges
     $reports = $this->manualChargeReports($ticketId);
     $state = $kind === 'mantenimiento' ? '' : $this->manualChargeCaseState($context, $reports);
     $missing = $state === 'transporte' ? AdministrativeReportsService::reportsWithoutTransport($reports)[0] : [];
-    return $context + ['charge_state' => $state, 'missing_transport' => $missing, 'kind' => $kind, 'reports' => $reports, 'report_count' => $kind === 'mantenimiento' ? $this->visitReportCount($ticketId) : (int) ($context['ticket']['reportes'] ?? 0), 'closed' => $this->adminDueStatusBucket($ticket) === 'cerrados'];
+    $closed = $this->adminDueStatusBucket($ticket) === 'cerrados';
+    $visits = $this->visitReportCount($ticketId);
+    $count = $kind === 'mantenimiento' ? $visits : (int) ($context['ticket']['reportes'] ?? 0);
+    // Entrega y recibo: ya no se cobra servicio a mano, pero sí el transporte de una visita.
+    $onlyTransport = $kind !== 'mantenimiento' && (in_array($state, ['cobrado', 'transporte'], true) || $count >= self::$manualChargeMaxReports || ($closed && $state !== 'aseguradora'));
+    return $context + ['charge_state' => $state, 'only_transport' => $onlyTransport, 'missing_transport' => $missing, 'kind' => $kind, 'reports' => $reports, 'report_count' => $count, 'visit_count' => $visits, 'closed' => $closed];
   }
 
   /** Reportes administrativos publicados del caso. @return list<array<string,mixed>> */
@@ -161,7 +167,9 @@ trait HandlesManualCaseCharges
     $visit = $context['kind'] === 'mantenimiento';
     $serviceReview = (array) ($context['service_review'] ?? []);
     $missing = (array) ($context['missing_transport'] ?? []); // reporte con servicio y transporte 0
-    $full = $count >= self::$manualChargeMaxReports;
+    $extra = !empty($context['only_transport']); // entrega y recibo: solo el transporte de una visita
+    $visits = (int) ($context['visit_count'] ?? 0);
+    $full = ($extra ? $visits : $count) >= self::$manualChargeMaxReports;
     $list = '';
     foreach ($context['reports'] as $report) {
       $date = (int) ($report['fecha'] ?? 0) > 0 ? date('d/m/Y', (int) $report['fecha']) : substr((string) ($report['cct_created'] ?? ''), 0, 10);
@@ -169,17 +177,11 @@ trait HandlesManualCaseCharges
         . $h($money((int) ($report['valor'] ?? 0))) . ((int) ($report['transporte'] ?? 0) > 0 ? ' (transporte ' . $h($money((int) $report['transporte'])) . ')' : '')
         . ' · ' . $h($date) . ($report['creador'] ? ' · ' . $h($report['creador']) : '') . '</span></li>';
     }
-    $existing = '<div class="scm-svc-look"><fieldset class="scm-prev-block"><legend>Reportes del caso (' . ($visit ? 'transporte por visita: ' : '') . $count . ' de ' . self::$manualChargeMaxReports . ')</legend>'
+    $existing = '<div class="scm-svc-look"><fieldset class="scm-prev-block"><legend>Reportes del caso (' . ($visit || $extra ? 'transporte por visita: ' : '') . ($extra ? $visits : $count) . ' de ' . self::$manualChargeMaxReports . ')</legend>'
       . ($list !== '' ? '<ul class="scm-charge-reports">' . $list . '</ul>' : '<p class="scm-prev-muted">Este caso aún no tiene reportes administrativos.</p>') . '</fieldset></div>';
     $wrap = static fn(string $inner, bool $message = false): string => '<div class="scm-acta scm-corrective-review scm-preventive-review scm-delivery-act">' . $inner . ($message ? '<span data-corrective-review-message aria-live="polite"></span>' : '') . '</div>';
-    if (self::manualChargeBlockedByClosing($context)) {
-      return $wrap(($created ? '' : '<p class="scm-prev-warning">El caso está cerrado: ya no se puede crear un cobro manual.</p>') . $existing, true);
-    }
-    if (!$full && ($context['charge_state'] ?? '') === 'cobrado') {
-      return $wrap(($created ? '' : '<p class="scm-prev-warning">' . $h(self::$manualChargeServiceDone) . '</p>') . $existing, true);
-    }
     if ($full && !$serviceReview && !$missing) {
-      return $wrap(($created ? '' : '<p class="scm-prev-warning">Este caso ya tiene ' . $count . ' reportes ' . ($visit ? 'de transporte por visita' : 'administrativos') . ', el máximo por caso: no se puede crear otro cobro.</p>') . $existing, true);
+      return $wrap(($created ? '' : '<p class="scm-prev-warning">Este caso ya tiene ' . ($extra ? $visits : $count) . ' reportes ' . ($visit || $extra ? 'de transporte por visita' : 'administrativos') . ', el máximo por caso: no se puede crear otro cobro.</p>') . $existing, true);
     }
     $amounts = $this->deliveryActAmounts($context, false);
     // La tarifa de mantenimiento es la misma que cobra la cotización.
@@ -195,11 +197,12 @@ trait HandlesManualCaseCharges
     $choice = static fn(string $value, string $label, bool $checked): string => '<label><input type="radio" name="cobro" value="' . $value . '" required' . ($checked ? ' checked' : '') . '><span>' . $label . '</span></label>';
     $field = static fn(string $name, string $label, int $value, string $when): string => '<label class="scm-delivery-field" data-charge-when="' . $when . '"><span>' . $h($label) . '</span><input type="text" inputmode="numeric" name="' . $name . '" data-charge-money value="' . $h(number_format($value, 0, ',', '.')) . '"></label>';
     $ticket = $context['ticket'];
-    $transportOnly = $missing || ($context['kind'] !== 'recibo' && !$serviceReview);
+    $transportOnly = $extra || ($context['kind'] !== 'recibo' && !$serviceReview);
     $staffField = '';
-    if ($visit || $missing) {
-      // Propone a quien hizo la revisión sin cotización, al del reporte sin transporte o al funcionario asignado al caso.
-      $assigned = trim((string) ($serviceReview['id_empleado'] ?? $missing['id_empleado'] ?? '')) ?: trim((string) ($ticket['id_empleado'] ?? ''));
+    if ($visit || $extra) {
+      // Propone a quien hizo la revisión sin cotización, al del reporte (el que quedó sin transporte o el último) o al asignado al caso.
+      $lastReport = $extra && $context['reports'] ? $context['reports'][array_key_last($context['reports'])] : [];
+      $assigned = trim((string) ($serviceReview['id_empleado'] ?? $missing['id_empleado'] ?? $lastReport['id_empleado'] ?? '')) ?: trim((string) ($ticket['id_empleado'] ?? ''));
       $options = '<option value="">Selecciona el funcionario</option>';
       foreach ($this->manualChargeStaff() as $id => $name) {
         $options .= '<option value="' . $h($id) . '"' . ((string) $id === $assigned ? ' selected' : '') . '>' . $h($name) . '</option>';
@@ -212,13 +215,15 @@ trait HandlesManualCaseCharges
       . (!empty($context['closed']) ? '<p class="scm-inv-hint">El caso está cerrado: el cobro se registra y el caso sigue cerrado.</p>' : '')
       . ($serviceReview ? '<p class="scm-inv-hint">El caso tiene la revisión correctiva #' . $h($serviceReview['_ID'] ?? '') . ' y no tiene cotización: si no la va a llevar (por ejemplo, le corresponde a administración), cobra aquí el servicio. Se cobra una sola vez.</p>' : '')
       . ($missing ? '<input type="hidden" name="reporte_sin_transporte" value="' . $h($missing['_ID']) . '">' : '')
-      . '<p class="scm-inv-hint">' . ($missing ? 'El servicio ya se cobró en el reporte #' . $h($missing['_ID']) . ', pero con transporte $0. Aquí se cobra solo ese transporte, a nombre del funcionario que hizo la visita.' : ($visit
+      . ($extra ? '<input type="hidden" name="transportes_cobrados" value="' . $visits . '">' : '')
+      . '<p class="scm-inv-hint">' . ($missing ? 'El servicio ya se cobró en el reporte #' . $h($missing['_ID']) . ', pero con transporte $0. Aquí se cobra solo ese transporte, a nombre del funcionario que hizo la visita.' : ($extra
+        ? 'Aquí se cobra solo el transporte de una visita, a nombre del funcionario que fue. Máximo ' . self::$manualChargeMaxReports . ' por caso (este lleva ' . $visits . '); los reportes con servicio no cuentan.' : ($visit
         ? ($serviceReview ? 'Solo transporte: para' : 'Para') . ' cuando el funcionario fue al inmueble y no lo atendieron: el reporte de transporte queda a su nombre. Máximo ' . self::$manualChargeMaxReports . ' por caso (este lleva ' . $count . '); el cobro de la cotización no cuenta.'
-        : 'Crea un reporte administrativo para cobrar lo que el caso no cobró solo. Cuenta para el máximo de ' . self::$manualChargeMaxReports . ' reportes por caso (este lleva ' . $count . ').')) . '</p>'
+        : 'Crea un reporte administrativo para cobrar lo que el caso no cobró solo. Cuenta para el máximo de ' . self::$manualChargeMaxReports . ' reportes por caso (este lleva ' . $count . ').'))) . '</p>'
       . ($transportOnly
         // Entrega y mantenimiento: solo transporte (el servicio lo cobran el inventario, la revisión, el acta o la cotización).
         ? '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>Cobro de transporte</legend><input type="hidden" name="cobro" value="transporte">'
-          . ($missing ? '' : '<p class="scm-prev-muted">En los casos de ' . $h(!empty($context['preventive']) ? 'preventiva' : $context['kind']) . ' el cobro manual es solo de transporte.</p>')
+          . ($extra ? '' : '<p class="scm-prev-muted">En los casos de ' . $h(!empty($context['preventive']) ? 'preventiva' : $context['kind']) . ' el cobro manual es solo de transporte.</p>')
           . '<div class="scm-delivery-grid">' . $field('transporte', 'Valor del transporte', $transport, 'transporte') . '</div>'
           . '<p class="scm-prev-muted">Transporte configurado: ' . $h($money($transport)) . '. Puedes cambiarlo.</p>'
           . '<p class="scm-charge-total">Total del reporte: <strong data-charge-total>' . $h($money($transport)) . '</strong></p></fieldset>'
@@ -230,7 +235,7 @@ trait HandlesManualCaseCharges
           . '<p class="scm-prev-muted">Tarifa sugerida: ' . $h($money($amounts['servicio'])) . ($amounts['doble'] ? ' (doble: ' . $h(implode(', ', $amounts['motivos'])) . ')' : '') . ' · transporte ' . $h($money($transport)) . '. Puedes cambiarlos.</p>'
           . '<p class="scm-charge-total">Total del reporte: <strong data-charge-total>' . $h($money($amounts['servicio'] + $transport)) . '</strong></p></fieldset>')
       . '<div class="scm-delivery-grid">' . $staffField . '<label class="scm-delivery-field"><span>Tipo de reporte *</span><select name="categoria" required>' . $categories . '</select></label></div>'
-      . '<div class="scm-delivery-obs"><label class="scm-prev-observation"><span>Evidencia escrita: qué se hizo y por qué el cobro es manual *</span><textarea name="descripcion" rows="3" maxlength="2000" required placeholder="' . ($serviceReview ? 'Ej.: se hizo la revisión correctiva; la reparación le corresponde a administración, por eso no lleva cotización.' : ($missing ? 'Ej.: el funcionario fue al inmueble y el reporte quedó sin el transporte.' : ($visit ? 'Ej.: visita del 22/12 a las 10:00 a. m.; nadie abrió y el arrendatario no contestó.' : 'Ej.: visita adicional para recibir llaves; el recibo se hizo con la aseguradora.'))) . '"></textarea></label></div>'
+      . '<div class="scm-delivery-obs"><label class="scm-prev-observation"><span>Evidencia escrita: qué se hizo y por qué el cobro es manual *</span><textarea name="descripcion" rows="3" maxlength="2000" required placeholder="' . ($serviceReview ? 'Ej.: se hizo la revisión correctiva; la reparación le corresponde a administración, por eso no lleva cotización.' : ($missing ? 'Ej.: el funcionario fue al inmueble y el reporte quedó sin el transporte.' : ($visit || $extra ? 'Ej.: visita del 22/12 a las 10:00 a. m.; nadie abrió y el arrendatario no contestó.' : 'Ej.: visita adicional para recibir llaves; el recibo se hizo con la aseguradora.'))) . '"></textarea></label></div>'
       . '<div class="scm-acta-actions"><button type="submit" class="scm-acta-button">Crear reporte de cobro</button><span data-corrective-review-message aria-live="polite"></span></div></form>';
     return $wrap($form . $existing);
   }
@@ -238,24 +243,20 @@ trait HandlesManualCaseCharges
   /** @param array<string,mixed> $context @return array{message:string,report_id:string} */
   private function manualChargeCreate(array $context): array
   {
-    if (self::manualChargeBlockedByClosing($context)) {
-      throw new \DomainException('El caso está cerrado: ya no se puede crear un cobro manual.');
-    }
-    if (($context['charge_state'] ?? '') === 'cobrado' && (int) $context['report_count'] < self::$manualChargeMaxReports) {
-      throw new \DomainException(self::$manualChargeServiceDone);
-    }
     $mode = (string) ($_POST['cobro'] ?? '');
     if (!in_array($mode, ['servicio_transporte', 'servicio', 'transporte'], true)) {
       throw new \DomainException('Elige qué se cobra: servicio y transporte, solo servicio o solo transporte.');
     }
     $serviceReview = $mode !== 'transporte' ? (array) ($context['service_review'] ?? []) : [];
     $missing = (array) ($context['missing_transport'] ?? []);
-    if ($missing && $mode !== 'transporte') {
-      throw new \DomainException('El servicio de este caso ya se cobró: solo se puede cobrar el transporte que falta.');
+    $extra = !empty($context['only_transport']);
+    if ($extra && $mode !== 'transporte') {
+      throw new \DomainException('En este caso (servicio ya cobrado, caso cerrado o máximo de reportes) solo se puede cobrar transporte.');
     }
-    // El formulario dice de qué reporte es el transporte: enviarlo dos veces no cobra también el del otro reporte.
-    if ($missing && (int) (is_scalar($_POST['reporte_sin_transporte'] ?? null) ? $_POST['reporte_sin_transporte'] : 0) !== (int) $missing['_ID']) {
-      throw new \DomainException('El servicio de este caso ya se cobró o cambió su cobro: cierra esta ventana y abre otra vez el Cobro manual.');
+    // El formulario dice de qué reporte es el transporte y cuántos había: enviarlo dos veces no cobra dos.
+    $sent = static fn(string $key): int => is_numeric($_POST[$key] ?? null) ? (int) $_POST[$key] : -1;
+    if ($extra && ($sent('transportes_cobrados') !== (int) $context['visit_count'] || ($missing && $sent('reporte_sin_transporte') !== (int) $missing['_ID']))) {
+      throw new \DomainException(self::$manualChargeServiceDone);
     }
     if ($context['kind'] === 'mantenimiento' && $mode !== 'transporte' && !$serviceReview) {
       throw new \DomainException('El servicio solo se cobra a mano si el caso tiene revisión correctiva y no tiene cotización ni otro cobro del servicio.');
@@ -277,10 +278,10 @@ trait HandlesManualCaseCharges
     }
     $evidence = mb_substr(trim(str_replace("\0", '', (string) ($_POST['descripcion'] ?? ''))), 0, 2000, 'UTF-8');
     if ($evidence === '') throw new \DomainException('Escribe la evidencia: qué se hizo y por qué el cobro es manual.');
-    // Mantenimiento y transporte que faltó: el reporte (y su pago) es del funcionario que fue, no de quien lo registra.
+    // Mantenimiento y transporte de una visita: el reporte (y su pago) es del funcionario que fue, no de quien lo registra.
     $visitor = [];
     $visitorName = '';
-    if ($context['kind'] === 'mantenimiento' || $missing) {
+    if ($context['kind'] === 'mantenimiento' || $extra) {
       $visitorId = trim(is_scalar($_POST['funcionario_visita'] ?? null) ? (string) $_POST['funcionario_visita'] : '');
       $visitorName = $this->manualChargeStaff()[$visitorId] ?? '';
       if ($visitorName === '') throw new \DomainException('Elige el funcionario que hizo la ' . ($serviceReview ? 'revisión' : 'visita') . '.');
@@ -320,12 +321,6 @@ trait HandlesManualCaseCharges
     return ['message' => 'Reporte administrativo #' . $reportId . ' creado por ' . $this->format_cop_currency($service + $transport) . ' (' . $what . ')' . ($visitorName !== '' ? ' a nombre de ' . $visitorName : '') . '.', 'report_id' => (string) $reportId];
   }
 
-  /** Entrega y recibo cobran solo con el caso abierto; mantenimiento, preventiva, la aseguradora y el transporte que faltó, también cerrado. @param array<string,mixed> $context */
-  private static function manualChargeBlockedByClosing(array $context): bool
-  {
-    return !empty($context['closed']) && ($context['kind'] ?? '') !== 'mantenimiento' && !in_array($context['charge_state'] ?? '', ['aseguradora', 'transporte'], true);
-  }
-
   private static function caseChargeWhat(string $mode): string
   {
     return $mode === 'servicio_transporte' ? 'servicio y transporte' : ($mode === 'servicio' ? 'servicio' : 'transporte');
@@ -350,22 +345,24 @@ trait HandlesManualCaseCharges
     // El contador se lee dentro de la transacción: dos cobros a la vez no pasan del máximo.
     $reports = (int) $this->db->getVar("SELECT COALESCE(`reportes`, 0) FROM `{$tickets}` WHERE `_ID` = ? LIMIT 1", [$ticketId]);
     $visit = ($context['kind'] ?? '') === 'mantenimiento';
-    $used = $visit ? $this->visitReportCount($ticketId) : $reports;
+    $extra = $failOnMax && !empty($context['only_transport']) && $service === 0; // entrega y recibo: solo el transporte de una visita
+    $used = $visit || $extra ? $this->visitReportCount($ticketId) : $reports;
     // Cobro manual ($failOnMax): el estado se revisa otra vez aquí por si algo se cobró mientras el formulario estaba abierto.
     $rows = $failOnMax && !$visit ? $this->manualChargeReports($ticketId) : [];
     $state = $rows ? $this->manualChargeCaseState($context, $rows) : '';
     $missingId = (int) ($context['missing_transport']['_ID'] ?? 0);
-    $missing = $missingId > 0 && $state === 'transporte' && $service === 0 && (int) AdministrativeReportsService::reportsWithoutTransport($rows)[0]['_ID'] === $missingId;
+    $missing = $extra && $missingId > 0 && $state === 'transporte' && (int) AdministrativeReportsService::reportsWithoutTransport($rows)[0]['_ID'] === $missingId;
     if ($visit && $service > 0) {
       // El servicio sin cotización se cobra una vez y no gasta el máximo de visitas.
       if (!$this->unquotedServiceReview($ticketId, (array) ($context['reviews'] ?? []))) {
         throw new \DomainException('El caso ya tiene cotización u otro cobro del servicio: no se puede cobrar otra vez.');
       }
     } elseif (!$missing && $used >= self::$manualChargeMaxReports) {
-      if ($failOnMax) throw new \DomainException('Este caso ya tiene ' . $used . ' reportes ' . ($visit ? 'de transporte por visita' : 'administrativos') . ', el máximo por caso: no se puede crear otro cobro.');
+      if ($failOnMax) throw new \DomainException('Este caso ya tiene ' . $used . ' reportes ' . ($visit || $extra ? 'de transporte por visita' : 'administrativos') . ', el máximo por caso: no se puede crear otro cobro.');
       return 0;
     }
-    if (!$missing && in_array($state, ['cobrado', 'transporte'], true)) {
+    // Algo se cobró con el formulario abierto: el servicio, el transporte que faltaba u otra visita.
+    if ($extra ? ($used !== (int) $context['visit_count'] || ($missingId > 0) !== $missing) : in_array($state, ['cobrado', 'transporte'], true)) {
       throw new \DomainException(self::$manualChargeServiceDone);
     }
     $contractNumber = $first([$contract['contrato'] ?? '', $ticket['contrato'] ?? '']);
@@ -385,8 +382,8 @@ trait HandlesManualCaseCharges
     $reportId = (int) $this->db->lastInsertId();
     // Con el caso cerrado no se toca fecha_actualizacion: es la fecha de cierre para la encuesta de atención (CaseSurveys).
     $touch = empty($context['closed']) ? ['fecha_actualizacion' => $now] : [];
-    // El transporte que faltó no suma al contador: gastaría el cobro del acta que aún falta.
-    if ($update = $schema->filterTableData($tickets, ['reportes' => (string) ($reports + ($missing ? 0 : 1)), 'tuvo_reporte' => 'Si', 'cct_modified' => $nowSql] + $touch)) {
+    // El transporte de una visita no suma al contador: gastaría el cobro del acta que aún falta.
+    if ($update = $schema->filterTableData($tickets, ['reportes' => (string) ($reports + ($extra ? 0 : 1)), 'tuvo_reporte' => 'Si', 'cct_modified' => $nowSql] + $touch)) {
       $this->db->update($tickets, $update, ['_ID' => $ticketId]);
     }
     return $reportId;

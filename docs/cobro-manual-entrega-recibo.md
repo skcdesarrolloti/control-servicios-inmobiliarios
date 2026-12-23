@@ -7,18 +7,19 @@ editor del caso en `scm-admin.js`).
 
 - **Permiso:** `admin_report_manage` («Crear reportes y cobros manuales desde un caso», en *Reportes Administrativos*), el mismo del formulario
   de *Reportes administrativos*. Además el funcionario debe poder ver el caso.
-- **Entrega y recibo, solo con el caso abierto:** con el caso cerrado (estado o estado administrativo
-  Cerrado/Resuelto/Finalizado) el botón no sale y el servidor rechaza el cobro. **Mantenimiento y preventiva también se
-  cobran cerrados:** el caso sigue cerrado y no cambia su `fecha_actualizacion`, que es la que usa la encuesta de atención.
-- **Entrega y recibo, solo si el servicio no se ha cobrado:** con un reporte del caso que tenga servicio (inventario, revisión,
-  acta o cobro manual) el botón no sale (`data-cobro-manual = cobrado`) y el servidor lo rechaza, también si el servicio se
-  cobró con el formulario abierto.
-  **Si se cobró con transporte 0** (`data-cobro-manual = transporte`), sale solo para ese transporte, también con el caso
-  cerrado: un reporte de solo transporte por cada reporte que quedó en 0, a nombre del funcionario que hizo la visita (propone
-  el del reporte). No suma al contador `reportes`, para no gastar el cobro del acta que aún falte, y lleva el número del
-  reporte (`reporte_sin_transporte`) para que un envío repetido no cobre dos veces.
-  **Excepción: recibido con la aseguradora** (`recibido_con_aseguradora = Si`): se ofrece aunque haya servicio cobrado y el
-  caso esté cerrado, hasta el máximo de 2. Regla: `AdministrativeReportsService::manualChargeState()`.
+- **Entrega y recibo, el botón sale siempre** (con el permiso). Con el **servicio ya cobrado**, el caso **cerrado**
+  (estado o estado administrativo Cerrado/Resuelto/Finalizado) o los 2 reportes gastados, el formulario es **solo de
+  transporte** (`only_transport`) y el servidor rechaza el servicio:
+  - Si un reporte con servicio quedó con transporte 0, propone ese transporte (tipo y funcionario del reporte) y lo dice en la
+    descripción («que faltó en el reporte #…»). Si no, es el transporte de otra visita.
+  - Queda **a nombre del funcionario que hizo la visita**, máximo **2 de solo transporte por caso**. No suma al contador
+    `reportes`, para no gastar el cobro del acta que aún falte, y el caso cerrado no cambia su `fecha_actualizacion` (la usa
+    la encuesta de atención).
+  - El formulario lleva cuántos transportes había (`transportes_cobrados`) y el reporte sin transporte
+    (`reporte_sin_transporte`): un envío repetido no cobra dos veces.
+- **Recibido con la aseguradora** (`recibido_con_aseguradora = Si`): también deja cobrar servicio aunque haya servicio cobrado
+  y el caso esté cerrado, hasta los 2 reportes. Regla: `AdministrativeReportsService::manualChargeState()`.
+- **Mantenimiento y preventiva** también se cobran con el caso cerrado (ver abajo).
 - **Qué se cobra:** en los casos de **entrega, solo transporte** (el servicio lo cobran el inventario, la revisión y el
   acta; el servidor rechaza otro cobro). En los de **recibo**, servicio y transporte, solo servicio o solo transporte.
   El servicio sugerido es la tarifa del caso
@@ -28,7 +29,7 @@ editor del caso en `scm-admin.js`).
   `Revision antes de la desocupacion`.
 - **Evidencia escrita** obligatoria: queda en la descripción del reporte («cobro manual de …») y en el historial del caso.
 - **Máximo 2 reportes por caso**, como los del inventario, las revisiones y las actas: el cobro suma al contador
-  `reportes` del caso (y `tuvo_reporte = Si`); con 2 el formulario no sale y el servidor lo rechaza (el contador se lee
+  `reportes` del caso (y `tuvo_reporte = Si`); con 2 ya no se cobra servicio, solo transporte (el contador se lee
   dentro de la transacción).
 - El reporte lleva contrato, inmueble, arrendatario, sucursal, `id_contrato`, `id_inmueble` e `id_estudio_aseguradora`
   del caso, en estado Pendiente / no exportado / no pagado. No cambia el estado del caso.

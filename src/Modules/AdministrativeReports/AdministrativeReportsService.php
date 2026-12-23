@@ -104,9 +104,9 @@ final class AdministrativeReportsService
   }
 
   /**
-   * Cobro manual de un caso de entrega o de recibo: «cobrado» (servicio y transporte ya cobrados: no se ofrece),
-   * «transporte» (el servicio se cobró con transporte 0: solo se ofrece ese transporte, también con el caso cerrado),
-   * «aseguradora» (se recibió con la aseguradora: se ofrece aunque ya haya servicio y el caso esté cerrado, hasta el máximo)
+   * Cobro manual de un caso de entrega o de recibo: «cobrado» (servicio y transporte ya cobrados: solo se ofrece el
+   * transporte de otra visita), «transporte» (el servicio se cobró con transporte 0: se ofrece ese transporte),
+   * «aseguradora» (se recibió con la aseguradora: se ofrece todo aunque ya haya servicio y el caso esté cerrado, hasta el máximo)
    * o vacío. @param list<array<string,mixed>> $reports reportes publicados del caso
    */
   public static function manualChargeState(array $reports, bool $withInsurer, int $max = 2): string

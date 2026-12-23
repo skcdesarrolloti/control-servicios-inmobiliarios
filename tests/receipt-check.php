@@ -331,42 +331,7 @@ foreach ([['reportes' => '1'], ['reportes' => '2']] as $ticketState) {
   }
 }
 
-// 9. Cobro manual en casos de entrega y de recibo: solo con el caso abierto, sin servicio cobrado y máximo 2 reportes.
-$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, estado_administrativo, id_contrato, reportes) VALUES (940, '940', 'Recibo de inmuebles', 'Cerrado', 'Recibido', '801', '0'), (941, '941', 'Recibo de inmuebles', 'En proceso', 'En proceso', '801', '1'), (942, '942', 'Entrega de inmuebles', 'En proceso', 'En proceso', '801', '1'), (943, '943', 'Recibo de inmuebles', 'En proceso', 'En proceso', '801', '1')");
-$closedCase = $call('manualChargeContext', 940);
-$assert($closedCase['closed'] === true && str_contains($call('renderManualChargePanel', $closedCase, false), 'El caso está cerrado') && !str_contains($call('renderManualChargePanel', $closedCase, false), 'data-manual-charge-form'), 'Con el caso cerrado no ofrece el cobro.');
-try {
-  $call('manualChargeCreate', $closedCase);
-  $assert(false, 'Bloquea el cobro con el caso cerrado.');
-} catch (DomainException $error) {
-  $assert(str_contains($error->getMessage(), 'está cerrado'), $error->getMessage());
-}
-// Con el servicio ya cobrado no se ofrece; con solo transporte cobrado, sí.
-$pdo->exec("INSERT INTO wp_jet_cct_reportes_administrativos (cct_status, id_ticket, categoria, valor, transporte, valor_revision) VALUES ('publish', '941', 'Revision antes de la desocupacion', '64767', '8000', '56767'), ('publish', '942', 'Revision antes de la ocupacion', '64767', '8000', '56767'), ('publish', '943', 'Recibo', '8000', '8000', '0')");
-foreach ([941 => 'Recibo', 942 => 'Entrega'] as $chargedId => $category) {
-  $charged = $call('manualChargeContext', $chargedId);
-  $chargedPanel = $call('renderManualChargePanel', $charged, false);
-  $assert($charged['charge_state'] === 'cobrado' && str_contains($chargedPanel, 'ya se cobró') && !str_contains($chargedPanel, 'data-manual-charge-form'), 'Servicio cobrado: no ofrece el cobro manual (' . $category . ').');
-  foreach ([$charged, ['charge_state' => ''] + $charged] as $stale) { // también con el formulario abierto desde antes
-    $_POST = ['cobro' => 'transporte', 'transporte' => '8000', 'categoria' => $category, 'descripcion' => 'Otra visita'];
-    try {
-      $call('manualChargeCreate', $stale);
-    } catch (DomainException $error) {
-      $assert(str_contains($error->getMessage(), 'ya se cobró'), $error->getMessage());
-      continue;
-    }
-    $assert(false, 'Cobró a mano con el servicio cobrado.');
-  }
-}
-$assert(str_contains($call('renderManualChargePanel', $call('manualChargeContext', 943), false), 'data-manual-charge-form'), 'Con solo el transporte cobrado sí se ofrece.');
-// Servicio cobrado con transporte 0 en la revisión y el acta, caso cerrado y 2 reportes: ofrece solo cada transporte.
-$pdo->exec("INSERT INTO wp_jet_cct_funcionarios (_ID, id_empleado, nombre, correo, celular) VALUES (9, '3200', 'Técnico Recibo', 'recibo@example.invalid', '3002223355')");
-$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, estado_administrativo, id_contrato, reportes, fecha_actualizacion) VALUES (944, '944', 'Recibo de inmuebles', 'Cerrado', 'Recibido', '801', '2', '1700000000')");
-$pdo->exec("INSERT INTO wp_jet_cct_reportes_administrativos (_ID, cct_status, id_ticket, id_empleado, categoria, valor, transporte, valor_revision) VALUES (9001, 'publish', '944', '3200', 'Revision antes de la desocupacion', '56767', '0', '56767'), (9002, 'publish', '944', '3200', 'Recibo', '56767', '0', '56767')");
-$first = $call('manualChargeContext', 944);
-$missingPanel = $call('renderManualChargePanel', $first, false);
-$assert($first['charge_state'] === 'transporte' && str_contains($missingPanel, 'name="reporte_sin_transporte" value="9001"') && str_contains($missingPanel, '<input type="hidden" name="cobro" value="transporte">') && !str_contains($missingPanel, 'name="servicio"') && str_contains($missingPanel, '<option value="3200" selected>') && str_contains($missingPanel, '<option value="Revision antes de la desocupacion" selected>'), 'Ofrece solo el transporte que faltó.');
-$missingPost = ['cobro' => 'transporte', 'transporte' => '8.000', 'categoria' => 'Revision antes de la desocupacion', 'descripcion' => 'Fue al inmueble', 'funcionario_visita' => '3200', 'reporte_sin_transporte' => '9001'];
+// 9. Cobro manual en casos de entrega y de recibo: con el servicio cobrado, el caso cerrado o 2 reportes, solo transporte.
 $rejects = static function (array $context, array $post, string $label) use ($call, $assert): void {
   $_POST = $post;
   try {
@@ -376,6 +341,48 @@ $rejects = static function (array $context, array $post, string $label) use ($ca
   }
   $assert(false, $label);
 };
+$pdo->exec("INSERT INTO wp_jet_cct_funcionarios (_ID, id_empleado, nombre, correo, celular) VALUES (9, '3200', 'Técnico Recibo', 'recibo@example.invalid', '3002223355')");
+$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, estado_administrativo, id_contrato, reportes) VALUES (940, '940', 'Recibo de inmuebles', 'Cerrado', 'Recibido', '801', '0'), (941, '941', 'Recibo de inmuebles', 'En proceso', 'En proceso', '801', '1'), (942, '942', 'Entrega de inmuebles', 'En proceso', 'En proceso', '801', '1'), (943, '943', 'Recibo de inmuebles', 'En proceso', 'En proceso', '801', '1')");
+$visitPost = ['cobro' => 'transporte', 'transporte' => '8000', 'categoria' => 'Recibo', 'descripcion' => 'Otra visita', 'funcionario_visita' => '3200', 'transportes_cobrados' => '0'];
+$closedCase = $call('manualChargeContext', 940);
+$closedPanel = $call('renderManualChargePanel', $closedCase, false);
+$assert($closedCase['closed'] === true && $closedCase['only_transport'] === true && str_contains($closedPanel, 'El caso está cerrado') && str_contains($closedPanel, '<input type="hidden" name="cobro" value="transporte">') && !str_contains($closedPanel, 'name="servicio"'), 'Con el caso cerrado ofrece solo transporte.');
+$rejects($closedCase, ['cobro' => 'servicio', 'servicio' => '56767'] + $visitPost, 'Con el caso cerrado no cobra servicio.');
+// Con el servicio ya cobrado con su transporte (abierto o cerrado, con 1 o 2 reportes): hasta 2 transportes de otras visitas.
+$pdo->exec("INSERT INTO wp_jet_cct_reportes_administrativos (cct_status, id_ticket, id_empleado, categoria, valor, transporte, valor_revision) VALUES ('publish', '941', '3200', 'Revision antes de la desocupacion', '64767', '8000', '56767'), ('publish', '942', '3200', 'Revision antes de la ocupacion', '64767', '8000', '56767'), ('publish', '943', '3200', 'Recibo', '8000', '8000', '0')");
+$pdo->exec("UPDATE wp_jet_cct_tickets SET estado = 'Cerrado', estado_administrativo = 'Recibido', reportes = '2' WHERE _ID = 941");
+foreach ([941 => 'Recibo', 942 => 'Entrega'] as $chargedId => $category) {
+  $chargedPost = ['categoria' => $category] + $visitPost;
+  $before = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = ?', [$chargedId]);
+  $charged = $call('manualChargeContext', $chargedId);
+  $chargedPanel = $call('renderManualChargePanel', $charged, false);
+  $assert($charged['charge_state'] === 'cobrado' && str_contains($chargedPanel, 'name="transportes_cobrados" value="0"') && !str_contains($chargedPanel, 'name="servicio"') && str_contains($chargedPanel, '<option value="3200" selected>'), 'Servicio cobrado: ofrece solo transporte (' . $category . ').');
+  $rejects($charged, ['cobro' => 'servicio_transporte', 'servicio' => '56767'] + $chargedPost, 'No cobra otra vez el servicio.');
+  $rejects($charged, ['funcionario_visita' => ''] + $chargedPost, 'Pide el funcionario de la visita.');
+  // Formulario abierto antes de cobrarse el servicio.
+  $rejects(['charge_state' => '', 'only_transport' => false] + $charged, $chargedPost, 'Formulario viejo.');
+  $_POST = $chargedPost;
+  $visitRow = $db->getRow('SELECT * FROM wp_jet_cct_reportes_administrativos WHERE _ID = ?', [(int) $call('manualChargeCreate', $charged)['report_id']]);
+  $assert((int) $visitRow['valor'] === 8000 && (int) $visitRow['transporte'] === 8000 && (int) $visitRow['valor_revision'] === 0 && $visitRow['id_empleado'] === '3200' && $visitRow['categoria'] === $category, 'Transporte de otra visita: ' . json_encode($visitRow));
+  $rejects($charged, $chargedPost, 'El mismo envío dos veces no cobra dos.');
+  $again = $call('manualChargeContext', $chargedId);
+  $rejects($again, $chargedPost, 'Ni con el caso recargado.');
+  $_POST = ['transportes_cobrados' => '1'] + $chargedPost;
+  $call('manualChargeCreate', $again);
+  $capped = $call('manualChargeContext', $chargedId);
+  $assert(str_contains($call('renderManualChargePanel', $capped, false), 'el máximo por caso') && !str_contains($call('renderManualChargePanel', $capped, false), 'data-manual-charge-form'), 'Máximo 2 transportes a mano por caso.');
+  $rejects($capped, ['transportes_cobrados' => '2'] + $chargedPost, 'Bloquea el tercer transporte.');
+  $after = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = ?', [$chargedId]);
+  $assert($after['reportes'] === $before['reportes'] && $after['estado'] === $before['estado'] && $after['estado_administrativo'] === $before['estado_administrativo'], 'El caso no cambia ni gasta el máximo.');
+}
+$assert(str_contains($call('renderManualChargePanel', $call('manualChargeContext', 943), false), 'data-manual-charge-form'), 'Con solo el transporte cobrado sí se ofrece.');
+// Servicio cobrado con transporte 0 en la revisión y el acta, caso cerrado y 2 reportes: ofrece solo cada transporte.
+$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, estado_administrativo, id_contrato, reportes, fecha_actualizacion) VALUES (944, '944', 'Recibo de inmuebles', 'Cerrado', 'Recibido', '801', '2', '1700000000')");
+$pdo->exec("INSERT INTO wp_jet_cct_reportes_administrativos (_ID, cct_status, id_ticket, id_empleado, categoria, valor, transporte, valor_revision) VALUES (9001, 'publish', '944', '3200', 'Revision antes de la desocupacion', '56767', '0', '56767'), (9002, 'publish', '944', '3200', 'Recibo', '56767', '0', '56767')");
+$first = $call('manualChargeContext', 944);
+$missingPanel = $call('renderManualChargePanel', $first, false);
+$assert($first['charge_state'] === 'transporte' && str_contains($missingPanel, 'name="reporte_sin_transporte" value="9001"') && str_contains($missingPanel, '<input type="hidden" name="cobro" value="transporte">') && !str_contains($missingPanel, 'name="servicio"') && str_contains($missingPanel, '<option value="3200" selected>') && str_contains($missingPanel, '<option value="Revision antes de la desocupacion" selected>'), 'Ofrece solo el transporte que faltó.');
+$missingPost = ['cobro' => 'transporte', 'transporte' => '8.000', 'categoria' => 'Revision antes de la desocupacion', 'descripcion' => 'Fue al inmueble', 'funcionario_visita' => '3200', 'transportes_cobrados' => '0', 'reporte_sin_transporte' => '9001'];
 $rejects($first, ['cobro' => 'servicio_transporte', 'servicio' => '56767'] + $missingPost, 'No cobra otra vez el servicio.');
 $rejects($first, ['funcionario_visita' => ''] + $missingPost, 'Pide el funcionario de la visita.');
 $_POST = $missingPost;
@@ -385,7 +392,7 @@ $second = $call('manualChargeContext', 944);
 $rejects($first, $missingPost, 'El mismo envío dos veces no cobra dos.');
 $rejects($second, $missingPost, 'Ni con el caso recargado.');
 $assert((int) $second['missing_transport']['_ID'] === 9002, 'Queda el transporte del acta.');
-$_POST = ['reporte_sin_transporte' => '9002', 'categoria' => 'Recibo'] + $missingPost;
+$_POST = ['reporte_sin_transporte' => '9002', 'transportes_cobrados' => '1', 'categoria' => 'Recibo'] + $missingPost;
 $call('manualChargeCreate', $second);
 $covered = $call('manualChargeContext', 944);
 $assert($covered['charge_state'] === 'cobrado' && !str_contains($call('renderManualChargePanel', $covered, false), 'data-manual-charge-form'), 'Con los dos transportes ya no se ofrece.');
@@ -393,11 +400,11 @@ $coveredTicket = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 944')
 $assert($coveredTicket['estado'] === 'Cerrado' && $coveredTicket['estado_administrativo'] === 'Recibido' && $coveredTicket['reportes'] === '2' && $coveredTicket['fecha_actualizacion'] === '1700000000', 'El caso no cambia: ' . json_encode($coveredTicket));
 // Recibido con la aseguradora: se ofrece aunque el caso esté cerrado (y con servicio cobrado), hasta 2 reportes.
 $insurerCase = $call('manualChargeContext', 951);
-$assert($insurerCase['closed'] === true && $insurerCase['charge_state'] === 'aseguradora' && str_contains($call('renderManualChargePanel', $insurerCase, false), 'el máximo por caso'), 'Aseguradora con 2 reportes: en el máximo.');
-$assert(str_contains($call('renderManualChargePanel', ['report_count' => 1] + $insurerCase, false), 'data-manual-charge-form'), 'Aseguradora, caso cerrado y 1 reporte: ofrece el cobro.');
+$assert($insurerCase['closed'] === true && $insurerCase['charge_state'] === 'aseguradora' && $insurerCase['only_transport'] === true && !str_contains($call('renderManualChargePanel', $insurerCase, false), 'name="servicio"'), 'Aseguradora con 2 reportes: solo transporte.');
+$assert(str_contains($call('renderManualChargePanel', ['report_count' => 1, 'only_transport' => false] + $insurerCase, false), 'name="servicio"'), 'Aseguradora, caso cerrado y 1 reporte: ofrece el cobro.');
 $pdo->exec("UPDATE wp_jet_cct_tickets SET estado = 'En proceso', estado_administrativo = 'En proceso' WHERE _ID = 951");
 $capped = $call('manualChargeContext', 951);
-$assert($capped['kind'] === 'recibo' && str_contains($call('renderManualChargePanel', $capped, false), 'el máximo por caso') && !str_contains($call('renderManualChargePanel', $capped, false), 'data-manual-charge-form'), 'Con 2 reportes no ofrece el cobro.');
+$assert($capped['kind'] === 'recibo' && !str_contains($call('renderManualChargePanel', $capped, false), 'name="servicio"'), 'Con 2 reportes no ofrece el servicio.');
 $pdo->exec("UPDATE wp_jet_cct_tickets SET reportes = '1' WHERE _ID = 951");
 $chargeContext = $call('manualChargeContext', 951);
 $chargePanel = $call('renderManualChargePanel', $chargeContext, false);
@@ -416,9 +423,9 @@ $assert((int) $chargeRow['valor'] === 58000 && (int) $chargeRow['transporte'] ==
 $assert(str_contains((string) $db->getVar("SELECT respuesta FROM wp_jet_cct_historial_del_ticket WHERE id_ticket = '951' ORDER BY _ID DESC LIMIT 1"), 'Cobro manual: reporte administrativo #' . $charge['report_id']), 'Queda en el historial del caso.');
 try {
   $call('manualChargeCreate', $call('manualChargeContext', 951));
-  $assert(false, 'Bloquea el tercer reporte.');
+  $assert(false, 'Bloquea el tercer reporte con servicio.');
 } catch (DomainException $error) {
-  $assert(str_contains($error->getMessage(), 'el máximo por caso'), $error->getMessage());
+  $assert(str_contains($error->getMessage(), 'solo se puede cobrar transporte'), $error->getMessage());
 }
 $pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, id_contrato, reportes) VALUES (952, '952', 'Entrega de inmuebles', 'Nuevo', '801', '0'), (953, '953', 'Solicitud de documentos', 'Nuevo', '801', '0'), (954, '954', 'Reparaciones necesarias', 'Nuevo', '801', '3')");
 $delivery = $call('manualChargeContext', 952);
