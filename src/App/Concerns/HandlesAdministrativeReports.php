@@ -173,7 +173,8 @@ trait HandlesAdministrativeReports
     $this->adminReportsRequire('admin_report_payments', 'Tu cargo no tiene permiso para ver el consolidado de pagos.');
     try {
       $service = $this->adminReportsService();
-      $state = $this->adminReportsInput('state') === 'pagados' ? 'pagados' : 'no_pagados';
+      $state = $this->adminReportsInput('state');
+      $state = in_array($state, AdministrativeReportsService::CONSOLIDATED_STATES, true) ? $state : 'no_pagados';
       $data = $service->consolidated($state, $this->adminReportsFilters(['consecutivo', 'ticket', 'contrato', 'solicitud', 'inmueble', 'funcionario']), (int) ($_POST['page'] ?? 1));
       $this->jsonOk(['html' => (new AdministrativeReportsView())->consolidatedResults($data, $state, $service->backfillPending()), 'page' => $data['page']]);
     } catch (\Throwable $error) {

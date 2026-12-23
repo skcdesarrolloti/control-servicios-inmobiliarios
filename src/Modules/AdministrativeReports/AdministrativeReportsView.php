@@ -299,12 +299,17 @@ final class AdministrativeReportsView
       'Servicios (' . $s['servicio_count'] . ')' => self::money($s['servicio']),
       'Transportes (' . $s['transporte_count'] . ')' => self::money($s['transporte']),
       'Seleccionados' => ['0 · $0', 'selected'],
-    ]) . $this->states(['no_pagados' => ['No pagados', $data['counts']['no_pagados']], 'pagados' => ['Pagados', $data['counts']['pagados']]], $state);
+    ]) . $this->states([
+      'sin_cuenta' => ['Sin cuenta de cobro', $data['counts']['sin_cuenta']],
+      'no_pagados' => ['No pagados', $data['counts']['no_pagados']],
+      'pagados' => ['Pagados', $data['counts']['pagados']],
+    ], $state);
 
     $selectable = $state === 'no_pagados';
     $html .= '<div class="!sp-flex !sp-flex-wrap !sp-items-center !sp-gap-2 !sp-mb-3">'
       . ($selectable ? '<button type="button" class="' . UI::PRIMARY . '" data-ar-pay-reports disabled>' . UI::icon('check') . 'Marcar seleccionados como pagados</button>' : '')
-      . '<button type="button" class="' . UI::SECONDARY . '" data-ar-backfill data-pending="' . $backfillPending . '">' . UI::icon('refresh') . 'Completar contrato/solicitud/arrendatario' . ($backfillPending > 0 ? ' (' . $backfillPending . ')' : '') . '</button></div>';
+      . '<button type="button" class="' . UI::SECONDARY . '" data-ar-backfill data-pending="' . $backfillPending . '">' . UI::icon('refresh') . 'Completar contrato/solicitud/arrendatario' . ($backfillPending > 0 ? ' (' . $backfillPending . ')' : '') . '</button>'
+      . ($state === 'sin_cuenta' ? '<span class="!sp-text-[11px] !sp-text-service-muted">El funcionario aún no los ha puesto en una cuenta de cobro. Se pagan cuando estén en una.</span>' : '') . '</div>';
 
     $html .= '<div class="' . UI::CARD . '"><div class="!sp-overflow-x-auto"><table class="!sp-w-full !sp-border-collapse !sp-text-xs !sp-min-w-[1200px]" data-ar-table><thead class="!sp-bg-slate-50"><tr>'
       . ($selectable ? '<th class="' . self::TH . '"><input type="checkbox" data-ar-check-all aria-label="Seleccionar todos"></th>' : '');
@@ -328,7 +333,9 @@ final class AdministrativeReportsView
         . '<td class="' . self::TD . ' !sp-whitespace-nowrap !sp-font-bold">' . self::money((int) $item['total']) . '</td>'
         . '<td class="' . self::TD . '">' . ($selectable
           ? '<button type="button" class="' . UI::NAVY . '" data-ar-pay-report="' . (int) $item['id'] . '">Marcar pagado</button>'
-          : '<span class="' . self::BADGE . '!sp-bg-emerald-50 !sp-text-emerald-700">Pagado</span>') . '</td></tr>';
+          : ($state === 'sin_cuenta'
+            ? '<span class="' . self::BADGE . '!sp-bg-slate-100 !sp-text-slate-700">Sin cuenta</span>'
+            : '<span class="' . self::BADGE . '!sp-bg-emerald-50 !sp-text-emerald-700">Pagado</span>')) . '</td></tr>';
     }
     $html .= '</tbody></table></div>';
     if ((int) $data['pages'] > 1) {

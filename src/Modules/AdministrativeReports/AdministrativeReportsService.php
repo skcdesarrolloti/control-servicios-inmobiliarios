@@ -12,7 +12,7 @@ use SCM\Support\SchemaInspector;
  * Reportes administrativos ya aprobados (wp_jet_cct_reportes_administrativos) y cuentas de cobro
  * (wp_jet_cct_cuentas_cobro). Reemplaza el plugin "Reportes Administrativos SKC":
  * - Mis reportes: el funcionario ve sus reportes sin exportar, en cobro y pagados, y arma la cuenta de cobro.
- * - Consolidado: reportes exportados (en una cuenta de cobro) pendientes de pago o pagados.
+ * - Consolidado: reportes de todos los funcionarios: sin cuenta de cobro (solo para verlos), en cuenta por pagar y pagados.
  * - Cuentas de cobro: todas las cuentas; al pagar una se pagan sus reportes incluidos.
  * Los totales se calculan siempre aquí desde la base de datos, nunca con valores enviados por el navegador.
  */
@@ -20,6 +20,8 @@ final class AdministrativeReportsService
 {
   /** Estados de "Mis reportes". */
   public const OWN_STATES = ['no_exportados', 'en_cobro', 'pagados'];
+  /** Estados del consolidado: aún sin cuenta de cobro, en una cuenta por pagar y pagados. */
+  public const CONSOLIDATED_STATES = ['sin_cuenta', 'no_pagados', 'pagados'];
   public const PER_PAGE = 40;
   public const COMPANY_NAME = 'SOLUCIONES COMERCIALES Y CONSTRUCTIVAS S.A.S.';
   public const COMPANY_NIT = '900623242-4';
@@ -277,18 +279,18 @@ final class AdministrativeReportsService
   /** @return array<string,mixed> */
   public function consolidated(string $state, array $filters, int $page): array
   {
-    $state = $state === 'pagados' ? 'pagados' : 'no_pagados';
-    $result = ['items' => [], 'summary' => self::summarize([]), 'counts' => ['no_pagados' => 0, 'pagados' => 0], 'page' => 1, 'pages' => 1];
+    $state = in_array($state, self::CONSOLIDATED_STATES, true) ? $state : 'no_pagados';
+    $result = ['items' => [], 'summary' => self::summarize([]), 'counts' => array_fill_keys(self::CONSOLIDATED_STATES, 0), 'page' => 1, 'pages' => 1];
     if (!$this->available()) return $result;
 
     $table = $this->reportsTable();
     $rows = $this->db->getResults(
-      "SELECT r.*" . $this->staffNameSelect() . " FROM `{$table}` r" . $this->staffJoin('r') . " WHERE r.`exportado` = 'Si' ORDER BY r.`_ID` DESC"
+      "SELECT r.*" . $this->staffNameSelect() . " FROM `{$table}` r" . $this->staffJoin('r') . " WHERE r.`exportado` = 'Si' OR COALESCE(r.`fue_pagado`, '') <> 'Si' ORDER BY r.`_ID` DESC"
     );
     $items = [];
     foreach ($rows as $row) {
       $item = self::present($row);
-      $itemState = $item['pagado'] ? 'pagados' : 'no_pagados';
+      $itemState = $item['pagado'] ? 'pagados' : ($item['exportado'] ? 'no_pagados' : 'sin_cuenta');
       $result['counts'][$itemState]++;
       if ($itemState === $state && $this->matches($item, $filters)) $items[] = $item;
     }
@@ -302,14 +304,14 @@ final class AdministrativeReportsService
     return $result;
   }
 
-  /** Marca como pagados reportes exportados pendientes. @param array<int,int> $ids */
+  /** Marca como pagados reportes exportados pendientes; los que no están en una cuenta de cobro no se pagan. @param array<int,int> $ids */
   public function markReportsPaid(array $ids): int
   {
     $ids = self::cleanIds($ids);
     if (!$ids || !$this->available()) return 0;
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
     $stmt = $this->db->pdo()->prepare(
-      "UPDATE `{$this->reportsTable()}` SET `fue_pagado` = 'Si' WHERE `_ID` IN ({$placeholders}) AND COALESCE(`fue_pagado`, '') <> 'Si'"
+      "UPDATE `{$this->reportsTable()}` SET `fue_pagado` = 'Si' WHERE `_ID` IN ({$placeholders}) AND `exportado` = 'Si' AND COALESCE(`fue_pagado`, '') <> 'Si'"
     );
     $stmt->execute($ids);
     return $stmt->rowCount();

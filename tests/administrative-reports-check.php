@@ -101,6 +101,28 @@ $checks = [
     && Service::manualChargeState([['valor' => '8000', 'transporte' => '8000']], false) === '' && Service::manualChargeState([['valor' => '64767', 'transporte' => '8000']], false) === 'cobrado'
     && Service::manualChargeState([['valor' => '', 'valor_revision' => '56767']], false) === 'transporte' && Service::manualChargeState([['valor' => '56767', 'transporte' => '0'], ['valor' => '8000', 'transporte' => '8000']], false) === 'cobrado' && Service::manualChargeState([['valor' => '56767', 'transporte' => '0']], true) === 'aseguradora'
     && Service::manualChargeState([['valor' => '1'], ['valor' => '1']], true) === 'transporte' && Service::manualChargeState([['valor' => '3', 'transporte' => '1'], ['valor' => '3', 'transporte' => '1']], true) === 'cobrado',
+  'consolidated shows reports without an account, read only' => (static function () use ($view): bool {
+    $pdo = new PDO('sqlite::memory:');
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $table = 'wp_jet_cct_reportes_administrativos';
+    $columns = ['_ID', 'id_empleado', 'creador', 'categoria', 'valor', 'transporte', 'exportado', 'fue_pagado'];
+    $pdo->exec("CREATE TABLE {$table} (_ID INTEGER PRIMARY KEY, id_empleado, creador, categoria, valor, transporte, exportado, fue_pagado)");
+    $pdo->exec("INSERT INTO {$table} VALUES (1, '42', 'Ana', 'Recibo', '8000', '8000', 'No', 'No'), (2, '43', 'Luis', 'Entrega', '64767', '8000', NULL, NULL), (3, '42', 'Ana', 'Recibo', '100', '0', 'Si', 'No'), (4, '42', 'Ana', 'Recibo', '100', '0', 'Si', 'Si'), (5, '42', 'Ana', 'Recibo', '100', '0', 'No', 'Si')");
+    $db = new \SCM\Core\Database($pdo, 'wp_');
+    $service = new Service($db);
+    $schema = (new ReflectionProperty($service, 'schema'))->getValue($service);
+    (new ReflectionProperty($schema, 'tableExistsCache'))->setValue($schema, [$table => true, 'wp_jet_cct_funcionarios' => false]);
+    (new ReflectionProperty($schema, 'tableColumnsCache'))->setValue($schema, [$table => $columns]);
+    $data = $service->consolidated('sin_cuenta', [], 1);
+    $html = $view->consolidatedResults($data, 'sin_cuenta', 0);
+    $luis = $service->consolidated('sin_cuenta', ['funcionario' => '43'], 1);
+    $unpaid = $service->consolidated('no_pagados', [], 1);
+    return $data['counts'] === ['sin_cuenta' => 2, 'no_pagados' => 1, 'pagados' => 1] && array_column($data['items'], 'id') === [2, 1] && $data['summary']['total'] === 72767
+      && array_column($luis['items'], 'id') === [2] && array_column($unpaid['items'], 'id') === [3]
+      && str_contains($html, 'data-ar-state="sin_cuenta"') && str_contains($html, 'Sin cuenta</span>') && !str_contains($html, 'data-ar-pay-report') && !str_contains($html, 'data-ar-check')
+      && str_contains($view->consolidatedResults($unpaid, 'no_pagados', 0), 'data-ar-pay-report="3"')
+      && $service->markReportsPaid([1, 2, 3]) === 1;
+  })(),
   'cuenta totals come from the database, not the browser' => str_contains($service, "AND COALESCE(`exportado`, '') <> 'Si' AND COALESCE(`fue_pagado`, '') <> 'Si' FOR UPDATE") && !str_contains($handlers, "\$_POST['total_general']"),
   'reports are tied to the real employee id' => str_contains($handlers, 'Auth::employeeId()') && str_contains($service, "'cct_author_id' => \$actorEmployee"),
   'dashboard renders the panel and loads the script' => str_contains($dashboard, '$this->renderAdministrativeReportsPanel(') && str_contains($dashboard, 'assets/js/admin-administrative-reports.js'),
