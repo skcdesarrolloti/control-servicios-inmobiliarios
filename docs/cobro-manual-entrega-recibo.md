@@ -7,8 +7,9 @@ editor del caso en `scm-admin.js`).
 
 - **Permiso:** `admin_report_manage` («Crear reportes y cobros manuales desde un caso», en *Reportes Administrativos*), el mismo del formulario
   de *Reportes administrativos*. Además el funcionario debe poder ver el caso.
-- **Solo con el caso abierto:** con el caso cerrado (estado o estado administrativo Cerrado/Resuelto/Finalizado) el
-  botón no sale y el servidor rechaza el cobro.
+- **Entrega y recibo, solo con el caso abierto:** con el caso cerrado (estado o estado administrativo
+  Cerrado/Resuelto/Finalizado) el botón no sale y el servidor rechaza el cobro. **Mantenimiento y preventiva también se
+  cobran cerrados:** el caso sigue cerrado y no cambia su `fecha_actualizacion`, que es la que usa la encuesta de atención.
 - **Qué se cobra:** en los casos de **entrega, solo transporte** (el servicio lo cobran el inventario, la revisión y el
   acta; el servidor rechaza otro cobro). En los de **recibo**, servicio y transporte, solo servicio o solo transporte.
   El servicio sugerido es la tarifa del caso
@@ -27,7 +28,7 @@ editor del caso en `scm-admin.js`).
 
 En mantenimiento la revisión correctiva no cobra: el reporte (tarifa + transporte de ida y vuelta) se crea solo al guardar
 la **cotización**, y el de la preventiva al guardar la **revisión**. Si el funcionario fue y no lo atendieron no hay nada
-de eso, y el transporte se registra con *Cobro manual* en el caso (pestañas Mantenimiento y Preventiva, caso abierto, mismo permiso):
+de eso, y el transporte se registra con *Cobro manual* en el caso (pestañas Mantenimiento y Preventiva, caso abierto o cerrado, mismo permiso):
 
 - **Solo transporte**: propone `valor_transporte` × 2 y se puede cambiar. Tipo `Revision correctiva` o `Revision preventiva`
   (los que cuenta el costo-beneficio de mantenimiento); se propone el del caso.
@@ -41,7 +42,7 @@ de eso, y el transporte se registra con *Cobro manual* en el caso (pestañas Man
 ### Servicio de una correctiva sin cotización
 
 Cuando la reparación no lleva cotización (por ejemplo, le corresponde a administración), el servicio de la revisión nunca se
-cobraría. Si el caso abierto tiene revisión correctiva y no tiene cotización ni otro reporte con servicio, *Cobro manual*
+cobraría. Si el caso (abierto o cerrado) tiene revisión correctiva y no tiene cotización ni otro reporte con servicio, *Cobro manual*
 ofrece además **servicio y transporte** o **solo servicio**:
 
 - Propone la tarifa de mantenimiento (la misma de la cotización) y a quien hizo la revisión; el tipo es `Revision correctiva`.

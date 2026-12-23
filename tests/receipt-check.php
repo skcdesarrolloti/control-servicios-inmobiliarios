@@ -457,6 +457,20 @@ $pdo->exec("INSERT INTO wp_jet_cct_cotizacion_mantenimiento (id_ticket) VALUES (
 $quoted = $call('manualChargeContext', 957);
 $assert($quoted['service_review'] === [] && !str_contains($call('renderManualChargePanel', $quoted, false), 'name="servicio"'), 'Con cotización no ofrece el servicio.');
 
+// Mantenimiento cerrado: también se cobra; sigue cerrado y conserva su fecha de actualización (la usa la encuesta de atención).
+$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, estado_administrativo, id_contrato, reportes, id_empleado, fecha_actualizacion) VALUES (958, '958', 'Reparaciones necesarias', 'Cerrado', 'Finalizado', '801', '0', '3100', '1700000000')");
+$pdo->exec("INSERT INTO wp_jet_cct_revision_correctiva (_ID, id_ticket, id_empleado) VALUES (63, '958', '3100')");
+$closedMaintenance = $call('manualChargeContext', 958);
+$closedPanel = $call('renderManualChargePanel', $closedMaintenance, false);
+$assert($closedMaintenance['closed'] === true && str_contains($closedPanel, 'data-manual-charge-form') && str_contains($closedPanel, 'el caso sigue cerrado') && str_contains($closedPanel, 'name="servicio"'), 'Mantenimiento cerrado: ofrece el cobro.');
+$_POST = $servicePost;
+$call('manualChargeCreate', $closedMaintenance);
+$_POST = $visitPost;
+$call('manualChargeCreate', $call('manualChargeContext', 958));
+$closedTicket = $db->getRow('SELECT * FROM wp_jet_cct_tickets WHERE _ID = 958');
+$assert($closedTicket['estado'] === 'Cerrado' && $closedTicket['estado_administrativo'] === 'Finalizado' && (string) $closedTicket['fecha_actualizacion'] === '1700000000' && $closedTicket['reportes'] === '2', 'Sigue cerrado y con su fecha: ' . json_encode($closedTicket));
+$assert((int) $db->getVar("SELECT COUNT(*) FROM wp_jet_cct_reportes_administrativos WHERE id_ticket = '958'") === 2, 'Servicio y transporte del caso cerrado.');
+
 // WhatsApp interno: firma Nombre - Cargo - Cel. (sin indicativo ni correo).
 $sig = (new ReflectionMethod($app, 'internalWhatsAppSignature'))->invoke(null, ['name' => 'Royner Guardo', 'cargo' => 'Asistente de Desarrollo TI', 'phone' => '+57 301 523 2054', 'email' => 'x@example.test']);
 $assert($sig === 'Royner Guardo - Asistente de Desarrollo TI - Cel. 3015232054', 'Firma del WhatsApp interno: ' . $sig);

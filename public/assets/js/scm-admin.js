@@ -11711,9 +11711,10 @@
           }
         }
         // Entrega y recibo: cobro manual de servicio y/o transporte (máximo 2 reportes por caso), solo con el caso abierto.
-        // Mantenimiento y preventiva: el transporte de una visita que no atendieron o el servicio de una correctiva sin cotización.
+        // Mantenimiento y preventiva: el transporte de una visita que no atendieron o el servicio de una correctiva sin cotización,
+        // también con el caso cerrado.
         var isVisitCharge = isMaintenanceForActions || (isPreventivaCase(btn) && !isEntregaCase(btn) && !isReciboCase(btn));
-        if (!isPublicPqr && statusBucket !== "cerrados" && (isEntregaCase(btn) || isReciboCase(btn) || isVisitCharge) && canUseDashboardAction("admin_report_manage")) {
+        if (!isPublicPqr && (isVisitCharge || (statusBucket !== "cerrados" && (isEntregaCase(btn) || isReciboCase(btn)))) && canUseDashboardAction("admin_report_manage")) {
           complementaryActionButtons.push(
             '<button type="button" class="scm-case-work-btn" data-scm-open-manual-charge><span class="material-symbols-outlined scm-btn-icon">request_quote</span><div class="scm-btn-text"><span class="scm-btn-label">Cobro manual</span>' +
               '<span class="scm-btn-sub">' + (isVisitCharge ? (hasCorrectiveReview && !cotizacionId ? "Servicio sin cotización o transporte por visita" : "Transporte por visita no atendida") : isEntregaCase(btn) ? "Transporte" : "Servicio y/o transporte") + ' · reporte administrativo</span></div></button>',

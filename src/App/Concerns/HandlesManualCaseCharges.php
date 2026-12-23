@@ -152,7 +152,7 @@ trait HandlesManualCaseCharges
     $existing = '<div class="scm-svc-look"><fieldset class="scm-prev-block"><legend>Reportes del caso (' . ($visit ? 'transporte por visita: ' : '') . $count . ' de ' . self::$manualChargeMaxReports . ')</legend>'
       . ($list !== '' ? '<ul class="scm-charge-reports">' . $list . '</ul>' : '<p class="scm-prev-muted">Este caso aún no tiene reportes administrativos.</p>') . '</fieldset></div>';
     $wrap = static fn(string $inner, bool $message = false): string => '<div class="scm-acta scm-corrective-review scm-preventive-review scm-delivery-act">' . $inner . ($message ? '<span data-corrective-review-message aria-live="polite"></span>' : '') . '</div>';
-    if (!empty($context['closed'])) {
+    if (self::manualChargeBlockedByClosing($context)) {
       return $wrap(($created ? '' : '<p class="scm-prev-warning">El caso está cerrado: ya no se puede crear un cobro manual.</p>') . $existing, true);
     }
     if ($full && !$serviceReview) {
@@ -185,6 +185,7 @@ trait HandlesManualCaseCharges
     $form = '<form class="scm-svc-look scm-charge-form" data-manual-charge-form autocomplete="off" novalidate>'
       . '<input type="hidden" name="ticket_pk" value="' . $h((string) ($ticket['_ID'] ?? '')) . '">'
       . '<h3>Cobro manual del caso #' . $h(trim((string) ($ticket['id_ticket'] ?? '')) ?: (string) ($ticket['_ID'] ?? '')) . '</h3>'
+      . (!empty($context['closed']) ? '<p class="scm-inv-hint">El caso está cerrado: el cobro se registra y el caso sigue cerrado.</p>' : '')
       . ($serviceReview ? '<p class="scm-inv-hint">El caso tiene la revisión correctiva #' . $h($serviceReview['_ID'] ?? '') . ' y no tiene cotización: si no la va a llevar (por ejemplo, le corresponde a administración), cobra aquí el servicio. Se cobra una sola vez.</p>' : '')
       . '<p class="scm-inv-hint">' . ($visit
         ? ($serviceReview ? 'Solo transporte: para' : 'Para') . ' cuando el funcionario fue al inmueble y no lo atendieron: el reporte de transporte queda a su nombre. Máximo ' . self::$manualChargeMaxReports . ' por caso (este lleva ' . $count . '); el cobro de la cotización no cuenta.'
@@ -212,7 +213,7 @@ trait HandlesManualCaseCharges
   /** @param array<string,mixed> $context @return array{message:string,report_id:string} */
   private function manualChargeCreate(array $context): array
   {
-    if (!empty($context['closed'])) {
+    if (self::manualChargeBlockedByClosing($context)) {
       throw new \DomainException('El caso está cerrado: ya no se puede crear un cobro manual.');
     }
     $mode = (string) ($_POST['cobro'] ?? '');
@@ -283,6 +284,12 @@ trait HandlesManualCaseCharges
     return ['message' => 'Reporte administrativo #' . $reportId . ' creado por ' . $this->format_cop_currency($service + $transport) . ' (' . $what . ')' . ($visitorName !== '' ? ' a nombre de ' . $visitorName : '') . '.', 'report_id' => (string) $reportId];
   }
 
+  /** Entrega y recibo cobran solo con el caso abierto; mantenimiento y preventiva, también cerrado. @param array<string,mixed> $context */
+  private static function manualChargeBlockedByClosing(array $context): bool
+  {
+    return !empty($context['closed']) && ($context['kind'] ?? '') !== 'mantenimiento';
+  }
+
   private static function caseChargeWhat(string $mode): string
   {
     return $mode === 'servicio_transporte' ? 'servicio y transporte' : ($mode === 'servicio' ? 'servicio' : 'transporte');
@@ -332,7 +339,9 @@ trait HandlesManualCaseCharges
       'id_estudio_aseguradora' => $first([$ticket['id_estudio_aseguradora'] ?? '', $contract['id_estudio_aseguradora'] ?? '']),
     ]));
     $reportId = (int) $this->db->lastInsertId();
-    if ($update = $schema->filterTableData($tickets, ['reportes' => (string) ($reports + 1), 'tuvo_reporte' => 'Si', 'fecha_actualizacion' => $now, 'cct_modified' => $nowSql])) {
+    // Con el caso cerrado no se toca fecha_actualizacion: es la fecha de cierre para la encuesta de atención (CaseSurveys).
+    $touch = empty($context['closed']) ? ['fecha_actualizacion' => $now] : [];
+    if ($update = $schema->filterTableData($tickets, ['reportes' => (string) ($reports + 1), 'tuvo_reporte' => 'Si', 'cct_modified' => $nowSql] + $touch)) {
       $this->db->update($tickets, $update, ['_ID' => $ticketId]);
     }
     return $reportId;
