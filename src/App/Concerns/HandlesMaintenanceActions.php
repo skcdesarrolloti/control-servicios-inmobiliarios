@@ -5178,9 +5178,17 @@ trait HandlesMaintenanceActions
     if ($this->caseIsMaintenance($ticket)) {
       return true;
     }
-    $isPreventiva = trim((string) ($ticket['id_revision_preventiva'] ?? '')) !== ''
-      || str_contains(self::normalizeCaseText((string) ($ticket['tema_ayuda'] ?? '') . ' ' . (string) ($ticket['asunto'] ?? '') . ' ' . (string) ($ticket['descripcion'] ?? '')), 'preventiva');
-    return $isPreventiva && $this->caseHasMaintenanceQuote((int) ($ticket['_ID'] ?? 0));
+    return $this->caseIsPreventive($ticket) && $this->caseHasMaintenanceQuote((int) ($ticket['_ID'] ?? 0));
+  }
+
+  /** Caso de revisión preventiva por su revisión, su texto o los temas de la pestaña Preventiva. @param array<string,mixed> $ticket */
+  private function caseIsPreventive(array $ticket): bool
+  {
+    $tema = self::normalizeCaseText((string) ($ticket['tema_ayuda'] ?? ''));
+    $temas = (array) (\SCM\App\SuCasaControlServiciosInmobiliarios::configuredGenericTicketTabDefinitions()['preventiva']['temas'] ?? []);
+    return trim((string) ($ticket['id_revision_preventiva'] ?? '')) !== ''
+      || str_contains(self::normalizeCaseText($tema . ' ' . (string) ($ticket['asunto'] ?? '') . ' ' . (string) ($ticket['descripcion'] ?? '')), 'preventiva')
+      || ($tema !== '' && in_array($tema, array_map(static fn($item): string => self::normalizeCaseText((string) $item), $temas), true));
   }
 
   private static function normalizeCaseText(string $value): string

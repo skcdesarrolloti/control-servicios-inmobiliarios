@@ -407,6 +407,15 @@ try {
   $assert(str_contains($error->getMessage(), '2 reportes de transporte por visita'), $error->getMessage());
 }
 
+// Preventiva: el mismo cobro, con su tipo propuesto; no se toma como el cobro de la revisión preventiva.
+$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, id_contrato, reportes, id_empleado) VALUES (955, '955', 'Revisión preventiva', 'Nuevo', '801', '0', '3100')");
+$preventive = $call('manualChargeContext', 955);
+$preventivePanel = $call('renderManualChargePanel', $preventive, false);
+$assert(str_contains($preventivePanel, '<option value="Revision preventiva" selected>') && substr_count($preventivePanel, 'value="Revision correctiva" selected') === 0 && str_contains($preventivePanel, 'casos de preventiva el cobro') && str_contains($preventivePanel, 'name="funcionario_visita"'), 'Formulario de preventiva.');
+$_POST = array_replace($visitPost, ['categoria' => 'Revision preventiva']);
+$preventiveRow = $db->getRow('SELECT * FROM wp_jet_cct_reportes_administrativos WHERE _ID = ?', [(int) $call('manualChargeCreate', $preventive)['report_id']]);
+$assert((int) $preventiveRow['valor'] === 8000 && $preventiveRow['categoria'] === 'Revision preventiva' && $preventiveRow['id_empleado'] === '3100', 'Transporte de la visita preventiva: ' . json_encode($preventiveRow));
+
 // WhatsApp interno: firma Nombre - Cargo - Cel. (sin indicativo ni correo).
 $sig = (new ReflectionMethod($app, 'internalWhatsAppSignature'))->invoke(null, ['name' => 'Royner Guardo', 'cargo' => 'Asistente de Desarrollo TI', 'phone' => '+57 301 523 2054', 'email' => 'x@example.test']);
 $assert($sig === 'Royner Guardo - Asistente de Desarrollo TI - Cel. 3015232054', 'Firma del WhatsApp interno: ' . $sig);

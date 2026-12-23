@@ -19,7 +19,7 @@ use SCM\Support\SchemaInspector;
  * crear otro. El valor del servicio sugerido es la tarifa del caso (doble si es amoblado, de 2 pisos o más o de más de 3
  * habitaciones) y el transporte el configurado; ambos se pueden cambiar. Ver docs/cobro-manual-entrega-recibo.md.
  *
- * En los casos de mantenimiento cobra solo el transporte de una visita que no atendieron, a nombre del funcionario que
+ * En los casos de mantenimiento y de preventiva cobra solo el transporte de una visita que no atendieron, a nombre del funcionario que
  * fue; el máximo son 2 de esos reportes por caso (el cobro de la cotización no cuenta).
  */
 trait HandlesManualCaseCharges
@@ -72,11 +72,11 @@ trait HandlesManualCaseCharges
     } elseif (str_starts_with($topic, 'entrega de inmueble')) {
       $kind = 'entrega';
       $context = $this->deliveryActContext($ticketId);
-    } elseif ($this->caseIsMaintenance($ticket)) {
+    } elseif (($preventive = $this->caseIsPreventive($ticket)) || $this->caseIsMaintenance($ticket)) {
       $kind = 'mantenimiento';
-      $context = $this->correctiveReviewContext($ticketId);
+      $context = ['preventive' => $preventive] + $this->correctiveReviewContext($ticketId);
     } else {
-      throw new \DomainException('El cobro manual es para los casos de mantenimiento, de entrega o de recibo de inmuebles.');
+      throw new \DomainException('El cobro manual es para los casos de mantenimiento, de preventiva, de entrega o de recibo de inmuebles.');
     }
     $reportsTable = $this->db->table('jet_cct_reportes_administrativos');
     $reports = $this->table_exists($reportsTable)
@@ -141,9 +141,11 @@ trait HandlesManualCaseCharges
     }
     $amounts = $this->deliveryActAmounts(['inventory' => $context['inventory'] ?? [], 'property' => $context['property'] ?? []], false);
     $transport = InventoryBilling::transport($this->inventoryConfig());
+    // El tipo propuesto es el primero, salvo en los casos de preventiva.
+    $selectedCategory = !empty($context['preventive']) ? 'Revision preventiva' : self::manualChargeCategories((string) $context['kind'])[0];
     $categories = '';
-    foreach (self::manualChargeCategories((string) $context['kind']) as $i => $category) {
-      $categories .= '<option value="' . $h($category) . '"' . ($i === 0 ? ' selected' : '') . '>' . $h($category) . '</option>';
+    foreach (self::manualChargeCategories((string) $context['kind']) as $category) {
+      $categories .= '<option value="' . $h($category) . '"' . ($category === $selectedCategory ? ' selected' : '') . '>' . $h($category) . '</option>';
     }
     $choice = static fn(string $value, string $label, bool $checked): string => '<label><input type="radio" name="cobro" value="' . $value . '" required' . ($checked ? ' checked' : '') . '><span>' . $label . '</span></label>';
     $field = static fn(string $name, string $label, int $value, string $when): string => '<label class="scm-delivery-field" data-charge-when="' . $when . '"><span>' . $h($label) . '</span><input type="text" inputmode="numeric" name="' . $name . '" data-charge-money value="' . $h(number_format($value, 0, ',', '.')) . '"></label>';
@@ -168,7 +170,7 @@ trait HandlesManualCaseCharges
       . ($transportOnly
         // Entrega y mantenimiento: solo transporte (el servicio lo cobran el inventario, la revisión, el acta o la cotización).
         ? '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>Cobro de transporte</legend><input type="hidden" name="cobro" value="transporte">'
-          . '<p class="scm-prev-muted">En los casos de ' . $h($context['kind']) . ' el cobro manual es solo de transporte.</p>'
+          . '<p class="scm-prev-muted">En los casos de ' . $h(!empty($context['preventive']) ? 'preventiva' : $context['kind']) . ' el cobro manual es solo de transporte.</p>'
           . '<div class="scm-delivery-grid">' . $field('transporte', 'Valor del transporte', $transport, 'transporte') . '</div>'
           . '<p class="scm-prev-muted">Transporte configurado: ' . $h($money($transport)) . '. Puedes cambiarlo.</p>'
           . '<p class="scm-charge-total">Total del reporte: <strong data-charge-total>' . $h($money($transport)) . '</strong></p></fieldset>'
