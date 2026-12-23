@@ -11701,14 +11701,13 @@
             );
           }
         }
-        // Entrega y recibo: cobro manual de servicio y/o transporte (máximo 2 reportes por caso). Con el servicio ya cobrado o el
-        // caso cerrado sale solo para transporte; recibido con la aseguradora, también para servicio (data-cobro-manual).
+        // Entrega y recibo: cobro manual del transporte de una visita; recibido con la aseguradora, también del servicio (data-cobro-manual).
         // Mantenimiento y preventiva: el transporte de una visita que no atendieron o el servicio de una correctiva sin cotización,
         // también con el caso cerrado.
         var isDeliveryCharge = isEntregaCase(btn) || isReciboCase(btn);
         var isVisitCharge = !isDeliveryCharge && (isMaintenanceForActions || isPreventivaCase(btn));
         var chargeState = String(btn.dataset.cobroManual || "");
-        var onlyTransport = isEntregaCase(btn) || chargeState === "cobrado" || chargeState === "transporte" || (statusBucket === "cerrados" && chargeState !== "aseguradora");
+        var onlyTransport = isEntregaCase(btn) || chargeState !== "aseguradora";
         if (!isPublicPqr && (isVisitCharge || isDeliveryCharge) && canUseDashboardAction("admin_report_manage")) {
           complementaryActionButtons.push(
             '<button type="button" class="scm-case-work-btn" data-scm-open-manual-charge><span class="material-symbols-outlined scm-btn-icon">request_quote</span><div class="scm-btn-text"><span class="scm-btn-label">Cobro manual</span>' +

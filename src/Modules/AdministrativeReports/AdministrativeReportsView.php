@@ -275,7 +275,7 @@ final class AdministrativeReportsView
         . ($selectable ? '<td class="' . self::TD . '"><input type="checkbox" data-ar-check value="' . (int) $item['id'] . '" aria-label="Seleccionar reporte ' . (int) $item['id'] . '"></td>' : '')
         . '<td class="' . self::TD . ' !sp-font-bold">#' . (int) $item['id'] . '</td>'
         . '<td class="' . self::TD . ' !sp-whitespace-nowrap">' . ($item['fecha'] > 0 ? date('d/m/Y', (int) $item['fecha']) : '-') . '</td>'
-        . '<td class="' . self::TD . '">' . self::e($item['categoria'] ?: '-') . '</td>';
+        . '<td class="' . self::TD . '" data-ar-type>' . self::e($item['tipo'] ?: '-') . '</td>';
       if ($editable) {
         $input = '!sp-w-24 !sp-h-8 !sp-px-2 !sp-border !sp-border-solid !sp-border-slate-300 !sp-rounded !sp-text-[11px] !sp-text-right';
         $html .= '<td class="' . self::TD . '"><input class="' . $input . '" type="text" inputmode="numeric" data-ar-money="servicio" value="' . number_format((int) $item['servicio'], 0, ',', '.') . '" aria-label="Servicio del reporte ' . (int) $item['id'] . '"></td>'
@@ -327,7 +327,7 @@ final class AdministrativeReportsView
         . ($selectable ? '<td class="' . self::TD . '"><input type="checkbox" data-ar-check value="' . (int) $item['id'] . '" aria-label="Seleccionar reporte ' . (int) $item['id'] . '"></td>' : '')
         . '<td class="' . self::TD . ' !sp-font-bold">#' . (int) $item['id'] . '</td>'
         . '<td class="' . self::TD . ' !sp-whitespace-nowrap">' . ($item['fecha'] > 0 ? date('d/m/Y', (int) $item['fecha']) : '-') . '</td>'
-        . '<td class="' . self::TD . '">' . self::e($item['categoria'] ?: '-') . '</td>'
+        . '<td class="' . self::TD . '">' . self::e($item['tipo'] ?: '-') . '</td>'
         . '<td class="' . self::TD . '">' . $this->ticketCell((string) $item['id_ticket']) . '</td>'
         . '<td class="' . self::TD . '">' . self::e($item['contrato'] ?: '-') . '</td>'
         . '<td class="' . self::TD . '">' . self::e($item['solicitud'] ?: '-') . '</td>'
@@ -424,7 +424,7 @@ final class AdministrativeReportsView
     foreach ($account['reportes'] as $item) {
       $html .= '<tr class="' . self::TR . '"><td class="' . self::TD . ' !sp-font-bold">#' . (int) $item['id'] . '</td>'
         . '<td class="' . self::TD . ' !sp-whitespace-nowrap">' . ($item['fecha'] > 0 ? date('d/m/Y', (int) $item['fecha']) : '-') . '</td>'
-        . '<td class="' . self::TD . '">' . self::e($item['categoria'] ?: '-') . '</td>'
+        . '<td class="' . self::TD . '">' . self::e($item['tipo'] ?: '-') . '</td>'
         . '<td class="' . self::TD . '">' . $this->ticketCell((string) $item['id_ticket']) . '</td>'
         . '<td class="' . self::TD . '">' . self::e($item['contrato'] ?: '-') . '</td>'
         . '<td class="' . self::TD . '">' . self::e($item['inmueble'] ?: '-') . '</td>'

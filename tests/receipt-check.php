@@ -436,11 +436,22 @@ try {
   $call('manualChargeCreate', $delivery);
   $assert(false, 'En entrega no se cobra servicio a mano.');
 } catch (DomainException $error) {
-  $assert(str_contains($error->getMessage(), 'solo de transporte'), $error->getMessage());
+  $assert(str_contains($error->getMessage(), 'solo se puede cobrar transporte'), $error->getMessage());
 }
-$_POST = ['cobro' => 'transporte', 'servicio' => '', 'transporte' => '8000', 'categoria' => 'Entrega', 'descripcion' => 'Segunda visita'];
+$_POST = ['cobro' => 'transporte', 'servicio' => '', 'transporte' => '8000', 'categoria' => 'Entrega', 'descripcion' => 'Segunda visita', 'funcionario_visita' => '3200', 'transportes_cobrados' => '0'];
 $deliveryCharge = $db->getRow('SELECT * FROM wp_jet_cct_reportes_administrativos WHERE _ID = ?', [(int) $call('manualChargeCreate', $delivery)['report_id']]);
 $assert((int) $deliveryCharge['valor'] === 8000 && (int) $deliveryCharge['valor_revision'] === 0, 'Solo transporte en un caso de entrega.');
+// Recibo abierto, sin cobros y sin aseguradora: el servicio a mano no se cobra. El tipo se ve con «transporte» o «manual».
+$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, id_contrato, reportes) VALUES (960, '960', 'Recibo de inmuebles', 'Nuevo', '801', '0')");
+$openReceipt = $call('manualChargeContext', 960);
+$assert($openReceipt['charge_state'] === '' && $openReceipt['only_transport'] === true && !str_contains($call('renderManualChargePanel', $openReceipt, false), 'name="servicio"'), 'Recibo sin aseguradora: solo transporte.');
+$rejects($openReceipt, ['cobro' => 'servicio_transporte', 'servicio' => '56767'] + $visitPost, 'Recibo sin aseguradora: no cobra servicio a mano.');
+$_POST = $visitPost;
+$openCharge = $call('manualChargeCreate', $openReceipt);
+$openRow = $db->getRow('SELECT * FROM wp_jet_cct_reportes_administrativos WHERE _ID = ?', [(int) $openCharge['report_id']]);
+$assert($openRow['categoria'] === 'Recibo' && str_contains($openRow['descripcion'], 'cobro manual de transporte') && str_contains($openCharge['message'], '(Recibo transporte)') && str_contains($call('renderManualChargePanel', $call('manualChargeContext', 960), false), '· Recibo transporte</strong>'), 'Se guarda el tipo elegido y se ve «Recibo transporte».');
+$typeLabel = \SCM\Modules\AdministrativeReports\AdministrativeReportsService::typeLabel(...);
+$assert($typeLabel($chargeRow) === 'Recibo manual', 'El servicio de lo recibido con la aseguradora se ve «Recibo manual»: ' . $typeLabel($chargeRow));
 try {
   $call('manualChargeContext', 953);
   $assert(false, 'Solo mantenimiento, entrega y recibo.');

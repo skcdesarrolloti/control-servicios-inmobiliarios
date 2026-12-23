@@ -137,6 +137,23 @@ final class AdministrativeReportsService
     return $total > 0 ? $total > self::stored($row['transporte'] ?? 0) : self::serviceValue($row) > 0;
   }
 
+  /**
+   * Tipo como se muestra en listados, PDF y Excel: el tipo guardado más «transporte» si solo cobra transporte («Recibo
+   * transporte») o «manual» si es un servicio cobrado a mano o de un recibo con la aseguradora («Recibo manual»). Sale de lo
+   * guardado, así vale también para los reportes anteriores; `categoria` no cambia porque otros cobros la buscan por su nombre.
+   * @param array<string,mixed> $row
+   */
+  public static function typeLabel(array $row): string
+  {
+    $category = trim((string) ($row['categoria'] ?? ''));
+    if (!self::chargesService($row)) {
+      $transport = self::stored($row['transporte'] ?? 0) > 0 && !str_contains(mb_strtolower($category, 'UTF-8'), 'transporte');
+      return $transport ? trim($category . ' transporte') : $category;
+    }
+    $manual = preg_match('/cobro manual de |con la aseguradora .*\(acta manual\)/isu', (string) ($row['descripcion'] ?? '')) === 1;
+    return $manual ? trim($category . ' manual') : $category;
+  }
+
   public static function isYes(mixed $value): bool
   {
     return strcasecmp(trim((string) $value), 'Si') === 0;
@@ -154,13 +171,15 @@ final class AdministrativeReportsService
   /** @param array<string,mixed> $row @return array<string,mixed> */
   public static function present(array $row): array
   {
-    $service = self::serviceValue($row);
+    // Si el total es solo el transporte no hay servicio, aunque otra columna conserve un valor viejo.
+    $service = self::chargesService($row) ? self::serviceValue($row) : 0;
     $transport = self::stored($row['transporte'] ?? 0);
     $total = self::stored($row['valor'] ?? 0);
     return [
       'id' => (int) ($row['_ID'] ?? 0),
       'fecha' => self::timestamp($row['fecha'] ?? ''),
       'categoria' => trim((string) ($row['categoria'] ?? '')),
+      'tipo' => self::typeLabel($row),
       'servicio' => $service,
       'transporte' => $transport,
       'total' => $total > 0 ? $total : $service + $transport,
@@ -266,7 +285,7 @@ final class AdministrativeReportsService
   /** @param array<string,mixed> $item @param array<string,string> $filters */
   private function matches(array $item, array $filters): bool
   {
-    $map = ['consecutivo' => 'id', 'tipo' => 'categoria', 'ticket' => 'id_ticket', 'contrato' => 'contrato', 'solicitud' => 'solicitud', 'inmueble' => 'inmueble', 'arrendatario' => 'arrendatario'];
+    $map = ['consecutivo' => 'id', 'tipo' => 'tipo', 'ticket' => 'id_ticket', 'contrato' => 'contrato', 'solicitud' => 'solicitud', 'inmueble' => 'inmueble', 'arrendatario' => 'arrendatario'];
     foreach ($map as $filter => $field) {
       $needle = mb_strtolower(trim((string) ($filters[$filter] ?? '')), 'UTF-8');
       if ($needle !== '' && !str_contains(mb_strtolower((string) $item[$field], 'UTF-8'), $needle)) return false;
@@ -543,13 +562,14 @@ final class AdministrativeReportsService
       throw new \DomainException('El reporte ya está en una cuenta de cobro o pagado; no se pueden cambiar sus valores.');
     }
     $total = $service + $transport;
-    $this->db->update($table, $this->schema->filterTableData($table, [
+    $values = [
       self::serviceColumn((string) ($row['categoria'] ?? '')) => (string) $service,
       'transporte' => (string) $transport,
       'valor' => (string) $total,
       'cct_modified' => date('Y-m-d H:i:s'),
-    ]), ['_ID' => $id]);
-    return ['id' => $id, 'servicio' => $service, 'transporte' => $transport, 'total' => $total];
+    ];
+    $this->db->update($table, $this->schema->filterTableData($table, $values), ['_ID' => $id]);
+    return ['id' => $id, 'tipo' => self::typeLabel($values + $row), 'servicio' => $service, 'transporte' => $transport, 'total' => $total];
   }
 
   /** @return array<string,string>|null */

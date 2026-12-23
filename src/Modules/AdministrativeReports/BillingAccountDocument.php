@@ -49,7 +49,7 @@ final class BillingAccountDocument
 
     $rows = '';
     foreach ((array) $account['reportes'] as $report) {
-      $rows .= '<tr><td>#' . (int) $report['id'] . '</td><td>' . ($report['fecha'] > 0 ? date('d/m/Y', (int) $report['fecha']) : '') . '</td><td>' . Doc::e($report['categoria'])
+      $rows .= '<tr><td>#' . (int) $report['id'] . '</td><td>' . ($report['fecha'] > 0 ? date('d/m/Y', (int) $report['fecha']) : '') . '</td><td>' . Doc::e($report['tipo'])
         . '</td><td>' . Doc::e($report['id_ticket'] !== '' ? '#' . $report['id_ticket'] : '') . '</td><td>' . Doc::e($report['contrato']) . '</td><td>' . Doc::e($report['inmueble'])
         . '</td><td>' . Doc::e('$' . number_format((int) $report['servicio'], 0, ',', '.')) . '</td><td>' . Doc::e('$' . number_format((int) $report['transporte'], 0, ',', '.'))
         . '</td><td>' . Doc::e('$' . number_format((int) $report['total'], 0, ',', '.')) . '</td></tr>';
@@ -57,7 +57,7 @@ final class BillingAccountDocument
 
     return '<style>@page{size:letter;margin:12mm 18mm 14mm;@bottom-left{content:none}@bottom-center{content:none}}'
       . '.scm-billing-detail{width:100%;border-collapse:collapse;font-size:8.5pt}.scm-billing-detail th,.scm-billing-detail td{border:1px solid #d7deea;padding:4px 5px;text-align:left}'
-      . '.scm-billing-detail thead th{background:#f1f4f9}.scm-billing-detail tr{break-inside:avoid;page-break-inside:avoid}'
+      . '.scm-billing-detail th,.scm-billing-detail td{white-space:nowrap;overflow-wrap:normal}.scm-billing-detail td:nth-child(3),.scm-billing-detail td:nth-child(6){white-space:normal}.scm-billing-detail thead th{background:#f1f4f9}.scm-billing-detail tr{break-inside:avoid;page-break-inside:avoid}'
       . '.scm-billing-total{margin:10px 0 0;padding:10px 12px;border:1px solid #061d49;border-radius:6px;text-align:center;font-weight:700;font-size:11pt;break-inside:avoid}'
       . '.scm-billing-sign{margin-top:28px;break-inside:avoid;page-break-inside:avoid}.scm-billing-sign span{display:block;width:62mm;border-top:1px solid #061d49;margin-bottom:4px}</style>'
       . '<article class="scm-acta-receipt scm-services-document"><div class="scm-services-letterhead-top"><img src="' . $top . '" alt="Membrete institucional"></div>'
@@ -99,7 +99,7 @@ final class BillingAccountDocument
     $out .= '</tr>';
     foreach ((array) $account['reportes'] as $report) {
       $out .= '<tr>';
-      foreach ([$report['id'], $report['fecha'] > 0 ? date('d-m-Y', (int) $report['fecha']) : '', $report['categoria'], $money((int) $report['servicio']), $money((int) $report['transporte']),
+      foreach ([$report['id'], $report['fecha'] > 0 ? date('d-m-Y', (int) $report['fecha']) : '', $report['tipo'], $money((int) $report['servicio']), $money((int) $report['transporte']),
         $money((int) $report['total']), $report['contrato'], $report['inmueble'], $report['arrendatario'], $report['id_ticket'], $report['descripcion']] as $value) {
         $out .= '<td>' . $cell($value) . '</td>';
       }

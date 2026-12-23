@@ -42,6 +42,14 @@ $excel = BillingAccountDocument::excel($account, ['nombre' => 'Ana Funcionaria',
 $panel = $view->panel(['mis_reportes', 'cuentas'], '<div id="sra_panel"></div>', [], '42', ['manage' => false]);
 
 $checks = [
+  'type says transport or manual without changing the stored category' => $item['tipo'] === 'Mantenimiento correctivo'
+    && Service::present(['categoria' => 'Recibo', 'valor' => '8000', 'transporte' => '8000', 'valor_revision' => '0'])['tipo'] === 'Recibo transporte'
+    && Service::present(['categoria' => 'Revision correctiva', 'valor' => '8000', 'transporte' => '8000', 'valor_revision' => '22967'])['servicio'] === 0
+    && Service::typeLabel(['categoria' => 'Transporte', 'valor' => '8000', 'transporte' => '8000']) === 'Transporte'
+    && Service::typeLabel(['categoria' => 'Revision correctiva', 'valor' => '30967', 'transporte' => '8000', 'descripcion' => 'Contrato #1: cobro manual de servicio y transporte sin cotización']) === 'Revision correctiva manual'
+    && Service::typeLabel(['categoria' => 'Recibo', 'valor' => '64767', 'transporte' => '8000', 'descripcion' => 'Contrato #1: Se recibe el inmueble con la aseguradora El Libertador (acta manual). Cobro de servicio y transporte.']) === 'Recibo manual'
+    && Service::typeLabel(['categoria' => 'Recibo', 'valor' => '64767', 'transporte' => '8000', 'descripcion' => 'Acta de recibo']) === 'Recibo'
+    && Service::typeLabel(['categoria' => 'Recibo', 'valor' => '0', 'transporte' => '0']) === 'Recibo',
   'service value falls back to the first column with money' => $item['servicio'] === 30933 && $item['total'] === 38933,
   'service column follows the category' => Service::serviceColumn('Mantenimiento') === 'valor_mantenimiento' && Service::serviceColumn('Otro cobro') === 'valor_otro' && Service::serviceColumn('Revision preventiva') === 'valor_revision',
   'money parsing ignores separators' => Service::money('$1.200.000') === 1200000 && Service::money('') === 0 && Service::money('30933.00') === 30933 && Service::money('1,200,000') === 1200000,

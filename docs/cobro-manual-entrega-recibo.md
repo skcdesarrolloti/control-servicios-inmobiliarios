@@ -7,9 +7,14 @@ editor del caso en `scm-admin.js`).
 
 - **Permiso:** `admin_report_manage` («Crear reportes y cobros manuales desde un caso», en *Reportes Administrativos*), el mismo del formulario
   de *Reportes administrativos*. Además el funcionario debe poder ver el caso.
-- **Entrega y recibo, el botón sale siempre** (con el permiso). Con el **servicio ya cobrado**, el caso **cerrado**
-  (estado o estado administrativo Cerrado/Resuelto/Finalizado) o los 2 reportes gastados, el formulario es **solo de
-  transporte** (`only_transport`) y el servidor rechaza el servicio:
+- **El servicio a mano solo se cobra en dos casos:** lo **recibido con la aseguradora** y la **revisión correctiva sin
+  cotización**. En los demás el cobro manual es solo de transporte.
+- **Cómo se ve el tipo:** se guarda el tipo elegido (`categoria`) y los listados, la cuenta de cobro (PDF y Excel) y el caso
+  agregan **«transporte»** si el reporte solo cobra transporte («Recibo transporte») o **«manual»** si es un servicio de esos
+  dos casos («Recibo manual»). Sale de los valores y la descripción (`AdministrativeReportsService::typeLabel()`), así que
+  vale también para los reportes anteriores. `categoria` no se cambia: otros cobros buscan el tipo por su nombre.
+- **Entrega y recibo, el botón sale siempre** (con el permiso), abierto o cerrado, y el formulario es **solo de
+  transporte** (`only_transport`); el servidor rechaza el servicio:
   - Si un reporte con servicio quedó con transporte 0, propone ese transporte (tipo y funcionario del reporte) y lo dice en la
     descripción («que faltó en el reporte #…»). Si no, es el transporte de otra visita.
   - Queda **a nombre del funcionario que hizo la visita**, máximo **2 de solo transporte por caso**. No suma al contador
@@ -20,8 +25,8 @@ editor del caso en `scm-admin.js`).
 - **Recibido con la aseguradora** (`recibido_con_aseguradora = Si`): también deja cobrar servicio aunque haya servicio cobrado
   y el caso esté cerrado, hasta los 2 reportes. Regla: `AdministrativeReportsService::manualChargeState()`.
 - **Mantenimiento y preventiva** también se cobran con el caso cerrado (ver abajo).
-- **Qué se cobra:** en los casos de **entrega, solo transporte** (el servicio lo cobran el inventario, la revisión y el
-  acta; el servidor rechaza otro cobro). En los de **recibo**, servicio y transporte, solo servicio o solo transporte.
+- **Qué se cobra:** en **entrega y recibo, solo transporte** (el servicio lo cobran el inventario, la revisión y el
+  acta). **Recibido con la aseguradora**: servicio y transporte, solo servicio o solo transporte.
   El servicio sugerido es la tarifa del caso
   (doble si es amoblado, de 2 pisos o más o de más de 3 habitaciones, con el inventario del contrato) y el transporte el
   configurado (`valor_transporte` × 2); los dos se pueden cambiar.

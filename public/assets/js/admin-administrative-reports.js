@@ -363,6 +363,8 @@
           row.setAttribute("data-servicio", data.servicio);
           row.setAttribute("data-transporte", data.transporte);
           row.setAttribute("data-total", data.total);
+          var type = row.querySelector("[data-ar-type]");
+          if (type && data.tipo) type.textContent = data.tipo;
           notify("success", data.message);
           done();
           button.disabled = true;
