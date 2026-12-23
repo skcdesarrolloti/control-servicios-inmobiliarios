@@ -168,7 +168,34 @@
     var observer=new MutationObserver(function(){if(!form.isConnected){save();observer.disconnect();}});
     observer.observe(document.body,{childList:true,subtree:true});
   }
-  window.ScmActaFormState={bind:bind,count:count,preview:preview};
+  // Quien firma el acta: el titular (con su contacto registrado) o un delegado, que escribe sus propios datos.
+  function bindSigner(form) {
+    var get=function(name){return form.querySelector('[data-acta-signer'+name+']');};
+    var role=get(''), delegate=get('-delegate'), label=get('-label'), wrap=get('-document-wrap'), doc=get('-document');
+    if(!role||form._actaSigner)return;
+    form._actaSigner=true;
+    var last=delegate?delegate.value:'0';
+    function isDelegate(){return !!delegate&&delegate.value==='1';}
+    function fill(){
+      var option=role.selectedOptions[0], data=!isDelegate()&&option?option.dataset:{};
+      get('-name').value=data.name||''; get('-email').value=data.email||''; get('-phone').value=data.phone||'';
+    }
+    function sync(){
+      var on=isDelegate();
+      Array.from(role.options).forEach(function(option){if(option.value&&option.dataset.available!==undefined)option.disabled=on?!option.dataset.name:option.dataset.available==='0';});
+      if(role.selectedOptions[0]&&role.selectedOptions[0].disabled)role.value='';
+      if(label)label.textContent=on?'¿En nombre de quién firma el delegado? *':'¿A quién se solicita la firma? *';
+      if(wrap)wrap.hidden=!on;
+      if(doc){doc.disabled=!on;doc.required=on;}
+    }
+    // Con delegado, cambiar el titular no borra los datos del delegado.
+    role.addEventListener('change',function(){if(!isDelegate())fill();});
+    if(delegate)delegate.addEventListener('change',function(){if(delegate.value===last)return;last=delegate.value;sync();fill();});
+    sync();
+    // El servidor ya pinta el contacto, que puede ser propio de esta acta: aquí solo falta el nombre si viene vacío.
+    if(!get('-name').value&&!isDelegate()&&role.selectedOptions[0])get('-name').value=role.selectedOptions[0].dataset.name||'';
+  }
+  window.ScmActaFormState={bind:bind,bindSigner:bindSigner,count:count,preview:preview};
   // IndexedDB keeps binary photos alongside the form data without localStorage's small quota.
   window.ScmPanelDrafts={
     user:function(){return (document.querySelector('[data-scm-draft-user]')||{}).dataset?.scmDraftUser||'';},

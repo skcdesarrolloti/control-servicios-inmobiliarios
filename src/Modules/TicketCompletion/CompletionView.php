@@ -57,8 +57,10 @@ final class CompletionView
     $signerName = (string) ($formPayload['signer']['name'] ?? '');
     // Un contacto personalizado se conserva al editar; si no, se muestra el registrado vigente.
     $registeredSigner = (array) ($context['contacts'][$selectedSigner] ?? []);
-    $signerEmail = (string) (!empty($formPayload['signer']['custom_email']) ? $formPayload['signer']['email'] : ($registeredSigner['email'] ?? ''));
-    $signerPhone = (string) (!empty($formPayload['signer']['custom_phone']) ? $formPayload['signer']['phone'] : ($registeredSigner['phone'] ?? ''));
+    $signerDelegate = !empty($formPayload['signer']['delegate']);
+    $signerDocument = (string) ($formPayload['signer']['document'] ?? '');
+    $signerEmail = (string) ($signerDelegate || !empty($formPayload['signer']['custom_email']) ? $formPayload['signer']['email'] : ($registeredSigner['email'] ?? ''));
+    $signerPhone = (string) ($signerDelegate || !empty($formPayload['signer']['custom_phone']) ? $formPayload['signer']['phone'] : ($registeredSigner['phone'] ?? ''));
     $selectedChannels = (array) ($formPayload['channels'] ?? []);
     // Por defecto la invitación y la copia firmada salen por correo y WhatsApp.
     $selectedChannel = count($selectedChannels) !== 1 ? 'both' : (string) $selectedChannels[0];
@@ -123,7 +125,7 @@ final class CompletionView
         <article class="scm-acta-record">
           <div class="scm-acta-meta"><h3><?= $act['status'] === 'superseded' ? 'Versión firmada anterior · Registro #' : 'Acta de satisfacción #' ?><?= self::e($act['id']) ?></h3><strong class="scm-acta-status" data-acta-status="<?= self::e($act['status']) ?>"><?= self::e(['pending' => 'Acta sin firmar', 'signed' => 'Firmada', 'archived' => 'Archivada', 'cancelled' => 'Anulada', 'superseded' => 'Versión firmada anterior'][$act['status']] ?? $act['status']) ?></strong></div>
           <?php if ($act['status'] === 'pending'): ?><p class="scm-acta-help">También puedes consultarla y administrarla desde <strong>Actividades administrativas → Actas de satisfacción</strong>.</p><?php endif; ?>
-          <p>Firmante: <strong><?= self::e($payload['signer']['name']) ?></strong> · <?= self::e(CompletionPolicy::ROLES[$payload['signer']['role']]) ?><br><?= self::e($payload['signer']['email']) ?> · <?= self::e($payload['signer']['phone']) ?><?php if (!empty($payload['signer']['custom_email']) || !empty($payload['signer']['custom_phone'])): ?><br><small>Contacto usado solo en esta acta; los datos registrados de la persona no cambiaron.</small><?php endif; ?></p>
+          <p>Firmante: <strong><?= self::e($payload['signer']['name']) ?></strong> · <?= self::e(CompletionPolicy::signerLabel($payload['signer'])) ?><?php if (!empty($payload['signer']['delegate'])): ?> en nombre de <?= self::e($payload['signer']['contact_name']) ?> · Documento <?= self::e($payload['signer']['document']) ?><?php endif; ?><br><?= self::e($payload['signer']['email']) ?> · <?= self::e($payload['signer']['phone']) ?><?php if (empty($payload['signer']['delegate']) && (!empty($payload['signer']['custom_email']) || !empty($payload['signer']['custom_phone']))): ?><br><small>Contacto usado solo en esta acta; los datos registrados de la persona no cambiaron.</small><?php endif; ?></p>
           <?php
             $recordSource = is_array($payload['source'] ?? null) ? $payload['source'] : [];
           ?>
@@ -145,8 +147,9 @@ final class CompletionView
           <?php if (!in_array($act['status'], ['archived', 'cancelled', 'superseded'], true)): ?><ul class="scm-acta-help"><?php foreach ($payload['channels'] ?? ['email'] as $channel): ?><li><?= $channel === 'email' ? 'Correo' : 'WhatsApp' ?>: <?= !empty($delivery[$event][$channel]['sent']) ? 'enviado al proveedor' : (!empty($delivery[$event][$channel]['queued']) ? 'pendiente de reintento o confirmación; el acta permanece guardada' : 'no se pudo registrar el envío; reintenta') ?></li><?php endforeach; ?></ul><?php endif; ?>
           <?php if ($act['status'] === 'pending'): ?>
             <p class="scm-acta-help">El enlace vence el <?= self::e(date('d/m/Y', (int) $act['expires_at'])) ?>. Reenviar no cierra el caso.</p>
-            <details><summary>¿Necesitas corregir el acta o cambiar el firmante?</summary>
-              <p>Anula esta versión y genera otra. El enlace anterior dejará de funcionar. No se elimina el registro.</p>
+            <p class="scm-acta-help">Para corregirla, cambiar quién firma o poner o quitar un delegado, usa <strong>Editar acta</strong>: se envía un enlace nuevo y el anterior deja de servir.</p>
+            <details><summary>¿Necesitas anular el acta?</summary>
+              <p>Anula esta versión para generar otra desde cero. El enlace dejará de funcionar. No se elimina el registro.</p>
               <form data-acta-cancel="<?= self::e($act['id']) ?>"><label>Motivo de anulación <textarea name="reason" required maxlength="1000" rows="2"></textarea></label><button type="submit" class="scm-acta-button scm-acta-danger">Anular acta pendiente</button></form>
             </details>
           <?php endif; ?>
@@ -160,13 +163,15 @@ final class CompletionView
           <h3>1. <?= $editAct ? 'Editar solución y firmante' : 'Solución y firmante' ?></h3>
           <div class="scm-acta-grid">
             <label>¿Quién realizó la solución? *<select name="executor" required><option value="">Seleccionar responsable</option><?php foreach ($executorOptions as $role => $label): ?><option value="<?= self::e($role) ?>" <?= $selectedExecutor === $role ? 'selected' : '' ?>><?= self::e($label) ?></option><?php endforeach; ?></select></label>
-            <label>¿A quién se solicita la firma? *<select name="signer_role" required data-acta-signer><option value="">Seleccionar firmante</option><?php foreach ($context['contacts'] as $role => $contact): ?><option value="<?= self::e($role) ?>" data-name="<?= self::e($contact['name']) ?>" data-email="<?= self::e($contact['email']) ?>" data-phone="<?= self::e($contact['phone']) ?>" <?= $selectedSigner === $role ? 'selected' : '' ?> <?= !$contact['available'] ? 'disabled' : '' ?>><?= self::e($contact['label']) ?><?= !$contact['available'] ? ' — falta contacto para verificación' : ' · ' . self::e($contact['name']) ?></option><?php endforeach; ?></select></label>
+            <label>¿Firma un delegado? *<select name="signer_delegate" data-acta-signer-delegate><option value="0">No, firma el titular</option><option value="1" <?= $signerDelegate ? 'selected' : '' ?>>Sí, firma un delegado en su nombre</option></select></label>
+            <label><span data-acta-signer-label><?= $signerDelegate ? '¿En nombre de quién firma el delegado? *' : '¿A quién se solicita la firma? *' ?></span><select name="signer_role" required data-acta-signer><option value="">Seleccionar firmante</option><?php foreach ($context['contacts'] as $role => $contact): ?><option value="<?= self::e($role) ?>" data-name="<?= self::e($contact['name']) ?>" data-email="<?= self::e($contact['email']) ?>" data-phone="<?= self::e($contact['phone']) ?>" data-available="<?= $contact['available'] ? '1' : '0' ?>" <?= $selectedSigner === $role ? 'selected' : '' ?> <?= ($signerDelegate ? $contact['name'] === '' : !$contact['available']) ? 'disabled' : '' ?>><?= self::e($contact['label']) ?><?= $contact['name'] !== '' ? ' · ' . self::e($contact['name']) : '' ?><?= !$contact['available'] ? ($contact['name'] !== '' ? ' — sin contacto: solo con delegado' : ' — falta contacto para verificación') : '' ?></option><?php endforeach; ?></select></label>
             <label>Nombre completo de la persona que firma *<input name="signer_name" maxlength="160" required autocomplete="off" data-acta-signer-name value="<?= self::e($signerName) ?>"></label>
+            <label data-acta-signer-document-wrap<?= $signerDelegate ? '' : ' hidden' ?>>Documento del delegado *<input name="signer_document" maxlength="40" autocomplete="off" data-acta-signer-document value="<?= self::e($signerDocument) ?>"<?= $signerDelegate ? ' required' : ' disabled' ?>></label>
             <label>Correo para recibir la firma<input type="email" name="signer_email" maxlength="160" autocomplete="off" data-acta-signer-email value="<?= self::e($signerEmail) ?>"></label>
             <label>WhatsApp para recibir la firma<input type="tel" name="signer_phone" maxlength="30" autocomplete="off" data-acta-signer-phone value="<?= self::e($signerPhone) ?>"></label>
             <label>Enviar invitación y copia firmada por *<select name="channels[]" required><option value="both" <?= $selectedChannel === 'both' ? 'selected' : '' ?>>Correo y WhatsApp</option><option value="email" <?= $selectedChannel === 'email' ? 'selected' : '' ?>>Solo correo</option><option value="whatsapp" <?= $selectedChannel === 'whatsapp' ? 'selected' : '' ?>>Solo WhatsApp</option></select></label>
           </div>
-          <p class="scm-acta-help">El correo y el WhatsApp se cargan del registro. Si piden que llegue a otro contacto, cámbialos aquí: aplica solo a esta acta y no modifica los datos registrados de la persona. Si firmará otra persona, cambia también el nombre. Para empresas o copropiedades, indica el nombre de quien firma en su representación. El destinatario confirma su nombre y verifica un código antes del cierre.</p>
+          <p class="scm-acta-help">El correo y el WhatsApp se cargan del registro. Si piden que llegue a otro contacto, cámbialos aquí: aplica solo a esta acta y no modifica los datos registrados de la persona. Si firmará otra persona en su nombre, elige <strong>Sí, firma un delegado</strong> y escribe sus datos: el acta dirá que firma como delegado y en nombre de quién. Para empresas o copropiedades, indica el nombre de quien firma en su representación. El destinatario confirma su nombre y verifica un código antes del cierre.</p>
           <?php if (CompletionDelivery::otpTemplate() === ''): ?><p class="scm-acta-notice">El enlace puede enviarse por WhatsApp, pero el código se enviará por correo hasta configurar la plantilla de autenticación de WhatsApp. El firmante necesita correo válido.</p><?php endif; ?>
           <h3>2. Daños encontrados y soluciones realizadas</h3>
           <div data-acta-items><?php foreach ($formItems as $index => $item): ?><?= $this->item((int) $index, is_array($item) ? $item : []) ?><?php endforeach; ?></div>
@@ -343,6 +348,7 @@ final class CompletionView
         . ($address !== '' ? '<small class="' . $muted . ' !sp-leading-relaxed">' . self::e($address) . '</small>' : '')
         . '<small class="' . $muted . '">Contrato #' . self::e($contract !== '' ? $contract : '-') . '</small></td>';
       $html .= '<td class="' . $td . ' !sp-max-w-[220px]"><strong class="!sp-block !sp-leading-relaxed">' . self::e($signer['name'] ?? '-') . '</strong>'
+        . (!empty($signer['delegate']) ? '<small class="' . $muted . '">' . self::e(CompletionPolicy::signerLabel($signer) . ' · ' . ($signer['contact_name'] ?? '')) . '</small>' : '')
         . ($email !== '' ? '<small class="' . $muted . ' !sp-break-all">' . self::e($email) . '</small>' : '')
         . ($phone !== '' ? '<small class="' . $muted . '">' . self::e($phone) . '</small>' : '') . '</td>';
       $html .= '<td class="' . $td . ' !sp-whitespace-nowrap"><strong class="!sp-block">' . ($quoteId !== '' ? 'En la cotización' : 'Sin reporte nuevo') . '</strong>'
@@ -439,6 +445,7 @@ final class CompletionView
     $options = '';
     foreach ($channels as $channel => $label) { $options .= '<option value="' . self::e($channel) . '">' . self::e($label) . '</option>'; }
     return '<section><h2>Revisar y firmar</h2><p class="scm-acta-notice">Firma únicamente si estás conforme con los daños, las soluciones y las observaciones descritas. Si algo no corresponde, no firmes y contacta a la inmobiliaria. ' . (($act['_closes_case'] ?? true) ? 'Esta firma cerrará el caso.' : 'Esta firma deja recibido a satisfacción este trabajo.') . '</p>'
+      . (!empty($payload['signer']['delegate']) ? '<p class="scm-acta-notice">Firmas como <strong>' . self::e(mb_strtolower(CompletionPolicy::signerLabel($payload['signer']), 'UTF-8')) . '</strong>, en nombre de <strong>' . self::e($payload['signer']['contact_name'] ?? '') . '</strong>.</p>' : '')
       . ($error !== '' ? '<p role="alert" class="scm-acta-notice">' . self::e($error) . '</p>' : '')
       . '<noscript><p class="scm-acta-notice">Activa JavaScript para solicitar el código y registrar la firma.</p></noscript>'
       . \SCM\Support\SigningSteps::guide() . \SCM\Support\SigningSteps::codeRequest($channels ? $options : '', $otpStatus)

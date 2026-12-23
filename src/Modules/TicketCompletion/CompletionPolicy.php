@@ -8,6 +8,8 @@ final class CompletionPolicy
 {
   public const WAITING = 'En espera de firma';
   public const ROLES = ['propietario' => 'Propietario', 'arrendatario' => 'Arrendatario', 'copropiedad' => 'Copropiedad'];
+  /** Delegado que firma en nombre del titular: se guarda en signer.delegate, con su documento en signer.document. */
+  public const DELEGATES = ['propietario' => 'Delegado del propietario', 'arrendatario' => 'Delegado del arrendatario', 'copropiedad' => 'Delegado de la copropiedad'];
   public const EXECUTORS = ['inmobiliaria' => 'Inmobiliaria'] + self::ROLES;
   /** Estado administrativo único mientras se ejecuta; quién ejecuta queda en `ejecutado` (docs/ejecutado-caso.md). */
   public const EXECUTION_STATE = 'En ejecucion';
@@ -53,6 +55,33 @@ final class CompletionPolicy
       'custom_email' => mb_strtolower($email) !== mb_strtolower($registeredEmail),
       'custom_phone' => $phone !== $registeredPhone,
     ];
+  }
+
+  /** Calidad en la que firma: el titular o su delegado. @param array<string,mixed> $signer */
+  public static function signerLabel(array $signer): string
+  {
+    $role = (string) ($signer['role'] ?? '');
+    return !empty($signer['delegate']) ? (self::DELEGATES[$role] ?? 'Delegado') : (self::ROLES[$role] ?? $role);
+  }
+
+  /** « (delegado del arrendatario, en nombre de Ana Pérez)», o vacío si firma el titular. @param array<string,mixed> $signer */
+  public static function delegateNote(array $signer): string
+  {
+    return empty($signer['delegate']) ? '' : ' (' . mb_strtolower(self::signerLabel($signer), 'UTF-8') . ', en nombre de ' . trim((string) ($signer['contact_name'] ?? '')) . ')';
+  }
+
+  /** Documento y nombre del delegado, distinto del titular. @return array{name:string,document:string} */
+  public static function delegate(array $input, string $holder): array
+  {
+    $name = self::text($input['signer_name'] ?? '', 'nombre del delegado', 160);
+    if (mb_strtolower($name, 'UTF-8') === mb_strtolower(trim($holder), 'UTF-8')) {
+      throw new \DomainException('Escribe el nombre del delegado, no el del titular. Si firma el titular, elige que no firma un delegado.');
+    }
+    $document = self::text($input['signer_document'] ?? '', 'documento del delegado', 40);
+    if (!preg_match('/^[\p{L}\p{N} .-]{4,40}$/uD', $document)) {
+      throw new \DomainException('Revisa el documento del delegado.');
+    }
+    return ['name' => $name, 'document' => $document];
   }
 
   public static function executionState(string $executor): string

@@ -21,6 +21,7 @@ final class AdministrativeReportsView
   public const TABS = [
     'pendientes' => 'Por aprobar',
     'mis_reportes' => 'Mis reportes',
+    'no_exportados' => 'No exportados',
     'consolidado' => 'Consolidado de pagos',
     'cuentas' => 'Cuentas de cobro',
   ];
@@ -62,6 +63,7 @@ final class AdministrativeReportsView
       $html .= '<section data-ar-panel="' . self::e($tab) . '"' . ($tab === $first ? '' : ' hidden') . '>' . match ($tab) {
         'pendientes' => $pendingHtml,
         'mis_reportes' => $this->ownShell($funcionarios, $employeeId, $can),
+        'no_exportados' => $this->consolidatedShell($funcionarios, 'unexported'),
         'consolidado' => $this->consolidatedShell($funcionarios),
         'cuentas' => $this->accountsShell(),
         default => '',
@@ -146,17 +148,21 @@ final class AdministrativeReportsView
       . '<div class="!sp-flex !sp-gap-2"><button type="button" class="' . UI::SECONDARY . '" data-ar-modal-close>Cancelar</button><button type="submit" class="' . UI::PRIMARY . '">Continuar</button></div></div></form>';
   }
 
-  /** @param array<int,array<string,string>> $funcionarios */
-  private function consolidatedShell(array $funcionarios): string
+  /**
+   * Consolidado de pagos y No exportados (los que aún no están en una cuenta de cobro): mismos filtros y listado.
+   * @param array<int,array<string,string>> $funcionarios
+   */
+  private function consolidatedShell(array $funcionarios, string $key = 'consolidated'): string
   {
-    return $this->filterForm('consolidated', 'Consolidado de pagos', [
+    $unexported = $key === 'unexported';
+    return $this->filterForm($key, $unexported ? 'Reportes no exportados' : 'Consolidado de pagos', [
       'consecutivo' => ['Consecutivo', 'Ej: 86315', 'text'],
       'ticket' => ['Caso', 'Ej: 7054', 'text'],
       'contrato' => ['Contrato', 'Ej: 662', 'text'],
       'solicitud' => ['Solicitud', 'Ej: 10234', 'text'],
       'inmueble' => ['Inmueble', 'Ej: 10635', 'text'],
-    ], $this->staffSelect($funcionarios, 'funcionario', 'Funcionario', '', 'Todos'), '<input type="hidden" name="state" value="no_pagados"><input type="hidden" name="page" value="1">')
-      . '<div class="!sp-mt-4" data-ar-results="consolidated">' . $this->loading() . '</div>';
+    ], $this->staffSelect($funcionarios, 'funcionario', 'Funcionario', '', 'Todos'), '<input type="hidden" name="state" value="' . ($unexported ? 'sin_cuenta' : 'no_pagados') . '"><input type="hidden" name="page" value="1">')
+      . '<div class="!sp-mt-4" data-ar-results="' . $key . '">' . $this->loading() . '</div>';
   }
 
   private function accountsShell(): string
@@ -292,24 +298,24 @@ final class AdministrativeReportsView
   /** @param array<string,mixed> $data AdministrativeReportsService::consolidated() */
   public function consolidatedResults(array $data, string $state, int $backfillPending): string
   {
+    // «sin_cuenta» es la pestaña No exportados: reportes de todos los funcionarios, solo para verlos.
+    $unexported = $state === 'sin_cuenta';
     $s = $data['summary'];
     $html = $this->kpis([
       'Reportes' => $s['count'],
       'Total' => self::money($s['total']),
       'Servicios (' . $s['servicio_count'] . ')' => self::money($s['servicio']),
       'Transportes (' . $s['transporte_count'] . ')' => self::money($s['transporte']),
-      'Seleccionados' => ['0 · $0', 'selected'],
-    ]) . $this->states([
-      'sin_cuenta' => ['Sin cuenta de cobro', $data['counts']['sin_cuenta']],
+    ] + ($unexported ? [] : ['Seleccionados' => ['0 · $0', 'selected']])) . ($unexported ? '' : $this->states([
       'no_pagados' => ['No pagados', $data['counts']['no_pagados']],
       'pagados' => ['Pagados', $data['counts']['pagados']],
-    ], $state);
+    ], $state));
 
     $selectable = $state === 'no_pagados';
     $html .= '<div class="!sp-flex !sp-flex-wrap !sp-items-center !sp-gap-2 !sp-mb-3">'
       . ($selectable ? '<button type="button" class="' . UI::PRIMARY . '" data-ar-pay-reports disabled>' . UI::icon('check') . 'Marcar seleccionados como pagados</button>' : '')
-      . '<button type="button" class="' . UI::SECONDARY . '" data-ar-backfill data-pending="' . $backfillPending . '">' . UI::icon('refresh') . 'Completar contrato/solicitud/arrendatario' . ($backfillPending > 0 ? ' (' . $backfillPending . ')' : '') . '</button>'
-      . ($state === 'sin_cuenta' ? '<span class="!sp-text-[11px] !sp-text-service-muted">El funcionario aún no los ha puesto en una cuenta de cobro. Se pagan cuando estén en una.</span>' : '') . '</div>';
+      . ($unexported ? '' : '<button type="button" class="' . UI::SECONDARY . '" data-ar-backfill data-pending="' . $backfillPending . '">' . UI::icon('refresh') . 'Completar contrato/solicitud/arrendatario' . ($backfillPending > 0 ? ' (' . $backfillPending . ')' : '') . '</button>')
+      . ($unexported ? '<span class="!sp-text-[11px] !sp-text-service-muted">Reportes de todos los funcionarios que aún no están en una cuenta de cobro. Se pagan cuando estén en una.</span>' : '') . '</div>';
 
     $html .= '<div class="' . UI::CARD . '"><div class="!sp-overflow-x-auto"><table class="!sp-w-full !sp-border-collapse !sp-text-xs !sp-min-w-[1200px]" data-ar-table><thead class="!sp-bg-slate-50"><tr>'
       . ($selectable ? '<th class="' . self::TH . '"><input type="checkbox" data-ar-check-all aria-label="Seleccionar todos"></th>' : '');
@@ -333,7 +339,7 @@ final class AdministrativeReportsView
         . '<td class="' . self::TD . ' !sp-whitespace-nowrap !sp-font-bold">' . self::money((int) $item['total']) . '</td>'
         . '<td class="' . self::TD . '">' . ($selectable
           ? '<button type="button" class="' . UI::NAVY . '" data-ar-pay-report="' . (int) $item['id'] . '">Marcar pagado</button>'
-          : ($state === 'sin_cuenta'
+          : ($unexported
             ? '<span class="' . self::BADGE . '!sp-bg-slate-100 !sp-text-slate-700">Sin cuenta</span>'
             : '<span class="' . self::BADGE . '!sp-bg-emerald-50 !sp-text-emerald-700">Pagado</span>')) . '</td></tr>';
     }

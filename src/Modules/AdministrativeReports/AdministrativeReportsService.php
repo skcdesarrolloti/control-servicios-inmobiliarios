@@ -12,7 +12,8 @@ use SCM\Support\SchemaInspector;
  * Reportes administrativos ya aprobados (wp_jet_cct_reportes_administrativos) y cuentas de cobro
  * (wp_jet_cct_cuentas_cobro). Reemplaza el plugin "Reportes Administrativos SKC":
  * - Mis reportes: el funcionario ve sus reportes sin exportar, en cobro y pagados, y arma la cuenta de cobro.
- * - Consolidado: reportes de todos los funcionarios: sin cuenta de cobro (solo para verlos), en cuenta por pagar y pagados.
+ * - No exportados: reportes de todos los funcionarios que aún no están en una cuenta de cobro (solo para verlos).
+ * - Consolidado: reportes en una cuenta de cobro, pendientes de pago o pagados.
  * - Cuentas de cobro: todas las cuentas; al pagar una se pagan sus reportes incluidos.
  * Los totales se calculan siempre aquí desde la base de datos, nunca con valores enviados por el navegador.
  */
@@ -20,7 +21,7 @@ final class AdministrativeReportsService
 {
   /** Estados de "Mis reportes". */
   public const OWN_STATES = ['no_exportados', 'en_cobro', 'pagados'];
-  /** Estados del consolidado: aún sin cuenta de cobro, en una cuenta por pagar y pagados. */
+  /** Estados del listado de todos: sin cuenta de cobro (pestaña No exportados), en una cuenta por pagar y pagados (Consolidado). */
   public const CONSOLIDATED_STATES = ['sin_cuenta', 'no_pagados', 'pagados'];
   public const PER_PAGE = 40;
   public const COMPANY_NAME = 'SOLUCIONES COMERCIALES Y CONSTRUCTIVAS S.A.S.';

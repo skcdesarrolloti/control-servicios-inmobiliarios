@@ -3475,16 +3475,7 @@
             var match = field && field.name.match(/^items\[(\d+)\]/);
             return match ? Math.max(next, Number(match[1]) + 1) : next;
           }, 0);
-        var signer = form.querySelector("[data-acta-signer]");
-        signer.addEventListener("change", function () {
-          var option = signer.selectedOptions[0];
-          form.querySelector("[data-acta-signer-name]").value =
-            option.dataset.name || "";
-          form.querySelector("[data-acta-signer-email]").value =
-            option.dataset.email || "";
-          form.querySelector("[data-acta-signer-phone]").value =
-            option.dataset.phone || "";
-        });
+        if (window.ScmActaFormState) window.ScmActaFormState.bindSigner(form);
         function total() {
           var fee = Number(form.querySelector("[data-acta-fee]").value) || 0;
           var transport =

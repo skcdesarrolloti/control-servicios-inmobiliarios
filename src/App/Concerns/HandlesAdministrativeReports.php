@@ -28,7 +28,7 @@ trait HandlesAdministrativeReports
     $tabs = [];
     if ($this->canUseDashboardAction('admin_report_pending_view') || $this->canUseDashboardAction('admin_report_review')) $tabs[] = 'pendientes';
     if ($this->canUseDashboardAction('admin_report_own')) $tabs[] = 'mis_reportes';
-    if ($this->canUseDashboardAction('admin_report_payments')) $tabs[] = 'consolidado';
+    if ($this->canUseDashboardAction('admin_report_payments')) array_push($tabs, 'no_exportados', 'consolidado');
     if ($this->canUseDashboardAction('admin_report_accounts')) $tabs[] = 'cuentas';
     return $tabs;
   }

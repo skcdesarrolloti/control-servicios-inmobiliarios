@@ -13,6 +13,15 @@ modifican el ticket ni los datos registrados de la persona y el cambio queda en 
 historial del caso con el dato enmascarado. Para personas jurídicas se indica el
 nombre del representante que firmará.
 
+**Delegado.** Si firma otra persona en nombre del titular, se elige «Sí, firma un
+delegado en su nombre» y se escriben su nombre, documento, correo y celular. El
+acta, el PDF, el listado, el historial y los avisos dicen «Delegado del
+arrendatario» (o del propietario / de la copropiedad) y en nombre de quién firma.
+Se guarda en `signer.delegate`, `signer.document` y `signer.contact_name`; el
+código de verificación llega solo al contacto del delegado, así que el titular puede
+no tener correo ni celular. Se pone, cambia o quita con **Editar acta** (desde el
+caso o el listado), que envía un enlace nuevo. Las actas sin delegado no cambian.
+
 El tipo de inmueble del acta se toma primero del contrato relacionado. Si está
 vacío, se consulta la ficha del inmueble web mediante `id_inmueble_data` o el
 código web `id_inmueble`. No se usa el número SIMI como `_ID` ni el tipo antiguo

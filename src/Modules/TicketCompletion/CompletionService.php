@@ -966,14 +966,21 @@ final class CompletionService
     }
     $pendingAdminState = CompletionPolicy::executionState($executor);
     $contact = $context['contacts'][$role];
-    if (!$contact['available']) {
+    $delegate = null;
+    if (($input['signer_delegate'] ?? '') === '1') {
+      // El delegado recibe el enlace y el código en su propio contacto: el titular solo necesita estar identificado.
+      if ($contact['name'] === '') {
+        throw new \DomainException('El caso no tiene el nombre de la persona a la que representa el delegado.');
+      }
+      $delegate = CompletionPolicy::delegate($input, $contact['name']);
+    } elseif (!$contact['available']) {
       throw new \DomainException('El firmante necesita nombre y un contacto válido para verificación: correo o WhatsApp con plantilla de autenticación configurada.');
     }
     $channels = $input['channels'] ?? ['email'];
     if ($channels === ['both']) { $channels = ['email', 'whatsapp']; }
     if (!is_array($channels) || !$channels || array_diff($channels, ['email', 'whatsapp'])) { throw new \DomainException('Selecciona correo, WhatsApp o ambos.'); }
     $channels = array_values(array_unique($channels));
-    $destination = CompletionPolicy::signerDestination($input, $contact);
+    $destination = CompletionPolicy::signerDestination($input, $delegate ? [] : $contact);
     foreach ($channels as $channel) {
       if (($channel === 'email' && $destination['email'] === '') || ($channel === 'whatsapp' && $destination['phone'] === '')) {
         throw new \DomainException($channel === 'whatsapp'
@@ -984,7 +991,7 @@ final class CompletionService
     if ($this->verificationChannels($destination) === []) {
       throw new \DomainException('Indica un correo o WhatsApp válido para que el firmante reciba su código de verificación.');
     }
-    $signerName = CompletionPolicy::text($input['signer_name'] ?? '', 'nombre de quien firma', 160);
+    $signerName = $delegate['name'] ?? CompletionPolicy::text($input['signer_name'] ?? '', 'nombre de quien firma', 160);
     $items = CompletionPolicy::items($input['items'] ?? null);
     $observations = CompletionPolicy::text($input['observations'] ?? '', 'observaciones');
     $source = $this->sourceFromInput($input, $ticket, $context);
@@ -1023,7 +1030,8 @@ final class CompletionService
       'property' => (string) ($ticket['inmueble'] ?? ''), 'address' => (string) ($ticket['direccion'] ?? ''),
       'contract' => (string) ($ticket['contrato'] ?? ''), 'executor' => $executor, 'pending_admin_state' => $pendingAdminState,
       'items' => $items, 'observations' => $observations, 'created_at' => $createdAt,
-      'signer' => ['role' => $role, 'name' => $signerName, 'contact_name' => $contact['name'], 'email' => $destination['email'], 'phone' => $destination['phone'], 'custom_email' => $destination['custom_email'], 'custom_phone' => $destination['custom_phone']],
+      'signer' => ['role' => $role, 'name' => $signerName, 'contact_name' => $contact['name'], 'email' => $destination['email'], 'phone' => $destination['phone'], 'custom_email' => $destination['custom_email'], 'custom_phone' => $destination['custom_phone']]
+        + ($delegate ? ['delegate' => true, 'document' => $delegate['document']] : []),
       'actor' => $actor, 'contacts' => $context['contacts'],
       'source' => $source,
       'property_meta' => $propertyMeta,
@@ -1050,6 +1058,9 @@ final class CompletionService
   private function customDestinationNote(array $payload): string
   {
     $signer = (array) ($payload['signer'] ?? []);
+    if (!empty($signer['delegate'])) {
+      return ' Firma ' . htmlspecialchars(($signer['name'] ?? '') . CompletionPolicy::delegateNote($signer), ENT_QUOTES, 'UTF-8') . '.';
+    }
     $labels = $this->verificationChannels($signer);
     $parts = array_filter([
       !empty($signer['custom_email']) ? ($labels['email'] ?? 'correo retirado') : '',
@@ -1198,7 +1209,7 @@ final class CompletionService
       $channelText = $channels !== [] ? implode(' y ', $channels) : 'los canales seleccionados';
       $url = $this->viewUrl((int) $act['id']);
       $subject = 'Acta #' . $act['id'] . ' ' . ($resend ? 'reenviada' : 'enviada') . ' a firma · Caso #' . $payload['ticket_number'];
-      $signer = trim((string) ($payload['signer']['name'] ?? '')) ?: 'el firmante';
+      $signer = (trim((string) ($payload['signer']['name'] ?? '')) ?: 'el firmante') . CompletionPolicy::delegateNote((array) ($payload['signer'] ?? []));
       $body = '<p>Se ' . $verb . ' el acta #' . (int) $act['id'] . ' del caso #' . EmailTemplate::e($payload['ticket_number']) . ' a <strong>' . EmailTemplate::e($signer) . '</strong> por ' . EmailTemplate::e($channelText) . ' para su firma.</p>'
         . '<p>Contrato: <strong>' . EmailTemplate::e($payload['contract'] ?? '') . '</strong> · Inmueble SIMI: <strong>' . EmailTemplate::e($payload['property'] ?? '') . '</strong> · Enlace vigente hasta ' . date('d/m/Y', (int) $act['expires_at']) . '.</p>'
         . '<p><a href="' . EmailTemplate::e($url) . '">Consultar el acta</a> (requiere iniciar sesión en el panel).</p>';
@@ -1269,7 +1280,7 @@ final class CompletionService
       foreach ($recipients as $recipient) {
         $email = strtolower(trim((string) ($recipient['email'] ?? '')));
         $name = trim((string) ($recipient['name'] ?? '')) ?: 'Funcionario';
-        $body = '<p>Hola ' . EmailTemplate::e($name) . '.</p><p>El acta #' . (int) $act['id'] . ' del caso #' . EmailTemplate::e($payload['ticket_number']) . ' fue firmada por <strong>' . EmailTemplate::e($payload['signer']['name']) . '</strong> el ' . date('d/m/Y H:i', (int) $act['signed_at']) . '. ' . ($this->closesCase($act) ? 'El caso quedó cerrado.' : 'El caso sigue abierto: tiene otras cotizaciones en curso.') . '</p>'
+        $body = '<p>Hola ' . EmailTemplate::e($name) . '.</p><p>El acta #' . (int) $act['id'] . ' del caso #' . EmailTemplate::e($payload['ticket_number']) . ' fue firmada por <strong>' . EmailTemplate::e($payload['signer']['name'] . CompletionPolicy::delegateNote($payload['signer'])) . '</strong> el ' . date('d/m/Y H:i', (int) $act['signed_at']) . '. ' . ($this->closesCase($act) ? 'El caso quedó cerrado.' : 'El caso sigue abierto: tiene otras cotizaciones en curso.') . '</p>'
           . '<p>Contrato: <strong>' . EmailTemplate::e($payload['contract']) . '</strong> · Inmueble SIMI: <strong>' . EmailTemplate::e($payload['property'] ?? '') . '</strong></p>'
           . '<p><a href="' . EmailTemplate::e($url) . '">Consultar acta firmada y descargar PDF</a> (requiere iniciar sesión en el panel).</p>';
         $phone = CompletionPolicy::phone((string) ($recipient['phone'] ?? ''));
@@ -1319,6 +1330,7 @@ final class CompletionService
     $title = ($receipt ? 'Acta firmada' : 'Acta de satisfacción') . ' del caso #' . $payload['ticket_number'];
     $closesCase = $this->closesCase($act);
     $description = $receipt ? 'Tu firma quedó registrada' . ($closesCase ? ' y el caso se cerró' : '') . '. Puedes consultar y descargar tu PDF firmado.' : 'Revisa los daños, soluciones, observaciones y evidencias. Solo firma si estás conforme: ' . ($closesCase ? 'tu firma cerrará el caso' : 'tu firma deja recibido a satisfacción este trabajo') . '. Necesitarás un código enviado a tu contacto registrado.';
+    if (!empty($payload['signer']['delegate'])) $description = 'Firmas como ' . mb_strtolower(CompletionPolicy::signerLabel($payload['signer']), 'UTF-8') . ', en nombre de ' . $payload['signer']['contact_name'] . '. ' . $description;
     $linkLabel = $receipt ? 'Descargar PDF firmado' : 'Revisar y firmar acta';
     $target = $receipt ? $url . '&format=pdf' : $url;
     $body = '<p>Hola ' . EmailTemplate::e($payload['signer']['name']) . '.</p><p>' . $description . '</p><p><a href="' . EmailTemplate::e($target) . '">' . $linkLabel . '</a></p><p>Enlace personal válido hasta ' . date('d/m/Y', (int) $act['expires_at']) . '. No lo compartas.</p>';
@@ -1575,7 +1587,7 @@ final class CompletionService
         'destinatario_email' => $payload['signer']['email'], 'destinatario_celular' => $payload['signer']['phone'],
         'registro_fotografico' => $legacyPhotoUrls !== [] ? implode("\n", $legacyPhotoUrls) : '',
         'fecha_satisfaccion' => $now, 'cct_modified' => date('Y-m-d H:i:s'),
-        'observaciones' => self::legacyText($payload) . "\n\nActa firmada por " . $signature['name'] . ' el ' . date('d/m/Y H:i:s') . '. Registro verificable: ' . $this->viewUrl($id),
+        'observaciones' => self::legacyText($payload) . "\n\nActa firmada por " . $signature['name'] . CompletionPolicy::delegateNote($payload['signer']) . ' el ' . date('d/m/Y H:i:s') . '. Registro verificable: ' . $this->viewUrl($id),
       ]);
       $this->repo->db->update($this->repo->table(), [
         'status' => 'signed', 'signed_at' => $now, 'signed_json' => json_encode($signature, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'report_id' => $reportId, 'legacy_act_id' => $legacyId, 'otp_json' => null, 'expires_at' => $now + 30 * 86400,
@@ -1605,7 +1617,7 @@ final class CompletionService
       $reportAudit = $reportId
         ? ' Reporte administrativo #' . $reportId . ' registrado (no pagado, no exportado).'
         : ' Sin reporte administrativo nuevo; el cobro se gestiona desde la cotización de mantenimiento cuando aplique.';
-      $this->repo->audit((int) $act['ticket_pk'], 'Acta #' . $id . ' firmada por ' . htmlspecialchars($signature['name'], ENT_QUOTES, 'UTF-8') . '. ' . ($closesCase ? 'Caso cerrado.' : 'El caso sigue abierto: quedan en curso las cotizaciones #' . implode(', #', $openQuoteIds) . '.') . $quoteAudit . $reportAudit . ' <a href="' . htmlspecialchars($this->viewUrl($id), ENT_QUOTES, 'UTF-8') . '">Ver acta firmada</a>.', $payload['actor']['name'], $payload['actor']['employee_id']);
+      $this->repo->audit((int) $act['ticket_pk'], 'Acta #' . $id . ' firmada por ' . htmlspecialchars($signature['name'] . CompletionPolicy::delegateNote($payload['signer']), ENT_QUOTES, 'UTF-8') . '. ' . ($closesCase ? 'Caso cerrado.' : 'El caso sigue abierto: quedan en curso las cotizaciones #' . implode(', #', $openQuoteIds) . '.') . $quoteAudit . $reportAudit . ' <a href="' . htmlspecialchars($this->viewUrl($id), ENT_QUOTES, 'UTF-8') . '">Ver acta firmada</a>.', $payload['actor']['name'], $payload['actor']['employee_id']);
       return $this->repo->act($id);
       });
     });
@@ -1658,7 +1670,7 @@ final class CompletionService
     $flowText = $isApprovedQuoteFlow
       ? 'El acta corresponde a la satisfacción del trabajo cotizado y aprobado.'
       : 'El acta corresponde al cierre directo del caso sin cotización aprobada.';
-    $detail = 'Acta de satisfacción #' . (int) $act['id'] . ' firmada por ' . ($signerName !== '' ? $signerName : 'destinatario') . '. ' . ($closesCase ? 'Caso cerrado. ' : 'El caso sigue abierto por otras cotizaciones en curso. ') . $flowText . $quoteText
+    $detail = 'Acta de satisfacción #' . (int) $act['id'] . ' firmada por ' . ($signerName !== '' ? $signerName : 'destinatario') . CompletionPolicy::delegateNote((array) ($payload['signer'] ?? [])) . '. ' . ($closesCase ? 'Caso cerrado. ' : 'El caso sigue abierto por otras cotizaciones en curso. ') . $flowText . $quoteText
       . ($legacyId > 0 ? ' Registro de acta #' . $legacyId . '.' : '')
       . ($reportId ? ' Reporte administrativo #' . $reportId . ' registrado.' : ' Sin reporte administrativo nuevo por estar asociado a cotización aprobada.')
       . ' Ver acta: ' . $this->viewUrl((int) $act['id']);

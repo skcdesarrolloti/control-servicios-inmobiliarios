@@ -169,20 +169,6 @@
     });
   }
 
-  function syncSigner(overwriteName) {
-    var signer = form.querySelector("[data-acta-signer]");
-    if (!signer) return;
-    var option = signer.selectedOptions[0];
-    var nameField = form.querySelector("[data-acta-signer-name]");
-    if (overwriteName || !nameField.value) {
-      nameField.value = option && option.dataset.name ? option.dataset.name : "";
-    }
-    // Solo al cambiar de firmante: el servidor ya pinta el contacto, que puede ser propio de esta acta.
-    if (!overwriteName) return;
-    form.querySelector("[data-acta-signer-email]").value = option && option.dataset.email ? option.dataset.email : "";
-    form.querySelector("[data-acta-signer-phone]").value = option && option.dataset.phone ? option.dataset.phone : "";
-  }
-
   function syncTotal() {
     var fee = Number(form.querySelector("[data-acta-fee]").value) || 0;
     var transport = Number(form.querySelector("[data-acta-transport]").value) || 0;
@@ -404,7 +390,6 @@
       syncActaDamageSummary(item);
     });
 
-    syncSigner(false);
     syncTotal();
     message("Restauré un borrador local del acta. Las fotos solo se conservan si no recargaste la página.", false);
   }
@@ -466,11 +451,9 @@
     return;
   }
 
-  var signer = form.querySelector("[data-acta-signer]");
-  if (signer) signer.addEventListener("change", function () { syncSigner(true); });
+  if (window.ScmActaFormState) window.ScmActaFormState.bindSigner(form);
   var fee = form.querySelector("[data-acta-fee]");
   if (fee) fee.addEventListener("input", syncTotal);
-  syncSigner(false);
   syncTotal();
   if (!window.ScmActaFormState) restoreActaDraft();
 

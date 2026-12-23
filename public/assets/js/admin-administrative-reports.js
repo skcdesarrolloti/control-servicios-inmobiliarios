@@ -2,7 +2,7 @@
   "use strict";
 
   // Actividades administrativas › Reportes administrativos: pestañas internas (Por aprobar, Mis reportes,
-  // Consolidado de pagos, Cuentas de cobro). El servidor arma cada listado (scm_admin_reports_*) con los
+  // No exportados, Consolidado de pagos, Cuentas de cobro). El servidor arma cada listado (scm_admin_reports_*) con los
   // totales calculados en la base de datos; aquí se filtra, se selecciona y se confirman las acciones.
   var moneyFormat = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
   var UI = {
@@ -11,8 +11,8 @@
     tabActive: ["!sp-bg-service-navy", "!sp-text-white", "!sp-border-service-navy"],
     tabIdle: ["!sp-bg-white", "!sp-text-service-navy", "!sp-border-slate-200", "hover:!sp-bg-slate-50"],
   };
-  var ENDPOINTS = { own: "scm_admin_reports_own", consolidated: "scm_admin_reports_consolidated", accounts: "scm_admin_reports_accounts" };
-  var PANEL_FORM = { mis_reportes: "own", consolidado: "consolidated", cuentas: "accounts" };
+  var ENDPOINTS = { own: "scm_admin_reports_own", consolidated: "scm_admin_reports_consolidated", unexported: "scm_admin_reports_consolidated", accounts: "scm_admin_reports_accounts" };
+  var PANEL_FORM = { mis_reportes: "own", no_exportados: "unexported", consolidado: "consolidated", cuentas: "accounts" };
 
   function money(value) {
     return "$" + moneyFormat.format(Number(value || 0));
@@ -300,7 +300,7 @@
             .then(function (data) {
               notify("success", data.message || "Cuenta de cobro creada.");
               load("own");
-              if (loaded.accounts) load("accounts");
+              ["accounts", "consolidated", "unexported"].forEach(function (key) { if (loaded[key]) load(key); });
               downloadExcel(data.id, data.numero, null);
               showPdf(data.id, data.numero);
             })
@@ -367,6 +367,7 @@
           done();
           button.disabled = true;
           refreshSelection(results("own"));
+          if (loaded.unexported) load("unexported");
         })
         .catch(function (error) { notify("error", error.message); done(); });
     }
@@ -429,6 +430,7 @@
             setField("own", "state", "no_exportados");
             load("own");
           }
+          if (loaded.unexported) load("unexported");
         })
         .catch(function (error) {
           if (status) {
@@ -459,7 +461,12 @@
         load(stateKey);
         return;
       }
-      if ((el = target.closest("[data-ar-page]"))) { setField("consolidated", "page", el.getAttribute("data-ar-page")); load("consolidated"); return; }
+      if ((el = target.closest("[data-ar-page]"))) {
+        var pageKey = el.closest("[data-ar-results]").getAttribute("data-ar-results");
+        setField(pageKey, "page", el.getAttribute("data-ar-page"));
+        load(pageKey);
+        return;
+      }
       if ((el = target.closest("[data-ar-ticket]"))) { openTicket(el.getAttribute("data-ar-ticket")); return; }
       if ((el = target.closest("[data-ar-open-url]"))) {
         if (typeof core.openIframeModal === "function") core.openIframeModal(el.getAttribute("data-ar-open-url"), "Evidencia del reporte");

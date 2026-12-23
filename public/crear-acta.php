@@ -135,7 +135,7 @@ $firstName = trim((string) strtok(trim($userName), ' ')) ?: $userName;
 $address = trim((string) ($ticket['direccion'] ?? ''));
 $actaSteps = [
   ['build', 'Describe la solución', 'Qué se hizo y quién lo hizo.'],
-  ['draw', 'Elige quién firma', 'Propietario, arrendatario u otra persona.'],
+  ['draw', 'Elige quién firma', 'El propietario, el arrendatario, la copropiedad o su delegado.'],
   ['send', 'Genera el acta', 'Se envía para firma por correo y WhatsApp.'],
 ];
 ?>

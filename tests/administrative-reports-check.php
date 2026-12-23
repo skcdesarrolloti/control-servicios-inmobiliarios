@@ -119,7 +119,7 @@ $checks = [
     $unpaid = $service->consolidated('no_pagados', [], 1);
     return $data['counts'] === ['sin_cuenta' => 2, 'no_pagados' => 1, 'pagados' => 1] && array_column($data['items'], 'id') === [2, 1] && $data['summary']['total'] === 72767
       && array_column($luis['items'], 'id') === [2] && array_column($unpaid['items'], 'id') === [3]
-      && str_contains($html, 'data-ar-state="sin_cuenta"') && str_contains($html, 'Sin cuenta</span>') && !str_contains($html, 'data-ar-pay-report') && !str_contains($html, 'data-ar-check')
+      && !str_contains($html, 'data-ar-state=') && !str_contains($view->consolidatedResults($service->consolidated('no_pagados', [], 1), 'no_pagados', 0), 'sin_cuenta') && str_contains($html, 'Sin cuenta</span>') && !str_contains($html, 'data-ar-pay-report') && !str_contains($html, 'data-ar-check')
       && str_contains($view->consolidatedResults($unpaid, 'no_pagados', 0), 'data-ar-pay-report="3"')
       && $service->markReportsPaid([1, 2, 3]) === 1;
   })(),
