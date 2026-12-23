@@ -19,6 +19,8 @@ use SCM\Support\SchemaInspector;
  * crear otro. El valor del servicio sugerido es la tarifa del caso (doble si es amoblado, de 2 pisos o más o de más de 3
  * habitaciones) y el transporte el configurado; ambos se pueden cambiar. Ver docs/cobro-manual-entrega-recibo.md.
  *
+ * En entrega y recibo no se ofrece si el servicio del caso ya se cobró, salvo que se haya recibido con la aseguradora.
+ *
  * En los casos de mantenimiento y de preventiva cobra solo el transporte de una visita que no atendieron, a nombre del funcionario que
  * fue; el máximo son 2 de esos reportes por caso (el cobro de la cotización no cuenta). Si el caso tiene revisión
  * correctiva y no lleva cotización, también cobra una vez el servicio, ligado a esa revisión.
@@ -26,6 +28,7 @@ use SCM\Support\SchemaInspector;
 trait HandlesManualCaseCharges
 {
   private static int $manualChargeMaxReports = 2;
+  private static string $manualChargeServiceDone = 'El servicio de este caso ya se cobró: no se crea un cobro manual. Si falta el transporte, se corrige el valor del reporte en Reportes administrativos.';
 
   public function ajax_handler_case_manual_charge(): void
   {
@@ -80,11 +83,24 @@ trait HandlesManualCaseCharges
     } else {
       throw new \DomainException('El cobro manual es para los casos de mantenimiento, de preventiva, de entrega o de recibo de inmuebles.');
     }
-    $reportsTable = $this->db->table('jet_cct_reportes_administrativos');
-    $reports = $this->table_exists($reportsTable)
-      ? $this->db->getResults("SELECT `_ID`, `categoria`, `valor`, `transporte`, `descripcion`, `fecha`, `cct_created`, `creador` FROM `{$reportsTable}` WHERE `id_ticket` = ? AND COALESCE(`cct_status`, 'publish') = 'publish' ORDER BY `_ID` ASC", [(string) $ticketId])
+    $reports = $this->manualChargeReports($ticketId);
+    return $context + ['charge_state' => $kind === 'mantenimiento' ? '' : $this->manualChargeCaseState($context, $reports), 'kind' => $kind, 'reports' => $reports, 'report_count' => $kind === 'mantenimiento' ? $this->visitReportCount($ticketId) : (int) ($context['ticket']['reportes'] ?? 0), 'closed' => $this->adminDueStatusBucket($ticket) === 'cerrados'];
+  }
+
+  /** Reportes administrativos publicados del caso. @return list<array<string,mixed>> */
+  private function manualChargeReports(int $ticketId): array
+  {
+    $table = $this->db->table('jet_cct_reportes_administrativos');
+    return $this->table_exists($table)
+      ? $this->db->getResults("SELECT * FROM `{$table}` WHERE `id_ticket` = ? AND COALESCE(`cct_status`, 'publish') = 'publish' ORDER BY `_ID` ASC", [(string) $ticketId])
       : [];
-    return $context + ['kind' => $kind, 'reports' => $reports, 'report_count' => $kind === 'mantenimiento' ? $this->visitReportCount($ticketId) : (int) ($context['ticket']['reportes'] ?? 0), 'closed' => $this->adminDueStatusBucket($ticket) === 'cerrados'];
+  }
+
+  /** @param array<string,mixed> $context @param list<array<string,mixed>> $reports */
+  private function manualChargeCaseState(array $context, array $reports): string
+  {
+    $insurer = array_filter((array) ($context['acts'] ?? []), static fn(array $act): bool => AdministrativeReportsService::isYes($act['recibido_con_aseguradora'] ?? '')) !== [];
+    return AdministrativeReportsService::manualChargeState($reports, $insurer, self::$manualChargeMaxReports);
   }
 
   /** Tipos de reporte del cobro según el caso (los mismos de sus formularios). @return list<string> */
@@ -155,10 +171,13 @@ trait HandlesManualCaseCharges
     if (self::manualChargeBlockedByClosing($context)) {
       return $wrap(($created ? '' : '<p class="scm-prev-warning">El caso está cerrado: ya no se puede crear un cobro manual.</p>') . $existing, true);
     }
+    if (!$full && ($context['charge_state'] ?? '') === 'cobrado') {
+      return $wrap(($created ? '' : '<p class="scm-prev-warning">' . $h(self::$manualChargeServiceDone) . '</p>') . $existing, true);
+    }
     if ($full && !$serviceReview) {
       return $wrap(($created ? '' : '<p class="scm-prev-warning">Este caso ya tiene ' . $count . ' reportes ' . ($visit ? 'de transporte por visita' : 'administrativos') . ', el máximo por caso: no se puede crear otro cobro.</p>') . $existing, true);
     }
-    $amounts = $this->deliveryActAmounts(['inventory' => $context['inventory'] ?? [], 'property' => $context['property'] ?? []], false);
+    $amounts = $this->deliveryActAmounts($context, false);
     // La tarifa de mantenimiento es la misma que cobra la cotización.
     if ($serviceReview) $amounts = ['servicio' => $this->adminReportsService()->suggestedValues()['servicio'], 'doble' => false];
     $transport = InventoryBilling::transport($this->inventoryConfig());
@@ -215,6 +234,9 @@ trait HandlesManualCaseCharges
   {
     if (self::manualChargeBlockedByClosing($context)) {
       throw new \DomainException('El caso está cerrado: ya no se puede crear un cobro manual.');
+    }
+    if (($context['charge_state'] ?? '') === 'cobrado' && (int) $context['report_count'] < self::$manualChargeMaxReports) {
+      throw new \DomainException(self::$manualChargeServiceDone);
     }
     $mode = (string) ($_POST['cobro'] ?? '');
     if (!in_array($mode, ['servicio_transporte', 'servicio', 'transporte'], true)) {
@@ -284,10 +306,10 @@ trait HandlesManualCaseCharges
     return ['message' => 'Reporte administrativo #' . $reportId . ' creado por ' . $this->format_cop_currency($service + $transport) . ' (' . $what . ')' . ($visitorName !== '' ? ' a nombre de ' . $visitorName : '') . '.', 'report_id' => (string) $reportId];
   }
 
-  /** Entrega y recibo cobran solo con el caso abierto; mantenimiento y preventiva, también cerrado. @param array<string,mixed> $context */
+  /** Entrega y recibo cobran solo con el caso abierto; mantenimiento, preventiva y lo recibido con la aseguradora, también cerrado. @param array<string,mixed> $context */
   private static function manualChargeBlockedByClosing(array $context): bool
   {
-    return !empty($context['closed']) && ($context['kind'] ?? '') !== 'mantenimiento';
+    return !empty($context['closed']) && ($context['kind'] ?? '') !== 'mantenimiento' && ($context['charge_state'] ?? '') !== 'aseguradora';
   }
 
   private static function caseChargeWhat(string $mode): string
@@ -323,6 +345,10 @@ trait HandlesManualCaseCharges
     } elseif ($used >= self::$manualChargeMaxReports) {
       if ($failOnMax) throw new \DomainException('Este caso ya tiene ' . $used . ' reportes ' . ($visit ? 'de transporte por visita' : 'administrativos') . ', el máximo por caso: no se puede crear otro cobro.');
       return 0;
+    }
+    // Cobro manual ($failOnMax): se revisa otra vez aquí por si el servicio se cobró mientras el formulario estaba abierto.
+    if ($failOnMax && !$visit && $this->manualChargeCaseState($context, $this->manualChargeReports($ticketId)) === 'cobrado') {
+      throw new \DomainException(self::$manualChargeServiceDone);
     }
     $contractNumber = $first([$contract['contrato'] ?? '', $ticket['contrato'] ?? '']);
     $this->db->insert($table, $schema->filterTableData($table, $links + [

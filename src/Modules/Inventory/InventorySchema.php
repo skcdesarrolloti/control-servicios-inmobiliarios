@@ -197,6 +197,48 @@ final class InventorySchema
     return self::floors($value);
   }
 
+  /**
+   * Habitaciones del inventario para el cobro: la cantidad escrita o, si es mayor, las que tienen elementos (los
+   * inventarios anteriores al panel pueden no traer la cantidad). @param array<string,mixed> $inventory
+   */
+  public static function roomCount(array $inventory): int
+  {
+    $filled = 0;
+    foreach (self::sections() as $key => $section) {
+      if ($section['group'] === 'habitacion' && self::sectionFilled($inventory, $key, $section)) $filled++;
+    }
+    return max(self::quantity($inventory['cantidad_habitaciones'] ?? 0), $filled);
+  }
+
+  /**
+   * Pisos del inventario para el cobro: cantidad_pisos (existe desde el 10/11/2026) o, si es mayor, los pisos distintos en
+   * que están sus habitaciones y baños. @param array<string,mixed> $inventory
+   */
+  public static function floorCount(array $inventory): int
+  {
+    $floors = [];
+    foreach (self::sections() as $key => $section) {
+      if ($section['floor'] === '' || $section['group'] === 'general' || !self::sectionFilled($inventory, $key, $section)) continue;
+      $text = mb_strtolower(trim((string) ($inventory[$section['floor']] ?? '')), 'UTF-8');
+      $number = self::quantity($text);
+      if ($number === 0) $number = match (true) { str_starts_with($text, 'prim') => 1, str_starts_with($text, 'segund') => 2, str_starts_with($text, 'terc') => 3, default => 0 };
+      if ($number > 0) $floors[$number] = true;
+    }
+    return max(self::floors($inventory['cantidad_pisos'] ?? 1), min(self::MAX_FLOORS, count($floors)));
+  }
+
+  /** Primer número de un texto ("4", "4 habitaciones"); sin número, 0. */
+  public static function quantity(mixed $value): int
+  {
+    return is_scalar($value) && preg_match('/\d+/', (string) $value, $match) === 1 ? (int) $match[0] : 0;
+  }
+
+  /** @param array<string,mixed> $inventory @param array<string,mixed> $section */
+  private static function sectionFilled(array $inventory, string $key, array $section): bool
+  {
+    return self::rowsFromStored($inventory[$key] ?? '', $section['suffix']) !== [] || self::rowsFromStored($inventory[$section['furniture']] ?? '', $section['furniture_suffix']) !== [];
+  }
+
   /** El servicio se cobra doble si es amoblado o tiene 2 pisos o más. Con ambas condiciones se duplica una sola vez. */
   /** Desde cuántas habitaciones el cobro del inventario y de la entrega es doble (más de 3). */
   public const DOUBLE_CHARGE_ROOMS = 4;

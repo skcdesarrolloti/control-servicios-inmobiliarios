@@ -103,6 +103,21 @@ final class AdministrativeReportsService
     return '((COALESCE(`transporte`, 0) + 0) > 0 AND (COALESCE(`valor`, 0) + 0) = (COALESCE(`transporte`, 0) + 0))';
   }
 
+  /**
+   * Cobro manual de un caso de entrega o de recibo: «cobrado» (ya se cobró el servicio: no se ofrece), «aseguradora» (se
+   * recibió con la aseguradora: se ofrece aunque ya haya servicio y el caso esté cerrado, hasta el máximo) o vacío.
+   * @param list<array<string,mixed>> $reports reportes publicados del caso
+   */
+  public static function manualChargeState(array $reports, bool $withInsurer, int $max = 2): string
+  {
+    if ($withInsurer) return count($reports) >= $max ? 'cobrado' : 'aseguradora';
+    foreach ($reports as $row) {
+      $total = self::stored($row['valor'] ?? 0);
+      if ($total > 0 ? $total > self::stored($row['transporte'] ?? 0) : self::serviceValue($row) > 0) return 'cobrado';
+    }
+    return '';
+  }
+
   public static function isYes(mixed $value): bool
   {
     return strcasecmp(trim((string) $value), 'Si') === 0;

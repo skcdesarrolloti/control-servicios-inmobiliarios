@@ -450,6 +450,8 @@ final class GenericTicketsCardView
     $dataAttrs .= ' data-id-revision-recibo="' . esc_attr((string) call_user_func($this->firstIdValue, (string) ($row['id_revision_recibo'] ?? ''))) . '"';
     $dataAttrs .= ' data-id-acta-recibo="' . esc_attr((string) call_user_func($this->firstIdValue, (string) ($row['id_acta_recibo'] ?? ''))) . '"';
     $dataAttrs .= ' data-acta-recibo-firma="' . esc_attr((string) ($row['_scm_acta_recibo_firma'] ?? '')) . '"';
+    // Entrega y recibo: «cobrado» oculta el Cobro manual; «aseguradora» lo deja aunque haya servicio cobrado.
+    $dataAttrs .= ' data-cobro-manual="' . esc_attr((string) ($row['_scm_cobro_manual'] ?? '')) . '"';
     // Recibo: el inventario anterior solo se crea si el contrato no tiene; el creado desde el caso se sigue gestionando ahí.
     $dataAttrs .= ' data-contrato-inventario="' . esc_attr(trim((string) ($contratoData['id_inventario'] ?? ''))) . '"';
     $dataAttrs .= ' data-id-inventario-caso="' . esc_attr(trim((string) ($row['id_inventario_entrega'] ?? ''))) . '"';

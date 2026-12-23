@@ -4332,7 +4332,7 @@
     }
     function missing() {
       var empty = null;
-      ["tiene_parqueadero", "tiene_deposito", "tiene_delegado"].forEach(function (name) {
+      ["tiene_parqueadero", "tiene_deposito", "tiene_delegado", "con_transporte"].forEach(function (name) {
         if (!empty && !form.querySelector('[name="' + name + '"]:checked')) empty = form.querySelector('[name="' + name + '"]');
       });
       form.querySelectorAll("[data-act-required]").forEach(function (field) {
@@ -4347,7 +4347,7 @@
       if (empty) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        var label = empty.closest("label, fieldset");
+        var label = empty.closest(empty.type === "radio" ? "fieldset" : "label, fieldset");
         var text = label ? (label.querySelector("span, legend") || label).textContent : "un campo obligatorio";
         helpers.message("Falta: " + String(text).replace("*", "").trim() + ".", true);
         empty.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -11710,11 +11710,15 @@
             );
           }
         }
-        // Entrega y recibo: cobro manual de servicio y/o transporte (máximo 2 reportes por caso), solo con el caso abierto.
+        // Entrega y recibo: cobro manual de servicio y/o transporte (máximo 2 reportes por caso), solo con el caso abierto y si
+        // el servicio no se ha cobrado; recibido con la aseguradora, también con servicio cobrado y cerrado (data-cobro-manual).
         // Mantenimiento y preventiva: el transporte de una visita que no atendieron o el servicio de una correctiva sin cotización,
         // también con el caso cerrado.
-        var isVisitCharge = isMaintenanceForActions || (isPreventivaCase(btn) && !isEntregaCase(btn) && !isReciboCase(btn));
-        if (!isPublicPqr && (isVisitCharge || (statusBucket !== "cerrados" && (isEntregaCase(btn) || isReciboCase(btn)))) && canUseDashboardAction("admin_report_manage")) {
+        var isDeliveryCharge = isEntregaCase(btn) || isReciboCase(btn);
+        var isVisitCharge = !isDeliveryCharge && (isMaintenanceForActions || isPreventivaCase(btn));
+        var chargeState = String(btn.dataset.cobroManual || "");
+        var offersDeliveryCharge = isDeliveryCharge && chargeState !== "cobrado" && (statusBucket !== "cerrados" || chargeState === "aseguradora");
+        if (!isPublicPqr && (isVisitCharge || offersDeliveryCharge) && canUseDashboardAction("admin_report_manage")) {
           complementaryActionButtons.push(
             '<button type="button" class="scm-case-work-btn" data-scm-open-manual-charge><span class="material-symbols-outlined scm-btn-icon">request_quote</span><div class="scm-btn-text"><span class="scm-btn-label">Cobro manual</span>' +
               '<span class="scm-btn-sub">' + (isVisitCharge ? (hasCorrectiveReview && !cotizacionId ? "Servicio sin cotización o transporte por visita" : "Transporte por visita no atendida") : isEntregaCase(btn) ? "Transporte" : "Servicio y/o transporte") + ' · reporte administrativo</span></div></button>',

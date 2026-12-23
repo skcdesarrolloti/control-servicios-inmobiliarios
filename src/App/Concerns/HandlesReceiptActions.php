@@ -411,8 +411,8 @@ trait HandlesReceiptActions
     if (!$editing && $reports < self::$receiptMaxReports) {
       $preview = $this->receiptAmounts($context, false);
       $charge = '<fieldset class="scm-prev-block"><legend>Cobro</legend><p class="scm-prev-muted">Se genera el reporte administrativo de la revisión por ' . $h($this->format_cop_currency($preview['servicio'])) . ($preview['doble'] ? ' (doble: ' . $h(implode(', ', $preview['motivos'])) . ')' : '') . '.</p>'
-        . '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>¿Cobrar transporte (' . $h($this->format_cop_currency(InventoryBilling::transport($this->inventoryConfig()))) . ')?</legend><div class="scm-prev-choice" role="radiogroup" aria-label="¿Cobrar transporte?">'
-        . '<label><input type="radio" name="con_transporte" value="Si" required><span>Sí</span></label><label><input type="radio" name="con_transporte" value="No" required checked><span>No</span></label></div></fieldset></fieldset>';
+        . '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>¿Cobrar transporte (' . $h($this->format_cop_currency(InventoryBilling::transport($this->inventoryConfig()))) . ')? *</legend><div class="scm-prev-choice" role="radiogroup" aria-label="¿Cobrar transporte?">'
+        . '<label><input type="radio" name="con_transporte" value="Si" required><span>Sí</span></label><label><input type="radio" name="con_transporte" value="No" required><span>No</span></label></div></fieldset></fieldset>';
     }
     $reviewId = (int) ($row['_ID'] ?? 0);
     $summary = [
@@ -580,6 +580,7 @@ trait HandlesReceiptActions
     $this->correctiveReviewValidateContext($ticket, $contract, $context['property']);
     $furnished = strcasecmp(trim((string) ($inventory['categoria_inventario'] ?? '')), InventorySchema::FURNISHED) === 0;
     $input = $this->receiptReviewInput($context, ReceiptReviewData::spaces($inventory), $furnished, time());
+    $this->requireTransportChoice((array) $ticket, self::$receiptMaxReports);
     $schema = new SchemaInspector($this->db);
     $reviews = $this->db->table('jet_cct_revision_recibo');
     $acts = $this->db->table('jet_cct_actas_revision_desocupacion');
@@ -738,8 +739,8 @@ trait HandlesReceiptActions
     if (!$editing && $reports < self::$receiptMaxReports) {
       $preview = $this->receiptAmounts($context, false);
       $charge = '<fieldset class="scm-prev-block"><legend>Cobro</legend><p class="scm-prev-muted">Se genera el reporte administrativo del recibo por ' . $h($this->format_cop_currency($preview['servicio'])) . ($preview['doble'] ? ' (doble: ' . $h(implode(', ', $preview['motivos'])) . ')' : '') . '.</p>'
-        . '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>¿Cobrar transporte (' . $h($this->format_cop_currency(InventoryBilling::transport($this->inventoryConfig()))) . ')?</legend><div class="scm-prev-choice" role="radiogroup" aria-label="¿Cobrar transporte?">'
-        . '<label><input type="radio" name="con_transporte" value="Si" required><span>Sí</span></label><label><input type="radio" name="con_transporte" value="No" required checked><span>No</span></label></div></fieldset></fieldset>';
+        . '<fieldset class="scm-prev-block scm-delivery-toggle"><legend>¿Cobrar transporte (' . $h($this->format_cop_currency(InventoryBilling::transport($this->inventoryConfig()))) . ')? *</legend><div class="scm-prev-choice" role="radiogroup" aria-label="¿Cobrar transporte?">'
+        . '<label><input type="radio" name="con_transporte" value="Si" required><span>Sí</span></label><label><input type="radio" name="con_transporte" value="No" required><span>No</span></label></div></fieldset></fieldset>';
     }
     $intro = $editing
       ? '<p class="scm-inv-hint">Editar el acta actualiza sus datos y los del contrato. Si ya se envió a firma, al guardar se le reenvía sola la versión nueva al arrendatario (o su delegado) y el enlace anterior deja de servir.</p>'
@@ -813,6 +814,7 @@ trait HandlesReceiptActions
     $contract = $context['contract'];
     $this->correctiveReviewValidateContext($ticket, $contract, $context['property']);
     $input = $this->receiptActInput();
+    $this->requireTransportChoice((array) $ticket, self::$receiptMaxReports);
     $schema = new SchemaInspector($this->db);
     $table = $this->db->table('jet_cct_actas_de_recibo');
     if (!$schema->tableExists($table)) throw new \DomainException('No existe la tabla de actas de recibo.');
@@ -988,12 +990,12 @@ trait HandlesReceiptActions
   }
 
   /**
-   * Cobro con las reglas del inventario: amoblado, 2 pisos o más o más de 3 habitaciones (con el inventario del contrato o
-   * el inmueble). @param array<string,mixed> $context @return array{base:int,servicio:int,transporte:int,total:int,doble:bool,motivos:list<string>}
+   * Cobro con las reglas del inventario: amoblado, 2 pisos o más o más de 3 habitaciones (con el inventario del contrato y
+   * la ficha del inmueble). @param array<string,mixed> $context @return array{base:int,servicio:int,transporte:int,total:int,doble:bool,motivos:list<string>}
    */
   private function receiptAmounts(array $context, bool $withTransport): array
   {
-    return $this->deliveryActAmounts(['inventory' => $context['inventory'], 'property' => $context['property']], $withTransport);
+    return $this->deliveryActAmounts($context, $withTransport);
   }
 
   /**

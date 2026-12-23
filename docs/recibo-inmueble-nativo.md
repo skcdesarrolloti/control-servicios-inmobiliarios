@@ -84,7 +84,11 @@ Al guardar:
 
 La misma tarifa del inventario y la entrega (`InventoryBilling`: salario, días y `porcentaje_smlmv_entre_rec`) y el
 transporte de 2 × `valor_transporte`. **Doble** si el inventario es amoblado, de 2 pisos o más o de más de 3 habitaciones
-(con varias condiciones se duplica una vez). Máximo **2 reportes por caso**: el de la revisión y el del acta.
+(con varias condiciones se duplica una vez). Las habitaciones son la mayor cantidad entre
+el inventario (lo escrito o las que tienen elementos) y la ficha del inmueble; los pisos, `cantidad_pisos` o los pisos distintos
+de sus habitaciones y baños, porque los inventarios anteriores al 10/11/2026 no traen la cantidad (`InventorySchema::roomCount`
+y `floorCount`). **¿Cobrar transporte?** se responde siempre: no viene marcado, para que no quede en 0 sin decidirlo.
+Máximo **2 reportes por caso**: el de la revisión y el del acta.
 
 ## Firma
 

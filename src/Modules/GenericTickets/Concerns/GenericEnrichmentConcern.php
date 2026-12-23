@@ -337,10 +337,26 @@ trait GenericEnrichmentConcern
       $this->db->table('jet_cct_actas_de_recibo'),
       ['id_ticket'],
       array_keys($calendarIds),
-      ['_ID', 'id_ticket', 'cct_created', 'estado_firma']
+      ['_ID', 'id_ticket', 'cct_created', 'estado_firma', 'recibido_con_aseguradora']
+    );
+    // Cobro manual de entrega y recibo: si el servicio ya se cobró no se ofrece (los reportes se guardan con el _ID del caso).
+    $chargeIds = [];
+    foreach ($rows as $row) {
+      if (preg_match('/entrega|recibo/i', (string) ($row['tema_ayuda'] ?? '')) === 1 && (int) ($row['_ID'] ?? 0) > 0) $chargeIds[] = (string) (int) $row['_ID'];
+    }
+    $reportsByTicket = $chargeIds === [] ? [] : $this->fetch_rows_grouped_by_column_candidates(
+      $this->db->table('jet_cct_reportes_administrativos'),
+      ['id_ticket'],
+      $chargeIds,
+      ['_ID', 'cct_status', 'id_ticket', 'categoria', 'valor', 'transporte', 'valor_mantenimiento', 'valor_revision', 'valor_otro']
     );
 
     foreach ($rows as &$row) {
+      $chargeId = (string) (int) ($row['_ID'] ?? 0);
+      $row['_scm_cobro_manual'] = !in_array($chargeId, $chargeIds, true) ? '' : \SCM\Modules\AdministrativeReports\AdministrativeReportsService::manualChargeState(
+        array_values(array_filter($reportsByTicket[$chargeId] ?? [], static fn(array $report): bool => in_array(trim((string) ($report['cct_status'] ?? '')), ['', 'publish'], true))),
+        array_filter($actaReciboByTicket[$chargeId] ?? [], static fn(array $act): bool => strcasecmp(trim((string) ($act['recibido_con_aseguradora'] ?? '')), 'Si') === 0) !== []
+      );
       $row['_scm_cita_cal_fecha'] = $row['_scm_cita_cal_fecha'] ?? '';
       $row['_scm_prev_fecha'] = $row['_scm_prev_fecha'] ?? '';
       $row['_scm_prev_encontro_danos'] = $row['_scm_prev_encontro_danos'] ?? '';

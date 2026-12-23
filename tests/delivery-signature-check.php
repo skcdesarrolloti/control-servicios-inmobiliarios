@@ -252,6 +252,17 @@ $assert($amountsFor(['cantidad_habitaciones' => '3'])['servicio'] === 56767 && !
 $assert($amountsFor(['cantidad_habitaciones' => '4'])['servicio'] === 56767 * 2 && $amountsFor(['cantidad_habitaciones' => '4'])['motivos'] === ['4 habitaciones o más'], 'Más de 3 habitaciones: doble.');
 $assert($amountsFor(['categoria_inventario' => 'Amoblado', 'cantidad_pisos' => '2', 'cantidad_habitaciones' => '5'])['servicio'] === 56767 * 2 && count($amountsFor(['categoria_inventario' => 'Amoblado', 'cantidad_pisos' => '2', 'cantidad_habitaciones' => '5'])['motivos']) === 3, 'Varias condiciones: se duplica una sola vez.');
 $assert($amountsFor([], ['habitaciones' => '4'])['doble'] && $amountsFor([], ['amoblado' => 'Si'])['motivos'] === ['amoblado'], 'Sin datos en el inventario toma las habitaciones y el amoblado del inmueble.');
+// Inventarios anteriores al panel: sin cantidad de pisos y a veces con la cantidad de habitaciones incompleta.
+$roomRows = static fn(string $key): string => \SCM\Modules\Inventory\InventorySchema::rowsToStored([['d' => 'Puerta', 'c' => '1', 'm' => 'Madera', 'e' => 'Bueno', 'o' => '']], $key);
+$oldRooms = [];
+foreach (array_slice(array_keys(array_filter(\SCM\Modules\Inventory\InventorySchema::sections(), static fn(array $s): bool => $s['group'] === 'habitacion')), 0, 4) as $key) $oldRooms[$key] = $roomRows($key);
+$assert($amountsFor($oldRooms + ['cantidad_habitaciones' => '3'])['motivos'] === ['4 habitaciones o más'] && $amountsFor($oldRooms)['doble'], 'Cuenta las habitaciones con elementos.');
+$assert($amountsFor(['cantidad_habitaciones' => '3'], ['habitaciones' => '4'])['doble'] && !$amountsFor(['cantidad_habitaciones' => '3'], ['habitaciones' => '3'])['doble'], 'Toma la mayor cantidad entre el inventario y el inmueble.');
+$twoRooms = array_slice($oldRooms, 0, 2, true);
+$roomKeys = array_keys($twoRooms);
+$assert($amountsFor($twoRooms + ['piso_' . $roomKeys[0] => '1', 'piso_' . $roomKeys[1] => '2do'])['motivos'] === ['2 pisos o más'], 'Habitaciones en pisos distintos: 2 pisos.');
+$assert(!$amountsFor($twoRooms + ['piso_' . $roomKeys[0] => '5', 'piso_' . $roomKeys[1] => '5'])['doble'] && !$amountsFor($twoRooms + ['piso_' . $roomKeys[0] => '1'])['doble'], 'Un apartamento en el piso 5, o sin piso escrito, es de 1 piso.');
+$assert(!preg_match('/name="con_transporte"[^>]*checked/', $form) && str_contains($form, 'name="con_transporte" value="No" required'), 'El acta pide responder el transporte.');
 $assert($db->getVar('SELECT estado FROM wp_jet_cct_inmuebles WHERE _ID = 55') === 'Arrendado' && $db->getVar('SELECT estado_contrato FROM wp_jet_cct_estudios_aseguradoras WHERE _ID = 77') === 'Entregado', 'Inmueble arrendado y estudio entregado.');
 $unpublish = $db->getRow('SELECT * FROM wp_jet_cct_despublicaciones LIMIT 1');
 $assert($unpublish['estado'] === 'Arrendado' && $unpublish['actualizaciones'] === '6' && $unpublish['id_empleado_dueno'] === '99', 'Despublicación.');

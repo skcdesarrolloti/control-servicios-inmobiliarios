@@ -78,6 +78,11 @@ const shots = process.env.RECEIPT_SHOTS || '';
     assert.ok(await page.locator('label[data-delivery-when="servicios_publicos=Agua"]').isVisible(), 'Contract water service shown');
     await page.selectOption('select[name="resultado_revision"]', 'Requiere intervencion');
     if (shots) await page.screenshot({ path: path.join(shots, 'recibo-3-cierre.png'), fullPage: true });
+    // El transporte no viene marcado: sin responderlo no se envía.
+    await page.locator('[data-prev-submit]').click();
+    await page.waitForFunction(() => document.querySelector('[data-corrective-review-message]').textContent.includes('Cobrar transporte'));
+    assert.equal(posts.filter(p => p.operation === 'create').length, 0, 'Nothing was sent without answering the transport');
+    await page.locator('label:has(input[name="con_transporte"][value="Si"])').click();
     await page.locator('[data-prev-submit]').click();
     await page.waitForFunction(() => document.body.textContent.includes('Guardada'));
     const create = posts.find(p => p.operation === 'create');
@@ -87,6 +92,7 @@ const shots = process.env.RECEIPT_SHOTS || '';
     assert.equal(create.field('espacios[sala][obs]'), 'Ventana rota');
     assert.equal(create.field('espacios[sala][mf][0]'), 'Bueno');
     assert.equal(create.field('resultado_revision'), 'Requiere intervencion');
+    assert.equal(create.field('con_transporte'), 'Si');
 
     // Acta de recibo: lectura final y confirmación.
     kind = 'act';
@@ -95,6 +101,11 @@ const shots = process.env.RECEIPT_SHOTS || '';
     assert.equal(await page.textContent('.scm-case-submodal-title'), 'Acta de recibo');
     assert.ok(await page.locator('fieldset[data-delivery-when="servicios_publicos=Gas"]').isHidden(), 'Gas hidden when not active');
     await page.fill('input[name="fecha_recibo"]', '2026-12-18T15:45');
+    await page.fill('input[name="lectura_final_agua"]', '187');
+    await page.locator('[data-receipt-act-form] button[type="submit"]').click();
+    assert.equal(posts.filter(p => p.operation === 'create').length, 1, 'The act is not sent without answering the transport');
+    assert.ok(await page.evaluate(() => document.activeElement.name === 'con_transporte'), 'The transport question gets the focus');
+    await page.locator('label:has(input[name="con_transporte"][value="No"])').click();
     await page.fill('input[name="lectura_final_agua"]', '0');
     await page.locator('[data-receipt-act-form] button[type="submit"]').click();
     assert.ok((await page.textContent('[data-corrective-review-message]')).includes('no es un dato válido'), 'A reading of 0 is rejected in the browser');

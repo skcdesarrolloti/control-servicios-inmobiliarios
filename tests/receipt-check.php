@@ -319,8 +319,21 @@ try {
   $assert(str_contains($error->getMessage(), 'ya tiene el acta de recibo'), $error->getMessage());
 }
 
-// 9. Cobro manual en casos de entrega y de recibo: solo con el caso abierto y máximo 2 reportes por caso.
-$closedCase = $call('manualChargeContext', 951);
+// El transporte se responde siempre: sin respuesta no se guarda (antes venía en «No» y el reporte salía con transporte 0).
+$assert(!preg_match('/name="con_transporte"[^>]*checked/', $form) && preg_match('/name="con_transporte" value="No" required/', $form) === 1, 'El transporte no viene marcado y es obligatorio.');
+unset($_POST['con_transporte']);
+foreach ([['reportes' => '1'], ['reportes' => '2']] as $ticketState) {
+  try {
+    $call('requireTransportChoice', $ticketState, 2);
+    $assert($ticketState['reportes'] === '2', 'Pide el transporte si el documento genera cobro.');
+  } catch (DomainException $error) {
+    $assert($ticketState['reportes'] === '1' && str_contains($error->getMessage(), 'transporte'), $error->getMessage());
+  }
+}
+
+// 9. Cobro manual en casos de entrega y de recibo: solo con el caso abierto, sin servicio cobrado y máximo 2 reportes.
+$pdo->exec("INSERT INTO wp_jet_cct_tickets (_ID, id_ticket, tema_ayuda, estado, estado_administrativo, id_contrato, reportes) VALUES (940, '940', 'Recibo de inmuebles', 'Cerrado', 'Recibido', '801', '0'), (941, '941', 'Recibo de inmuebles', 'En proceso', 'En proceso', '801', '1'), (942, '942', 'Entrega de inmuebles', 'En proceso', 'En proceso', '801', '1'), (943, '943', 'Recibo de inmuebles', 'En proceso', 'En proceso', '801', '1')");
+$closedCase = $call('manualChargeContext', 940);
 $assert($closedCase['closed'] === true && str_contains($call('renderManualChargePanel', $closedCase, false), 'El caso está cerrado') && !str_contains($call('renderManualChargePanel', $closedCase, false), 'data-manual-charge-form'), 'Con el caso cerrado no ofrece el cobro.');
 try {
   $call('manualChargeCreate', $closedCase);
@@ -328,6 +341,28 @@ try {
 } catch (DomainException $error) {
   $assert(str_contains($error->getMessage(), 'está cerrado'), $error->getMessage());
 }
+// Con el servicio ya cobrado no se ofrece; con solo transporte cobrado, sí.
+$pdo->exec("INSERT INTO wp_jet_cct_reportes_administrativos (cct_status, id_ticket, categoria, valor, transporte, valor_revision) VALUES ('publish', '941', 'Revision antes de la desocupacion', '56767', '0', '56767'), ('publish', '942', 'Revision antes de la ocupacion', '64767', '8000', '56767'), ('publish', '943', 'Recibo', '8000', '8000', '0')");
+foreach ([941 => 'Recibo', 942 => 'Entrega'] as $chargedId => $category) {
+  $charged = $call('manualChargeContext', $chargedId);
+  $chargedPanel = $call('renderManualChargePanel', $charged, false);
+  $assert($charged['charge_state'] === 'cobrado' && str_contains($chargedPanel, 'ya se cobró') && !str_contains($chargedPanel, 'data-manual-charge-form'), 'Servicio cobrado: no ofrece el cobro manual (' . $category . ').');
+  foreach ([$charged, ['charge_state' => ''] + $charged] as $stale) { // también con el formulario abierto desde antes
+    $_POST = ['cobro' => 'transporte', 'transporte' => '8000', 'categoria' => $category, 'descripcion' => 'Otra visita'];
+    try {
+      $call('manualChargeCreate', $stale);
+    } catch (DomainException $error) {
+      $assert(str_contains($error->getMessage(), 'ya se cobró'), $error->getMessage());
+      continue;
+    }
+    $assert(false, 'Cobró a mano con el servicio cobrado.');
+  }
+}
+$assert(str_contains($call('renderManualChargePanel', $call('manualChargeContext', 943), false), 'data-manual-charge-form'), 'Con solo el transporte cobrado sí se ofrece.');
+// Recibido con la aseguradora: se ofrece aunque el caso esté cerrado (y con servicio cobrado), hasta 2 reportes.
+$insurerCase = $call('manualChargeContext', 951);
+$assert($insurerCase['closed'] === true && $insurerCase['charge_state'] === 'aseguradora' && str_contains($call('renderManualChargePanel', $insurerCase, false), 'el máximo por caso'), 'Aseguradora con 2 reportes: en el máximo.');
+$assert(str_contains($call('renderManualChargePanel', ['report_count' => 1] + $insurerCase, false), 'data-manual-charge-form'), 'Aseguradora, caso cerrado y 1 reporte: ofrece el cobro.');
 $pdo->exec("UPDATE wp_jet_cct_tickets SET estado = 'En proceso', estado_administrativo = 'En proceso' WHERE _ID = 951");
 $capped = $call('manualChargeContext', 951);
 $assert($capped['kind'] === 'recibo' && str_contains($call('renderManualChargePanel', $capped, false), 'el máximo por caso') && !str_contains($call('renderManualChargePanel', $capped, false), 'data-manual-charge-form'), 'Con 2 reportes no ofrece el cobro.');

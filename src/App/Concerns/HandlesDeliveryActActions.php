@@ -222,10 +222,10 @@ trait HandlesDeliveryActActions
     $options = $this->deliveryActOptions();
     $services = DeliveryReviewForm::values($values['servicios_publicos'] ?? '');
     $agreements = $this->deliveryActWrittenAgreements($values);
-    $choice = static function (string $name, string $label, string $current) use ($h): string {
-      $out = '<fieldset class="scm-act-choice"><legend>' . $h($label) . '</legend>';
+    $choice = static function (string $name, string $label, string $current, bool $required = false) use ($h): string {
+      $out = '<fieldset class="scm-act-choice"' . ($required ? ' role="radiogroup" aria-label="' . $h($label) . '"' : '') . '><legend>' . $h($label) . ($required ? ' *' : '') . '</legend>';
       foreach (['Si' => 'Sí', 'No' => 'No'] as $value => $text) {
-        $out .= '<label><input type="radio" name="' . $h($name) . '" value="' . $value . '"' . (strcasecmp($current, $value) === 0 ? ' checked' : '') . '> ' . $text . '</label>';
+        $out .= '<label><input type="radio" name="' . $h($name) . '" value="' . $value . '"' . ($required ? ' required' : '') . (strcasecmp($current, $value) === 0 ? ' checked' : '') . '> ' . $text . '</label>';
       }
       return $out . '</fieldset>';
     };
@@ -245,7 +245,7 @@ trait HandlesDeliveryActActions
     if (!$editing && $reports < self::$deliveryActMaxReports) {
       $preview = $this->deliveryActAmounts($context, false);
       $transport = '<section class="scm-act-section"><h3>Cobro</h3><p class="scm-inv-hint">Se genera el reporte administrativo de la entrega por ' . $h($this->format_cop_currency($preview['servicio'])) . ($preview['doble'] ? ' (doble: ' . $h(implode(', ', $preview['motivos'])) . ')' : '') . '.</p>'
-        . $choice('con_transporte', '¿Cobrar transporte (' . $this->format_cop_currency(InventoryBilling::transport($config)) . ')?', 'No') . '</section>';
+        . $choice('con_transporte', '¿Cobrar transporte (' . $this->format_cop_currency(InventoryBilling::transport($config)) . ')?', '', true) . '</section>';
     } elseif (!$editing) {
       $transport = '<section class="scm-act-section"><h3>Cobro</h3><p class="scm-inv-hint">Este caso ya tiene ' . $reports . ' reportes administrativos (el máximo es ' . self::$deliveryActMaxReports . '): el acta no genera cobro de la entrega.</p></section>';
     }
@@ -322,6 +322,7 @@ trait HandlesDeliveryActActions
     $this->correctiveReviewValidateContext($ticket, $contract, $property);
     // La fecha y hora de entrega es la de guardar el acta (cuando termina el proceso).
     $input = DeliveryActInput::parse($_POST, $this->deliveryActOptions(), (string) ($GLOBALS['scmConfig']['timezone'] ?? 'America/Bogota'), time());
+    $this->requireTransportChoice((array) $context['ticket'], self::$deliveryActMaxReports);
     $columns = $input['columns'];
     $schema = new SchemaInspector($this->db);
     $table = $this->db->table('jet_cct_actas_de_entrega');
@@ -636,8 +637,19 @@ trait HandlesDeliveryActActions
   }
 
   /**
-   * Cobro de la entrega con las reglas del inventario: amoblado, pisos y habitaciones del inventario del contrato o, si
-   * no los tiene, del inmueble.
+   * Si el documento va a generar cobro, «¿Cobrar transporte?» se responde siempre: antes venía en «No» y los reportes
+   * quedaban con transporte 0 sin que nadie lo decidiera. @param array<string,mixed> $ticket
+   */
+  private function requireTransportChoice(array $ticket, int $maxReports): void
+  {
+    if ((int) ($ticket['reportes'] ?? 0) < $maxReports && !in_array((string) (is_scalar($_POST['con_transporte'] ?? null) ? $_POST['con_transporte'] : ''), ['Si', 'No'], true)) {
+      throw new \DomainException('Responde si se cobra el transporte: Sí o No.');
+    }
+  }
+
+  /**
+   * Cobro de la entrega y del recibo con las reglas del inventario: amoblado, pisos y habitaciones. Las habitaciones son la
+   * mayor cantidad entre el inventario y la ficha del inmueble (CCT y post): un inventario viejo puede traerla incompleta.
    * @param array<string,mixed> $context @return array{base:int,servicio:int,transporte:int,total:int,doble:bool,motivos:list<string>}
    */
   private function deliveryActAmounts(array $context, bool $withTransport): array
@@ -648,8 +660,10 @@ trait HandlesDeliveryActActions
     if ($category === '' && strcasecmp(trim((string) ($property['amoblado'] ?? '')), 'Si') === 0) {
       $category = InventorySchema::FURNISHED;
     }
-    $rooms = trim((string) ($inventory['cantidad_habitaciones'] ?? '')) !== '' ? $inventory['cantidad_habitaciones'] : ($property['habitaciones'] ?? 0);
-    return InventoryBilling::amounts($this->inventoryConfig(), $category, $inventory['cantidad_pisos'] ?? 1, $withTransport, $rooms);
+    $postId = (int) $this->correctiveReviewDigits($this->correctiveReviewFirstText([$context['ticket']['id_inmueble'] ?? '', $context['contract']['id_inmueble'] ?? '']));
+    $meta = $this->deliveryReviewPostMeta($postId, ['habitaciones']);
+    $rooms = max(InventorySchema::roomCount($inventory), InventorySchema::quantity($property['habitaciones'] ?? 0), InventorySchema::quantity($meta['habitaciones'] ?? 0));
+    return InventoryBilling::amounts($this->inventoryConfig(), $category, InventorySchema::floorCount($inventory), $withTransport, $rooms);
   }
 
   /** Aviso interno (Notificaciones internas › Entregas). @param array<string,mixed> $row @param array<string,mixed> $ticket @param array<string,mixed> $actor */
