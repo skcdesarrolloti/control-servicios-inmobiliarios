@@ -1029,7 +1029,7 @@ final class OwnerCreditView
     if ($status === 'aprobado' && $canManage) {
       $buttons .= '<button type="button" class="' . $ui::NAVY . ' !sp-text-xs !sp-px-4 !sp-py-2.5" data-owner-credit-close="pagado">' . $ui::icon('check', '!sp-w-3.5 !sp-h-3.5 !sp-text-service-yellow') . 'Marcar como pagado</button>';
     }
-    if (in_array($status, ['pendiente', 'aprobado'], true) && $canManage) {
+    if (in_array($status, ['pendiente', 'aprobado', 'rechazado'], true) && $canManage) {
       $buttons .= '<button type="button" class="' . $danger . '" data-owner-credit-close="anulado">Anular</button>';
     }
     $decision = $withDecision ? $this->decisionSummary($credit, $adjustments, false) : '';

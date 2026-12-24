@@ -930,7 +930,7 @@
       if (close) {
         var status = close.getAttribute("data-owner-credit-close");
         if (!requireNote(form, status === "pagado" ? "Marcar como pagado" : "Anular")) return;
-        askConfirm(close, status === "pagado" ? "El crédito quedará como pagado y dejará de contar como vigente." : "El crédito quedará anulado. Queda en el historial y, si ya estaba aprobado, se avisa por correo a los funcionarios configurados (no al propietario).", function () {
+        askConfirm(close, status === "pagado" ? "El crédito quedará como pagado y dejará de contar como vigente." : "El crédito quedará anulado y dejará de salir en el listado y en los totales (se ve filtrando por Anulado). Queda en el historial y, si ya estaba aprobado, se avisa por correo a los funcionarios configurados (no al propietario).", function () {
           runAction(form, "scm_owner_credit_close", { status: status });
         });
         return;

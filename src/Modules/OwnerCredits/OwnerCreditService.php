@@ -1564,10 +1564,10 @@ final class OwnerCreditService
     return $handled;
   }
 
-  /** Crédito aprobado → pagado; pendiente o aprobado → anulado. Siempre con nota. */
+  /** Crédito aprobado → pagado; pendiente, aprobado o rechazado (p. ej. por equivocación) → anulado. Siempre con nota. */
   public function changeStatus(int $id, string $status, string $note, array $actor): array
   {
-    $allowed = ['pagado' => ['aprobado'], 'anulado' => ['pendiente', 'aprobado']];
+    $allowed = ['pagado' => ['aprobado'], 'anulado' => ['pendiente', 'aprobado', 'rechazado']];
     if (!isset($allowed[$status])) throw new \DomainException('Estado no válido.');
     $note = trim($note);
     if (mb_strlen($note) < self::MIN_NOTE) throw new \DomainException('Escribe una observación (mínimo ' . self::MIN_NOTE . ' caracteres).');

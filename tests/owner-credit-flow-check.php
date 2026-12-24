@@ -748,6 +748,16 @@ $service->syncFromQuote(574, 'Si', $actor);
 $check((float) $service->find($reopenId)['requested_amount'] === 893723.0 && (int) $db->getVar("SELECT COUNT(*) FROM wp_scm_owner_credit_events WHERE credit_id = ? AND action = 'valor'", [$reopenId]) === 1, 'a pending request follows the quote total and leaves an event');
 $check(str_contains($source, '\'decidido:\' . $credit[\'id\'] . \':\' . (int) $credit[\'decided_at\']') && str_contains($source, '$previous === \'aprobado\') $this->notifyAnnulled('), 'a second decision is not dropped as duplicate and annulling an approved credit notifies staff');
 
+// Rechazado por equivocación: se anula con motivo, sale del listado y la cotización puede volver a pedirlo.
+$service->decide($reopenId, 'rechazado', ['note' => 'Rechazado por equivocación.'], $actor);
+$rejectedView = (new \SCM\Modules\OwnerCredits\OwnerCreditView())->workspace($service->workspace($reopenId), true, true);
+$check(str_contains($rejectedView, 'data-owner-credit-close="anulado"') && !str_contains($rejectedView, 'data-owner-credit-close="pagado"'), 'a rejected request offers "Anular" only');
+$check(!str_contains((new \SCM\Modules\OwnerCredits\OwnerCreditView())->workspace($service->workspace($reopenId), true, false), 'data-owner-credit-close'), 'annulling a rejected request needs the manage permission');
+$service->changeStatus($reopenId, 'anulado', 'Se rechazó por equivocación.', $actor);
+$check(!in_array($reopenId, array_map('intval', array_column($service->report([])['rows'], 'id')), true) && (int) $db->getVar("SELECT COUNT(*) FROM wp_scm_owner_credit_events WHERE credit_id = ? AND action = 'anulado' AND details_json LIKE '%rechazado%'", [$reopenId]) === 1, 'the annulled rejection leaves the list and keeps its trace');
+$service->syncFromQuote(574, 'Si', $actor);
+$check($service->find($reopenId)['status'] === 'pendiente' && (string) $service->find($reopenId)['decision_note'] === '', 'its quote can request the credit again, clean');
+
 // Reinicio de cotización para pruebas: el crédito aprobado se anula y se suelta, y la próxima financiación crea uno nuevo.
 $quoteCreditId = (int) $service->byQuote(574)['id'];
 $db->update('wp_scm_owner_credits', ['status' => 'pagado'], ['id' => $quoteCreditId]);
