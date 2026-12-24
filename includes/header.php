@@ -355,6 +355,8 @@ if (empty($current_page) || $current_page === 'tickets') {
     $current_page = 'herramienta_aseo';
   } elseif (in_array($tabParam, ['herramienta_duplicar_inventario', 'scm-panel-herramienta-duplicar-inventario'], true)) {
     $current_page = 'herramienta_duplicar_inventario';
+  } elseif (in_array($tabParam, ['herramienta_fechas_fin', 'actualizar_fechas_fin', 'scm-panel-herramienta-fechas-fin'], true)) {
+    $current_page = 'herramienta_fechas_fin';
   } elseif (in_array($tabParam, ['herramienta_ingreso_neto', 'simulador_ingreso_neto', 'ingreso_neto', 'scm-panel-herramienta-ingreso-neto'], true)) {
     $current_page = 'herramienta_ingreso_neto';
   } elseif (in_array($tabParam, ['herramienta_simulador_credito', 'simulador_credito', 'scm-panel-herramienta-simulador-credito'], true)) {
@@ -908,6 +910,15 @@ $rawNavItems = [
         'url' => $baseUrl . '/index.php?tab=herramienta_duplicar_inventario',
         'icon' => 'content_copy',
         'perms' => ['herramienta_duplicar_inventario'],
+      ],
+      'herramienta_fechas_fin' => [
+        'key' => 'herramienta_fechas_fin',
+        'label' => 'Actualizar fechas fin',
+        'description' => 'Contratos renovados con la fecha vencida',
+        'panel_id' => 'scm-panel-herramienta-fechas-fin',
+        'url' => $baseUrl . '/index.php?tab=herramienta_fechas_fin',
+        'icon' => 'event_repeat',
+        'perms' => ['herramienta_fechas_fin'],
       ],
       'herramienta_ingreso_neto' => [
         'key' => 'herramienta_ingreso_neto',

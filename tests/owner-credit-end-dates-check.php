@@ -29,5 +29,5 @@ $check(array_column($list, 'contrato') === ['817', '818'] && $list[0]['end_ts'] 
 $root = dirname(__DIR__) . '/src/App/Concerns/';
 $handler = (string) file_get_contents($root . 'HandlesContractMovements.php');
 $handler = substr($handler, (int) strpos($handler, 'function ajax_handler_contract_end_date'), 1400);
-$check(str_contains($handler, "\$mode === 'update' && \$this->canViewOwnerCredits()") && str_contains($handler, "requireDashboardAction('contract_end_date_update'"), 'the credit screen can only update one by one and still needs the permission');
+$check(strpos($handler, "requireDashboardAction('contract_end_date_update'") < strpos($handler, "\$mode === 'list'") && str_contains($handler, "requireDashboardAction('contract_end_date_update'"), 'every screen needs the same permission before reading or saving');
 echo "Owner credit end dates checks passed.\n";

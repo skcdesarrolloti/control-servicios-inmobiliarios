@@ -67,6 +67,57 @@ final class ContractEndDates
     return (new DateTimeImmutable($date . ' 00:00:00', new DateTimeZone('America/Bogota')))->getTimestamp();
   }
 
+  /** Un contrato que termina en estos días sale en "Terminan en 60 días" de la herramienta. */
+  public const SOON_DAYS = 60;
+
+  /**
+   * Contratos vigentes con su situación, para Herramientas › Actualizar fechas fin.
+   * @return array{rows:list<array<string,string>>}
+   */
+  public function review(): array
+  {
+    $plan = new ContractVacatePlan($this->db);
+    return ['rows' => self::reviewRows($plan->contracts(), $plan->byContract(), ContractVacatePlan::today())];
+  }
+
+  /**
+   * Primero lo que hay que revisar (vencidas y sin fecha), luego lo que termina pronto. Con salida confirmada no se
+   * actualiza: manda la fecha de la salida (problem()).
+   * @param array<int,array<string,mixed>> $contracts
+   * @param array<string,array<string,mixed>> $exits ContractVacatePlan::byContract()
+   * @return list<array<string,string>>
+   */
+  public static function reviewRows(array $contracts, array $exits, DateTimeImmutable $today): array
+  {
+    $now = $today->format('Y-m-d');
+    $soon = $today->modify('+' . self::SOON_DAYS . ' days')->format('Y-m-d');
+    $text = static fn($value): string => trim(preg_replace('/\s+/u', ' ', (string) ($value ?? '')) ?? '');
+    $order = ['vencida' => 0, 'sin_fecha' => 1, 'proxima' => 2, 'salida' => 3, 'ok' => 4];
+    $rows = [];
+    foreach ($contracts as $contract) {
+      if (!in_array(mb_strtolower($text($contract['estado'] ?? ''), 'UTF-8'), self::ACTIVE, true)) {
+        continue;
+      }
+      $id = (string) $contract['_ID'];
+      $end = ContractMovementsReport::isoDate($contract['fin_contrato'] ?? null) ?? '';
+      $exit = !empty($exits[$id]['abierto']) ? $exits[$id] : null;
+      $rows[] = [
+        'id_contrato' => $id, 'contrato' => $text($contract['contrato'] ?? ''), 'estado' => $text($contract['estado'] ?? ''), 'inmueble' => $text($contract['inmueble'] ?? ''),
+        'direccion' => $text($contract['direccion'] ?? ''), 'arrendatario' => $text($contract['arrendatario'] ?? ''), 'propietario' => $text($contract['propietario'] ?? ''), 'fin_contrato' => $end,
+        'salida' => (string) ($exit['fin'] ?? ''), 'salida_origen' => (string) ($exit['origen_label'] ?? ''),
+        'situacion' => match (true) {
+          $exit !== null => 'salida',
+          $end === '' => 'sin_fecha',
+          $end < $now => 'vencida',
+          $end <= $soon => 'proxima',
+          default => 'ok',
+        },
+      ];
+    }
+    usort($rows, static fn(array $a, array $b): int => [$order[$a['situacion']], $a['fin_contrato'], (int) $a['id_contrato']] <=> [$order[$b['situacion']], $b['fin_contrato'], (int) $b['id_contrato']]);
+    return $rows;
+  }
+
   /**
    * Una fecha nueva para un contrato.
    * @param array{id_empleado:string,name:string} $actor

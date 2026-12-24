@@ -141,13 +141,13 @@ trait HandlesContractMovements
   {
     $this->verifyCsrf();
     $mode = is_string($_POST['mode'] ?? null) ? $_POST['mode'] : '';
-    // Uno a uno también desde el liquidador de créditos; el Excel, solo desde Por terminar.
-    if (!$this->canAccessDashboardTab('metricas_contratos') && !($mode === 'update' && $this->canViewOwnerCredits())) {
-      $this->jsonFail('No tienes permiso para ver los contratos por terminar.');
-    }
+    // Mismo permiso en Por terminar, el liquidador de créditos y Herramientas › Actualizar fechas fin.
     $this->requireDashboardAction('contract_end_date_update', 'Tu cargo no tiene permiso para actualizar la fecha fin de los contratos.');
     $service = new ContractEndDates($this->db);
     try {
+      if ($mode === 'list') {
+        $this->jsonOk($service->review());
+      }
       if ($mode === 'preview') {
         $file = is_array($_FILES['file'] ?? null) ? $_FILES['file'] : [];
         if ((int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || (int) ($file['size'] ?? 0) <= 0) {

@@ -489,6 +489,8 @@ final class SuCasaControlServiciosInmobiliarios
 
   /** Opción del menú que no se configura por cargo: Mi gestión es de todos (HandlesOrganizationManager). */
   public const ORG_MANAGER_TAB = 'gestor_organizacional';
+  /** Herramientas › Actualizar fechas fin: tampoco se configura aparte, la ve quien tiene la acción contract_end_date_update. */
+  public const END_DATES_TAB = 'herramienta_fechas_fin';
 
   /** Vistas que muestran lo que cobra cada funcionario. */
   private const COST_METRIC_TABS = ['metricas_costo_entrega_recibo', 'metricas_costo_beneficio'];
@@ -1249,7 +1251,7 @@ final class SuCasaControlServiciosInmobiliarios
           'contract_annexes_send' => 'Enviar anexos del contrato de arrendamiento',
           'contract_desist' => 'Marcar contrato de arrendamiento como desistido',
           'contract_vacate_notice' => 'Avisar desocupación del contrato de arrendamiento (y anular el aviso)',
-          'contract_end_date_update' => 'Actualizar la fecha fin de contratos renovados (uno a uno o con Excel en Desocupaciones › Por terminar, y uno a uno en el liquidador de créditos)',
+          'contract_end_date_update' => 'Actualizar la fecha fin de contratos renovados (en Herramientas › Actualizar fechas fin, Desocupaciones › Por terminar y el liquidador de créditos)',
           'contract_create' => 'Crear contrato de arrendamiento (contratos No asignado)',
           'contract_owner_change' => 'Cambiar funcionario responsable del contrato',
           'contract_documents_manage' => 'Subir y eliminar documentos en la carpeta del contrato (contratos de arrendamiento)',
@@ -1674,11 +1676,12 @@ final class SuCasaControlServiciosInmobiliarios
   {
     $permissions = $this->dashboardPermissionsConfig();
     $allTabs = array_keys($this->dashboardPermissionTabs());
+    $endDates = in_array('contract_end_date_update', $this->dashboardActionsForCargo($cargo), true) ? [self::END_DATES_TAB] : [];
     if ($cargo === '' || !array_key_exists($cargo, $permissions)) {
-      return $this->dashboardPermissionCompatibilityTabs($allTabs);
+      return $this->dashboardPermissionCompatibilityTabs(array_merge($allTabs, $endDates));
     }
     $allowed = !empty($permissions[$cargo]) ? $permissions[$cargo] : ['mis_tickets'];
-    return $this->dashboardPermissionCompatibilityTabs($allowed);
+    return $this->dashboardPermissionCompatibilityTabs(array_merge($allowed, $endDates));
   }
 
   private function canAccessDashboardTab(string $tab): bool

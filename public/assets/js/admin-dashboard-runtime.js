@@ -27579,6 +27579,7 @@
         activePanel.id !== "scm-panel-herramienta-mercado" &&
         activePanel.id !== "scm-panel-herramienta-aseo" &&
         activePanel.id !== "scm-panel-herramienta-ingreso-neto" &&
+        activePanel.id !== "scm-panel-herramienta-fechas-fin" &&
         activePanel.id !== "scm-panel-herramienta-simulador-credito" &&
         !dashboardFilterOptionsLoaded &&
         !skipFilterOptions
@@ -27617,7 +27618,7 @@
         return loadMaintenanceMetrics(activePanel.querySelector("[data-maint-metrics]"), false);
       }
       // Herramientas: admin-tools.js carga el archivador PSE y la tasa SFC al abrir cada panel.
-      if (activePanel.id === "scm-panel-herramienta-pse" || activePanel.id === "scm-panel-herramienta-mora" || activePanel.id === "scm-panel-herramienta-mercado" || activePanel.id === "scm-panel-herramienta-simulador-credito") {
+      if (activePanel.id === "scm-panel-herramienta-pse" || activePanel.id === "scm-panel-herramienta-mora" || activePanel.id === "scm-panel-herramienta-mercado" || activePanel.id === "scm-panel-herramienta-simulador-credito" || activePanel.id === "scm-panel-herramienta-fechas-fin") {
         var toolModule = activePanel.querySelector("[data-scm-tool]");
         if (toolModule) {
           toolModule.dispatchEvent(new CustomEvent("scm:load-tool"));

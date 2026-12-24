@@ -98,6 +98,7 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
         nonce: 'n', ajaxUrl: '/ajax',
       }) };
     }, canEdit);
+    await page.addScriptTag({ path: path.join(root, 'public/assets/js/admin-contract-end-dates.js') });
     await page.addScriptTag({ path: path.join(root, 'public/assets/js/admin-contract-movements.js') });
     await page.waitForFunction(() => document.querySelector('[data-scm-cm-kpis]').textContent !== '');
   };
@@ -298,7 +299,7 @@ const shell = (view) => `<div id="scm-app"><div class="scm-tab-panel active"><se
   const loadsBefore = snapshotLoads;
   await page.click('[data-scm-cm-end="6"]');
   assert.match(await page.textContent('.swal2-popup'), /Fecha fin actual: 01 Mar/, 'the popup shows the current end date');
-  assert.equal(await page.inputValue('[data-scm-cm-end-date]'), iso(year, 3, 1), 'it proposes one more year');
+  assert.equal(await page.inputValue('[data-scm-cm-end-date]'), iso(year, 3, 1) > iso(year, now.getMonth() + 1, now.getDate()) ? iso(year, 3, 1) : iso(year + 1, 3, 1), 'it proposes the next anniversary that has not passed');
   await page.fill('[data-scm-cm-end-date]', iso(year + 1, 3, 1));
   await page.fill('[data-scm-cm-end-reason]', 'Prórroga automática');
   await page.click('.swal2-confirm');

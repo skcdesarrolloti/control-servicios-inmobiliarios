@@ -59,6 +59,13 @@ $setSettings([
 $config = $invoke('dashboardActionPermissionsConfig');
 $check(!in_array('quote_financing', $config['5'], true) && !in_array('notifications_send', $config['5'], true), 'saved permissions stop inheriting new actions');
 
+// Herramientas › Actualizar fechas fin no tiene permiso propio: sigue a la acción de actualizar la fecha fin.
+$setSettings(['dashboard_action_permissions' => ['5' => ['contract_end_date_update'], '6' => ['quote_edit']], 'dashboard_action_permissions_known_keys' => $keys,
+  'dashboard_tab_permissions' => ['5' => ['mis_tickets'], '6' => ['mis_tickets', 'herramienta_fechas_fin']], 'dashboard_tab_permissions_known_keys' => array_keys($invoke('dashboardPermissionTabs'))]);
+$check(in_array('herramienta_fechas_fin', $invoke('dashboardTabsForCargo', '5'), true), 'whoever can update end dates sees the tool');
+$check(!in_array('herramienta_fechas_fin', $invoke('dashboardTabsForCargo', '6'), true) && !in_array('herramienta_fechas_fin', $invoke('dashboardTabsForCargo', '99'), true), 'without that action the tool is not shown');
+$setSettings(['dashboard_action_permissions' => ['5' => ['quote_edit']], 'dashboard_action_permissions_known_keys' => $keys]);
+
 // Reportes administrativos: editar valores y ver los de otros se separaron de crear; nadie gana ni pierde accesos.
 $split = ['admin_report_edit_values', 'admin_report_view_all'];
 $beforeSplit = array_values(array_diff($keys, $split));

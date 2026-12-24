@@ -221,6 +221,9 @@ trait RendersDashboard
       'scm-panel-herramienta-aseo' => 'scm-panel-herramienta-aseo',
       'herramienta_duplicar_inventario' => 'scm-panel-herramienta-duplicar-inventario',
       'scm-panel-herramienta-duplicar-inventario' => 'scm-panel-herramienta-duplicar-inventario',
+      'herramienta_fechas_fin' => 'scm-panel-herramienta-fechas-fin',
+      'actualizar_fechas_fin' => 'scm-panel-herramienta-fechas-fin',
+      'scm-panel-herramienta-fechas-fin' => 'scm-panel-herramienta-fechas-fin',
       'herramienta_ingreso_neto' => 'scm-panel-herramienta-ingreso-neto',
       'simulador_ingreso_neto' => 'scm-panel-herramienta-ingreso-neto',
       'ingreso_neto' => 'scm-panel-herramienta-ingreso-neto',
@@ -510,6 +513,7 @@ trait RendersDashboard
       'scm-panel-herramienta-mercado' => 'herramienta_mercado',
       'scm-panel-herramienta-aseo' => 'herramienta_aseo',
       'scm-panel-herramienta-duplicar-inventario' => 'herramienta_duplicar_inventario',
+      'scm-panel-herramienta-fechas-fin' => 'herramienta_fechas_fin',
       'scm-panel-herramienta-ingreso-neto' => 'herramienta_ingreso_neto',
       'scm-panel-herramienta-simulador-credito' => 'herramienta_simulador_credito',
     ];
@@ -1663,6 +1667,11 @@ trait RendersDashboard
           <?php echo (new \SCM\Modules\Tools\ToolsView())->duplicateInventory(); ?>
         </div>
         <?php endif; ?>
+        <?php if (in_array('herramienta_fechas_fin', $dashboardAllowedTabs, true)): ?>
+        <div class="scm-tab-panel<?php echo $initialTab === 'scm-panel-herramienta-fechas-fin' ? ' active' : ''; ?>" id="scm-panel-herramienta-fechas-fin" data-permission-tab="herramienta_fechas_fin" data-scm-loaded="0">
+          <?php echo (new \SCM\Modules\Tools\ToolsView())->endDates(); ?>
+        </div>
+        <?php endif; ?>
         <?php if (in_array('herramienta_ingreso_neto', $dashboardAllowedTabs, true)): ?>
         <div class="scm-tab-panel<?php echo $initialTab === 'scm-panel-herramienta-ingreso-neto' ? ' active' : ''; ?>" id="scm-panel-herramienta-ingreso-neto" data-permission-tab="herramienta_ingreso_neto" data-scm-loaded="0">
           <?php echo \SCM\Modules\Tools\OwnerPreapprovalView::render(new \SCM\Modules\Tools\OwnerPreapprovalService($this->db)); ?>
@@ -1737,6 +1746,7 @@ trait RendersDashboard
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-administrative-reports.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-administrative-reports.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-delivery-process.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-delivery-process.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-closing-sheets.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-closing-sheets.js'))); ?>" defer></script>
+    <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-contract-end-dates.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-contract-end-dates.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-contract-movements.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-contract-movements.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-vacate-report.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-vacate-report.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-api-docs.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-api-docs.js'))); ?>" defer></script>

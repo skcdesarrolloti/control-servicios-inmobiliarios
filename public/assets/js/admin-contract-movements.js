@@ -1124,153 +1124,17 @@
       return esc(row.dias_gracia === 1 ? "1 día" : num(row.dias_gracia) + " días") + source;
     }
 
-    // Un contrato renovado: su nueva fecha fin (posterior a la actual). Al guardar se vuelve a consultar Cartera para que
-    // el contrato pase al mes de su nueva fecha.
-    function openEndDate(contractId) {
-      var row = state.data.ending.find(function (item) { return item.id_contrato === String(contractId); });
-      var endAction = (runtime.actions || {}).contract_end_date || "";
-      if (!row || !window.Swal || !endAction) return;
-      var nextYear = row.fin_contrato ? String(Number(row.fin_contrato.slice(0, 4)) + 1) + row.fin_contrato.slice(4) : "";
-      window.Swal.fire({
-        title: "Actualizar fecha fin · contrato " + row.contrato,
-        html: '<div class="scm-cm-simi-form scm-cm-end-form"><p>Inmueble <strong>' + esc(row.inmueble || "—") + "</strong> · " + esc(row.direccion || "") + "<br>" + esc(row.arrendatario || "") + "</p>" +
-          '<p class="scm-cm-end-current">Fecha fin actual: <strong>' + esc(row.fin_contrato ? formatDate(row.fin_contrato) : "sin fecha") + "</strong></p>" +
-          '<label class="scm-cm-simi-obs"><span>Nueva fecha fin</span><input type="date" data-scm-cm-end-date value="' + esc(nextYear) + '"' + (row.fin_contrato ? ' min="' + esc(row.fin_contrato) + '"' : "") + "></label>" +
-          '<label class="scm-cm-simi-obs"><span>Motivo (opcional)</span><textarea rows="2" maxlength="300" data-scm-cm-end-reason placeholder="Ej.: prórroga automática por 12 meses, otrosí firmado"></textarea></label>' +
-          "<small>Úsalo solo si el contrato se renovó. Queda en el historial del contrato y del inmueble con la fecha anterior y la nueva.</small></div>",
-        width: "min(560px, 96vw)",
-        showCloseButton: true,
-        showCancelButton: true,
-        confirmButtonText: "Guardar nueva fecha",
-        cancelButtonText: "Cancelar",
-        focusConfirm: false,
-        customClass: { popup: "scm-cm-simi-swal" },
-        preConfirm: function () {
-          var popup = window.Swal.getPopup();
-          var date = popup.querySelector("[data-scm-cm-end-date]").value;
-          if (!date) {
-            window.Swal.showValidationMessage("Escribe la nueva fecha fin.");
-            return false;
-          }
-          return request(endAction, { mode: "update", contract_id: row.id_contrato, fecha: date, motivo: popup.querySelector("[data-scm-cm-end-reason]").value })
-            .catch(function (error) {
-              window.Swal.showValidationMessage(error.message || "No se pudo actualizar la fecha fin.");
-              return false;
-            });
-        },
-      }).then(function (result) {
-        if (!result.isConfirmed || !result.value) return;
-        load(true);
-        window.Swal.fire({ icon: "success", title: result.value.message, timer: 2600, showConfirmButton: false });
-      });
-    }
+    // Se cambió una fecha en Herramientas: al volver a esta vista se consulta de nuevo.
+    document.addEventListener("scm:contract-end-dates-saved", function () { state.data = null; });
 
-    // Plantilla con los contratos sin aviso del detalle que se está viendo; "Nueva fecha fin" queda vacía para llenarla.
-    function downloadEndTemplate() {
-      var rows = visibleEvents().map(function (event) { return event.row; }).filter(function (row) { return !row.salida; });
-      var text = function (value) { return '<td style="mso-number-format:\'\\@\';">' + esc(value == null ? "" : value) + "</td>"; };
-      var dmy = function (iso) { return iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : ""; };
-      var html = '<html><head><meta charset="UTF-8"><style>td,th{border:1px solid #b7b7b7;padding:6px}th{background:#0f1e36;color:#fff}</style></head><body><table><thead><tr>' +
-        ["Contrato", "Inmueble", "Direccion", "Arrendatario", "Fin actual", "Nueva fecha fin"].map(function (title) { return "<th>" + title + "</th>"; }).join("") + "</tr></thead><tbody>" +
-        rows.map(function (row) { return "<tr>" + text(row.contrato) + text(row.inmueble) + text(row.direccion) + text(row.arrendatario) + text(dmy(row.fin_contrato)) + text("") + "</tr>"; }).join("") +
-        "</tbody></table></body></html>";
-      var link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob(["\ufeff" + html], { type: "application/vnd.ms-excel;charset=utf-8" }));
-      link.download = "actualizar-fecha-fin.xls";
-      document.body.appendChild(link);
-      link.click();
-      setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 0);
-    }
-
-    // Varios renovados con Excel: 1) subir y ver qué se actualizaría y qué no (y por qué); 2) confirmar.
-    function openEndImport() {
-      var endAction = (runtime.actions || {}).contract_end_date || "";
-      if (!window.Swal || !endAction) return;
-      var checked = null;
-      var previewHtml = function (data) {
-        var rows = data.rows || [];
-        return '<p class="scm-cm-end-count"><strong>' + esc(num(data.ok)) + "</strong> listo" + (data.ok === 1 ? "" : "s") + " para actualizar · <strong>" + esc(num(data.skipped)) + "</strong> omitido" + (data.skipped === 1 ? "" : "s") + "</p>" +
-          '<div class="scm-cm-table-wrap scm-cm-end-preview"><table class="scm-cm-table"><thead><tr><th>Fila</th><th>Contrato</th><th>Arrendatario</th><th>Fin actual</th><th>Nueva fecha fin</th><th>Resultado</th></tr></thead><tbody>' +
-          rows.map(function (row) {
-            var ok = row.estado === "ok";
-            return '<tr class="' + (ok ? "is-ok" : "is-skip") + '"><td>' + esc(row.fila) + "</td><td>" + esc(row.contrato || "—") + "</td><td>" + esc(row.arrendatario || "—") + "</td><td>" + esc(row.anterior ? formatDate(row.anterior) : "—") +
-              "</td><td>" + esc(row.nueva ? formatDate(row.nueva) : row.fecha_texto || "—") + "</td><td>" + (ok ? '<span class="scm-cm-badge is-simi-ok">Se actualiza</span>' : '<span class="scm-cm-badge is-simi-bad">Omitido</span><small class="scm-cm-source">' + esc(row.motivo) + "</small>") + "</td></tr>";
-          }).join("") + "</tbody></table></div>";
-      };
-      window.Swal.fire({
-        title: "Actualizar fechas fin con Excel",
-        html: '<div class="scm-cm-simi-form scm-cm-end-form">' +
-          "<p>Para contratos renovados que siguen vigentes. El archivo necesita las columnas <strong>Contrato</strong> y <strong>Nueva fecha fin</strong> (día/mes/año). Los que tienen salida confirmada, no están vigentes o tendrían una fecha anterior se omiten.</p>" +
-          '<button type="button" class="scm-cm-btn" data-scm-cm-end-template><span class="material-symbols-outlined" aria-hidden="true">download</span><span>Descargar plantilla con los contratos sin aviso de esta vista</span></button>' +
-          '<div class="scm-cm-drop" data-scm-cm-drop tabindex="0" role="button" aria-label="Elegir el archivo de Excel">' +
-          '<span class="material-symbols-outlined" aria-hidden="true">upload_file</span><strong data-scm-cm-drop-name>Arrastra aquí el Excel o haz clic para elegirlo</strong><small>.xlsx, .xls o .csv · hasta 5 MB</small>' +
-          '<input type="file" accept=".xlsx,.xls,.csv" data-scm-cm-drop-input hidden></div>' +
-          '<div data-scm-cm-end-preview></div>' +
-          '<label class="scm-cm-simi-obs" data-scm-cm-end-reason-wrap hidden><span>Motivo (opcional, para todos)</span><textarea rows="2" maxlength="300" data-scm-cm-end-reason placeholder="Ej.: renovaciones automáticas de diciembre"></textarea></label></div>',
-        width: "min(900px, 96vw)",
-        showCloseButton: true,
-        showCancelButton: true,
-        confirmButtonText: "Revisa el archivo primero",
-        cancelButtonText: "Cancelar",
-        focusConfirm: false,
-        customClass: { popup: "scm-cm-simi-swal" },
-        didOpen: function (popup) {
-          var input = popup.querySelector("[data-scm-cm-drop-input]");
-          var drop = popup.querySelector("[data-scm-cm-drop]");
-          var confirm = window.Swal.getConfirmButton();
-          // SweetAlert habilita sus botones al terminar de abrir: se deshabilita después, hasta revisar un archivo.
-          setTimeout(function () { if (!checked) confirm.disabled = true; }, 0);
-          var upload = function (file) {
-            if (!file) return;
-            popup.querySelector("[data-scm-cm-drop-name]").textContent = file.name;
-            popup.querySelector("[data-scm-cm-end-preview]").innerHTML = '<p class="scm-cm-hint">Revisando el archivo…</p>';
-            checked = null;
-            confirm.disabled = true;
-            window.Swal.resetValidationMessage();
-            request(endAction, { mode: "preview", file: file }).then(function (data) {
-              checked = data;
-              popup.querySelector("[data-scm-cm-end-preview]").innerHTML = previewHtml(data);
-              popup.querySelector("[data-scm-cm-end-reason-wrap]").hidden = !data.ok;
-              confirm.disabled = !data.ok;
-              confirm.textContent = data.ok ? "Actualizar " + num(data.ok) + (data.ok === 1 ? " contrato" : " contratos") : "Nada para actualizar";
-            }).catch(function (error) {
-              popup.querySelector("[data-scm-cm-end-preview]").innerHTML = "";
-              window.Swal.showValidationMessage(error.message || "No se pudo leer el archivo.");
-            });
-          };
-          popup.querySelector("[data-scm-cm-end-template]").addEventListener("click", downloadEndTemplate);
-          drop.addEventListener("click", function () { input.click(); });
-          drop.addEventListener("keydown", function (event) { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); input.click(); } });
-          input.addEventListener("change", function () { upload(input.files[0]); });
-          drop.addEventListener("dragover", function (event) { event.preventDefault(); drop.classList.add("is-over"); });
-          drop.addEventListener("dragleave", function () { drop.classList.remove("is-over"); });
-          drop.addEventListener("drop", function (event) {
-            event.preventDefault();
-            drop.classList.remove("is-over");
-            upload(event.dataTransfer.files[0]);
-          });
-        },
-        preConfirm: function () {
-          if (!checked || !checked.ok) {
-            window.Swal.showValidationMessage("Sube el Excel y revisa la vista previa antes de actualizar.");
-            return false;
-          }
-          var rows = checked.rows.filter(function (row) { return row.estado === "ok"; }).map(function (row) { return { contrato: row.contrato, fecha: row.nueva }; });
-          return request(endAction, { mode: "import", rows: JSON.stringify(rows), motivo: window.Swal.getPopup().querySelector("[data-scm-cm-end-reason]").value })
-            .catch(function (error) {
-              window.Swal.showValidationMessage(error.message || "No se pudieron actualizar las fechas.");
-              return false;
-            });
-        },
-      }).then(function (result) {
-        if (!result.isConfirmed || !result.value) return;
-        load(true);
-        var errors = result.value.errors || [];
-        window.Swal.fire({
-          icon: errors.length ? "warning" : "success",
-          title: result.value.message,
-          html: errors.length ? "<ul class=\"scm-cm-end-errors\">" + errors.map(function (error) { return "<li>Contrato " + esc(error.contrato) + ": " + esc(error.motivo) + "</li>"; }).join("") + "</ul>" : "",
-        });
+    // Popups de fecha fin (uno a uno y con Excel), compartidos con Herramientas › Actualizar fechas fin. Al guardar se vuelve
+    // a consultar Cartera para que el contrato pase al mes de su nueva fecha.
+    function endDates() {
+      return window.SCMContractEndDates.dialogs({
+        request: request,
+        action: (runtime.actions || {}).contract_end_date || "",
+        rows: function () { return visibleEvents().map(function (event) { return event.row; }).filter(function (row) { return !row.salida; }); },
+        onSaved: function () { load(true); },
       });
     }
 
@@ -1694,11 +1558,12 @@
       }
       var endButton = event.target.closest("[data-scm-cm-end]");
       if (endButton) {
-        openEndDate(endButton.getAttribute("data-scm-cm-end"));
+        var endId = endButton.getAttribute("data-scm-cm-end");
+        endDates().openDate(state.data.ending.find(function (item) { return item.id_contrato === String(endId); }));
         return;
       }
       if (event.target.closest("[data-scm-cm-end-import]")) {
-        openEndImport();
+        endDates().openImport();
         return;
       }
       var simiButton = event.target.closest("[data-scm-cm-simi]");

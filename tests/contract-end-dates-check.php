@@ -31,6 +31,13 @@ try {
   $check(str_contains($error->getMessage(), 'Contrato'), 'sin las columnas pedidas explica el formato');
 }
 
+// Herramientas › Actualizar fechas fin: primero lo que hay que revisar; con salida confirmada no se propone actualizar.
+$c = static fn(int $id, string $end, string $estado = 'Entregado'): array => ['_ID' => $id, 'contrato' => ' ' . $id . ' ', 'estado' => $estado, 'arrendatario' => "Ana   Paz", 'fin_contrato' => $end === '' ? '' : (string) ContractEndDates::timestamp($end)];
+$review = ContractEndDates::reviewRows([$c(1, '2028-01-01'), $c(2, '2027-01-15'), $c(3, ''), $c(4, '2026-12-23'), $c(5, '2020-01-01'), $c(6, '2026-01-01'), $c(7, '2020-01-01', 'Recibido'), $c(8, '2026-12-24', 'Por recibir')],
+  ['6' => ['abierto' => true, 'fin' => '2027-01-05', 'origen_label' => 'Caso de recibo'], '1' => ['abierto' => false, 'fin' => '2025-01-01']], new DateTimeImmutable('2026-12-24', new DateTimeZone('America/Bogota')));
+$check(array_column($review, 'situacion', 'id_contrato') === [5 => 'vencida', 4 => 'vencida', 3 => 'sin_fecha', 8 => 'proxima', 2 => 'proxima', 6 => 'salida', 1 => 'ok'], 'la herramienta ordena vencidas, sin fecha y próximas; los recibidos no salen');
+$check($review[0]['contrato'] === '5' && $review[0]['arrendatario'] === 'Ana Paz' && $review[5]['salida'] === '2027-01-05' && $review[5]['salida_origen'] === 'Caso de recibo', 'cada fila trae sus datos limpios y la salida confirmada');
+
 $dir = sys_get_temp_dir() . '/scm-end-dates-' . bin2hex(random_bytes(4));
 mkdir($dir);
 // El .xls que exporta el panel es una tabla HTML: Excel lo abre y lo vuelve a guardar igual.

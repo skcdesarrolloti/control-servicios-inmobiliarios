@@ -389,6 +389,17 @@ final class ToolsView
       . '<dl class="!sp-m-0 !sp-space-y-1.5 !sp-text-[11px]">' . $rows . '</dl>' . $notes . '</div>';
   }
 
+  public function endDates(): string
+  {
+    return '<div class="!sp-font-sans !sp-text-service-navy !sp-bg-service-background !sp-p-3 sm:!sp-p-5 !sp-space-y-5" data-scm-tool="end-dates">'
+      . $this->header('event_repeat', 'Actualizar fechas fin', 'Pon al día la fecha fin de los contratos renovados que siguen vigentes. Los créditos y Por terminar se calculan con esta fecha.',
+        '<button type="button" class="' . UI::NAVY . '" data-end-import><span class="material-symbols-outlined !sp-text-[17px]" aria-hidden="true">upload_file</span>Actualizar con Excel</button>')
+      . '<section class="' . UI::CARD . ' !sp-p-5"><div class="scm-cm"><label class="scm-cm-search"><span class="material-symbols-outlined" aria-hidden="true">search</span>'
+      . '<input type="search" data-end-search aria-label="Buscar contrato" placeholder="Busca por contrato, inmueble, dirección, arrendatario o propietario"></label>'
+      . '<div class="scm-cm-chips" data-end-filters></div>'
+      . '<p class="!sp-m-0 !sp-text-xs" data-end-status role="status" aria-live="polite"></p><div data-end-list></div></div></section></div>';
+  }
+
   public function duplicateInventory(): string
   {
     $ui = \SCM\Modules\Pending\PublicServicesUi::class;
