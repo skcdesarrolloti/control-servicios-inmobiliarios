@@ -60,8 +60,8 @@ final class OwnerPreapprovalView
     $durations = '';
     foreach ([6, 12, 18, 24, 36, 48, 60] as $value) $durations .= '<option value="' . $value . '"' . ($value === 12 ? ' selected' : '') . '>' . $value . ' meses</option>';
     ob_start(); ?>
-    <section class="ctl" data-net-income-tool data-min-months="<?php echo OwnerPreapprovalService::MIN_CONTRACT_MONTHS; ?>" data-min-deduction="<?php echo $e((string) $settings['no_mandate_deduction']); ?>" data-income-months="<?php echo $months; ?>" data-term-margin="<?php echo (int) $settings['term_margin_months']; ?>" data-rates="<?php echo $e(json_encode($rates, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)); ?>">
-      <?php echo self::hero('savings', 'Simulador de ingreso neto del propietario', 'Calcula cuánto le queda al propietario cada mes después de la comisión, la garantía y los seguros, con las tarifas vigentes de SuCasa. Con ese ingreso accede a un <strong>crédito preaprobado</strong> para ponerse al día con servicios públicos, administración o reparaciones.'); ?>
+    <section class="ctl" data-net-income-tool data-min-months="<?php echo OwnerPreapprovalService::MIN_CONTRACT_MONTHS; ?>" data-min-deduction="<?php echo $e((string) $settings['no_mandate_deduction']); ?>" data-income-months="<?php echo $months; ?>" data-term-margin="<?php echo (int) $settings['term_margin_months']; ?>" data-max-term="<?php echo (int) $settings['max_term']; ?>" data-min-remaining="<?php echo (int) $settings['min_remaining_months']; ?>" data-rates="<?php echo $e(json_encode($rates, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)); ?>">
+      <?php echo self::hero('savings', 'Simulador de ingreso neto del propietario', 'Calcula cuánto le queda al propietario cada mes después de la comisión, la garantía y los seguros, con las tarifas vigentes de SuCasa. Con ese ingreso accede a un <strong>crédito preaprobado</strong> para ponerse al día con servicios públicos, administración o reparaciones. Es solo una simulación: la solicitud se registra en «Créditos a propietarios».'); ?>
       <div class="ctl-layout">
         <div class="ctl-main">
           <section class="ctl-card">
@@ -85,7 +85,7 @@ final class OwnerPreapprovalView
           </section>
 
           <section class="ctl-card">
-            <div class="ctl-card__head"><span class="ctl-step">2</span><div><h2>Ingreso neto por inmueble</h2><p>Simula cada inmueble con las tarifas de SuCasa (comisión sobre canon + administración con IVA, garantía con una aseguradora o con póliza Berkley o Seguros Mundial, y seguro de servicios públicos). Los contratos de un propietario registrado llegan con su canon, la comisión de su mandato y sus coberturas. La póliza se descuenta solo en los meses de sus cuotas (1 pago en el mes 1, 2 cuotas en los meses 1 y 2…) y el ingreso neto mensual es el promedio de 12 meses.</p></div></div>
+            <div class="ctl-card__head"><span class="ctl-step">2</span><div><h2>Ingreso neto por inmueble</h2><p>Es lo que le queda del canon después de la comisión, la garantía y los seguros. Si el propietario está registrado, los datos ya vienen de su contrato: solo revísalos. Si no, escribe el canon y la administración. La póliza se descuenta en los primeros meses, según sus cuotas; por eso el ingreso neto es el promedio de 12 meses.</p></div></div>
             <div class="ctl-sources" data-pre-sources>
               <div class="ctl-empty" data-pre-empty><span class="material-symbols-outlined" aria-hidden="true">home_work</span><p>Busca al propietario para cargar sus contratos vigentes, o agrega un inmueble para simularlo.</p></div>
             </div>
@@ -122,10 +122,11 @@ final class OwnerPreapprovalView
             <span class="ctl-summary__formula" data-pre-formula>Canon $0 − descuentos $0 / mes</span>
           </div>
           <div class="ctl-credit">
-            <span class="ctl-credit__label"><span class="material-symbols-outlined" aria-hidden="true">verified</span>Crédito preaprobado hasta</span>
+            <span class="ctl-credit__label"><span class="material-symbols-outlined" aria-hidden="true">verified</span><span data-pre-credit-label>Crédito preaprobado hasta</span></span>
             <strong class="ctl-credit__amount" data-pre-total>$0</strong>
-            <span class="ctl-credit__formula">Para servicios, administración y reparaciones.</span>
+            <span class="ctl-credit__formula">Es el ingreso neto de <?php echo $months === 1 ? '1 mes' : $months . ' meses'; ?>. Lo confirma el estudio del crédito.</span>
           </div>
+          <div class="ctl-conditions" data-pre-conditions hidden></div>
           <dl class="ctl-summary__rows">
             <div><dt>Inmuebles</dt><dd data-pre-count>0</dd></div>
             <div><dt>Canon mensual</dt><dd data-pre-gross>$0</dd></div>
@@ -154,7 +155,7 @@ final class OwnerPreapprovalView
           <div class="ctl-source__body">
             <div class="ctl-grid">
               <?php echo self::moneyField('canon', 'Canon mensual', '/ mes'); ?>
-              <label class="ctl-field"><span class="ctl-label">Duración del contrato</span><span class="ctl-input"><select data-pre-field="duracion"><?php echo $durations; ?></select></span><small class="ctl-note">Define el plazo máximo del crédito. Mínimo <?php echo OwnerPreapprovalService::MIN_CONTRACT_MONTHS; ?> meses.</small></label>
+              <label class="ctl-field"><span class="ctl-label" data-pre-duration-label>Duración del contrato</span><span class="ctl-input"><select data-pre-field="duracion"><?php echo $durations; ?></select></span><small class="ctl-note" data-pre-duration-note>Define en cuántas cuotas puede pagar. Mínimo <?php echo OwnerPreapprovalService::MIN_CONTRACT_MONTHS; ?> meses.</small></label>
             </div>
             <div class="ctl-grid">
               <?php echo self::moneyField('administracion', 'Administración', '/ mes', 'La comisión y la garantía se calculan sobre canon + administración.', 'data-pre-sim'); ?>
@@ -166,12 +167,12 @@ final class OwnerPreapprovalView
                 <?php echo self::switchField('servicios', 'Incluir seguro de servicios públicos'); ?>
                 <?php echo self::switchField('iva', 'El canon lleva IVA'); ?>
               </div>
-              <?php echo str_replace('<label class="ctl-field"', '<label class="ctl-field" data-pre-sim-row="valor"', self::moneyField('valor', 'Valor asegurado de servicios', '', '', 'data-pre-sim')); ?>
+              <?php echo str_replace('<label class="ctl-field"', '<label class="ctl-field" data-pre-sim-row="valor"', self::moneyField('valor', 'Valor asegurado de servicios', '', 'Hasta cuánto cubre la póliza; no es lo que se le descuenta.', 'data-pre-sim')); ?>
               <?php echo self::selectField('cuotas', 'Forma de pago del seguro', $installments, 'cuotas'); ?>
               <p class="ctl-note ctl-full ctl-rates" data-pre-sim-rates></p>
             </div>
             <div class="ctl-grid">
-              <?php echo self::moneyField('otros', 'Otros descuentos', '/ mes'); ?>
+              <?php echo self::moneyField('otros', 'Otros descuentos', '/ mes', 'Lo demás que se le descuenta cada mes, si aplica.'); ?>
             </div>
             <dl class="ctl-breakdown" data-pre-breakdown></dl>
             <p class="ctl-note ctl-rates" data-pre-source-policy hidden></p>

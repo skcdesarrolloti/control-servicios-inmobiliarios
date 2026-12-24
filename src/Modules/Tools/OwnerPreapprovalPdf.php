@@ -126,7 +126,7 @@ final class OwnerPreapprovalPdf
       // El ajuste al descuento mínimo no se le muestra al propietario: va dentro de otros descuentos para que cuadre el neto.
       $others = (float) $item['otros'] + (float) ($item['ajuste'] ?? 0);
       if ($others > 0) $rows .= self::row('(−) Otros descuentos', 'Mensual (mes)', $others);
-      $netNote = array_filter([$item['duracion'] > 0 ? 'Duración del contrato: ' . $item['duracion'] . ' meses' : '', $policyMonths > 0 && $policyMonths < 12 ? 'Promedio de 12 meses: ver lo que recibe mes a mes' : '']);
+      $netNote = array_filter([$item['duracion'] > 0 ? (!empty($item['contrato']) ? 'Vigencia que le queda al contrato: ' : 'Duración del contrato: ') . $item['duracion'] . ($item['duracion'] === 1 ? ' mes' : ' meses') : '', $policyMonths > 0 && $policyMonths < 12 ? 'Promedio de 12 meses: ver lo que recibe mes a mes' : '']);
       $rows .= self::row('Ingreso neto mensual', 'Mensual (mes)', (float) $item['net'], implode(' · ', $netNote), 'is-total');
       $title = $item['meta'] !== '' ? $item['meta'] : ($sim === null ? '' : ($sim['modalidad'] === OwnerNetIncomeSimulator::MODALITIES['defecto'] ? 'Simulación con ' . $sim['aseguradora'] : 'Simulación con póliza ' . $sim['modalidad']));
       $income .= '<div class="scm-preapproval-property"><h3>Inmueble ' . ($index + 1) . ($title !== '' ? ' <span>' . self::e($title) . '</span>' : '') . '</h3>'
@@ -152,8 +152,14 @@ final class OwnerPreapprovalPdf
     }
 
     $calc = self::row('Ingreso neto mensual total (' . count($estimate['sources']) . (count($estimate['sources']) === 1 ? ' inmueble)' : ' inmuebles)'), 'Mensual (mes)', (float) $estimate['net'])
-      . ($term !== null ? '<tr><th scope="row">Plazo máximo estimado<small>Duración del contrato más largo (' . (int) $estimate['longest_months'] . ' meses) menos ' . (int) $estimate['term_margin_months'] . ' de margen.</small></th><td class="is-unit">Cuotas</td><td class="is-money">' . self::e($termText) . '</td></tr>' : '')
-      . self::row('Crédito preaprobado estimado', 'Hasta', $amount, '', 'is-total');
+      . ($term !== null ? '<tr><th scope="row">Plazo máximo estimado<small>Contrato con más meses por delante (' . (int) $estimate['longest_months'] . ' meses) menos ' . (int) $estimate['term_margin_months'] . ' de margen' . ((int) $estimate['longest_months'] - (int) $estimate['term_margin_months'] > (int) $term ? ', con un máximo de ' . (int) $term . ' cuotas' : '') . '.</small></th><td class="is-unit">Cuotas</td><td class="is-money">' . self::e($termText) . '</td></tr>' : '')
+      . self::row($estimate['pending'] === [] ? 'Crédito preaprobado estimado' : 'Crédito estimado', 'Hasta', $amount, '', 'is-total');
+
+    // Si falta alguna condición no se presenta como preaprobado: se dice qué falta.
+    $pending = $estimate['pending'];
+    $creditLabel = $pending === [] ? 'Crédito preaprobado hasta' : 'Crédito estimado hasta';
+    $missing = $pending === [] ? '' : '<div class="scm-preapproval-coverage is-partial"><strong>Para poder aprobarlo falta resolver:</strong><br>' . implode('<br>', array_map(static fn(string $line): string => self::e($line), $pending)) . '</div>';
+    if ($estimate['active_credits']) $missing .= '<p class="scm-preapproval-coverage is-partial">' . self::e(OwnerPreapprovalService::ACTIVE_CREDITS) . '</p>';
 
     // Lo que el propietario puede resolver con el crédito: solo si respondió que tiene algo pendiente. Muestra lo que
     // escribió el consultor o, sin valores, los usos posibles.
@@ -166,8 +172,8 @@ final class OwnerPreapprovalPdf
     }
     $coverage = $need <= 0 ? ''
       : '<p class="scm-preapproval-coverage' . ($need <= $amount ? '' : ' is-partial') . '">' . ($need <= $amount
-        ? 'Su crédito preaprobado cubre los ' . self::e(self::money($need)) . ' que necesita y le quedan ' . self::e(self::money($amount - $need)) . ' disponibles.'
-        : 'Necesita ' . self::e(self::money($need)) . ': su crédito preaprobado cubre ' . self::e(self::money($amount)) . '.') . '</p>';
+        ? 'El crédito cubriría los ' . self::e(self::money($need)) . ' que necesita y le quedarían ' . self::e(self::money($amount - $need)) . ' disponibles.'
+        : 'Necesita ' . self::e(self::money($need)) . ': el crédito cubriría ' . self::e(self::money($amount)) . '.') . '</p>';
     $usesSection = !empty($estimate['needs']) ? '<section class="scm-acta-receipt-section scm-preapproval-keep"><h2>' . $section++ . '. Lo que puede resolver con su crédito</h2><p class="scm-preapproval-lead">Sin sacar dinero de su bolsillo, puede ponerse al día y mantener su inmueble en buen estado.</p><ul class="scm-preapproval-uses">' . $uses . '</ul>' . $coverage . '</section>' : '';
     $conditions = '<section class="scm-acta-receipt-section scm-preapproval-keep"><h2>' . $section++ . '. Condiciones para la aprobación del crédito</h2><ol class="scm-preapproval-conditions">';
     foreach (OwnerPreapprovalService::CONDITIONS as $condition) $conditions .= '<li>' . self::e($condition) . '</li>';
@@ -178,13 +184,13 @@ final class OwnerPreapprovalPdf
       . '<header class="scm-acta-receipt-head"><h1>' . self::TITLE . '</h1></header>'
       . '<p class="scm-acta-receipt-date">Cartagena de Indias, ' . date('d/m/Y') . ' · Documento informativo para el propietario</p>'
       . '<section class="scm-preapproval-highlight"><div><span>Ingreso neto mensual</span><strong>' . self::e(self::money((float) $estimate['net'])) . '</strong><em>Canon ' . self::e(self::money((float) $estimate['gross'])) . ' menos comisión, garantía y seguros</em></div>'
-      . '<div class="is-credit"><span>Crédito preaprobado hasta</span><strong>' . self::e(self::money($amount)) . '</strong><em>' . self::e($termText) . '</em></div></section>'
+      . '<div class="is-credit"><span>' . $creditLabel . '</span><strong>' . self::e(self::money($amount)) . '</strong><em>' . self::e($termText) . '</em></div></section>'
       . '<section class="scm-acta-receipt-section"><h2>1. Propietario</h2>' . self::table(array_filter([
         'Nombre' => $owner['name'], 'Cédula o NIT' => $owner['document'], 'Celular' => $owner['phone'], 'Correo' => $owner['email'],
         'Vínculo con SuCasa' => $estimate['registered'] ? 'Propietario registrado (contratos vigentes)' : 'Propietario aún no registrado (simulación con las tarifas de SuCasa)',
       ], static fn(string $value): bool => $value !== '')) . '</section>'
       . '<section class="scm-acta-receipt-section"><h2>2. Ingreso neto por inmueble</h2><p class="scm-preapproval-lead">Los valores son mensuales, salvo la póliza, que se descuenta solo en los meses de sus cuotas. El ingreso neto mensual es el promedio de los próximos 12 meses.</p>' . $income . '</section>'
-      . '<section class="scm-acta-receipt-section scm-preapproval-keep"><h2>3. Crédito preaprobado</h2><table class="scm-preapproval-income"><tbody>' . $calc . '</tbody></table></section>'
+      . '<section class="scm-acta-receipt-section scm-preapproval-keep"><h2>3. ' . ($pending === [] ? 'Crédito preaprobado' : 'Crédito estimado') . '</h2><table class="scm-preapproval-income"><tbody>' . $calc . '</tbody></table>' . $missing . '</section>'
       . $usesSection . $conditions . $notes
       . '<p class="scm-preapproval-disclaimer"><strong>Importante:</strong> ' . self::e(OwnerPreapprovalView::DISCLAIMER) . '</p>'
       . '<footer class="scm-acta-receipt-footer scm-services-signatures"><div class="scm-preapproval-signer"><span>Atentamente,</span><strong>' . self::e($signerName !== '' ? $signerName : 'SKC SuCasa Inmobiliaria') . '</strong>' . $signerLines . '</div><p class="scm-services-company">SKC SuCasa Inmobiliaria · NIT 900623242-4</p></footer>'

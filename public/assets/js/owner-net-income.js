@@ -73,10 +73,10 @@
   /* ------------------------------------------------------------ Simulador de ingreso neto del propietario */
 
   var MODALITIES = { defecto: "Aseguradora", berkley: "Berkley", mundial: "Seguros Mundial" };
-  var NO_SERVICES_POLICY = "Sin póliza de servicios públicos: este contrato no cumple las condiciones para la aprobación del crédito.";
   var USE_LABELS = { servicios: "servicios públicos", administracion: "cuotas de administración", reparaciones: "reparaciones y mantenimiento", otros: "libre inversión" };
 
   function round2(value) { return Math.round((Number(value) || 0) * 100) / 100; }
+  function plural(count, one, many) { return count + " " + (count === 1 ? one : many); }
   function percent(value) { return String(Math.round((Number(value) || 0) * 10000) / 10000).replace(".", ",") + " %"; }
   // Porcentaje escrito como 10, "10 %", "2,5" o "0.8" (OwnerNetIncomeSimulator::rate).
   function parseRate(value) {
@@ -266,6 +266,20 @@
     return ranges.map(function (range) { return (range.from === range.to ? "mes " + range.from : "meses " + range.from + (range.to === range.from + 1 ? " y " : " a ") + range.to) + ": " + money(range.value); }).join("; ");
   }
 
+  // Lo que le falta al inmueble para poder aprobar el crédito (OwnerPreapprovalService::pendingConditions). La duración
+  // mínima es la del contrato nuevo; de uno vigente se mira cuánto le queda.
+  function pendingConditions(root, item) {
+    var pending = [];
+    var minMonths = Number(root.dataset.minMonths) || 12;
+    if (!(item.canon > 0)) return pending;
+    if (item.poliza === "no") pending.push("no tiene póliza de servicios públicos");
+    if (!(item.garantia > 0)) pending.push("no tiene garantía inmobiliaria");
+    if (item.fromContract) {
+      if (item.duracion < (Number(root.dataset.minRemaining) || 0)) pending.push(item.duracion > 0 ? "al contrato le " + (item.duracion === 1 ? "queda 1 mes" : "quedan " + item.duracion + " meses") : "la fecha fin del contrato está vencida o por vencer");
+    } else if (item.duracion > 0 && item.duracion < minMonths) pending.push("el contrato debe durar mínimo " + minMonths + " meses");
+    return pending;
+  }
+
   function breakdownRow(label, value, note) {
     return "<div><dt>" + escapeHtml(label) + (note ? "<small>" + escapeHtml(note) + "</small>" : "") + "</dt><dd>" + escapeHtml(value) + "</dd></div>";
   }
@@ -282,8 +296,9 @@
     if (item.ajuste > 0) rows += breakdownRow("(−) Ajuste al descuento mínimo", money(item.ajuste), "Los contratos descuentan como mínimo el " + percent((Number(root.dataset.minDeduction) || 0) * 100) + " del canon");
     card.querySelector("[data-pre-breakdown]").innerHTML = item.canon > 0 ? rows : "";
     var warning = card.querySelector("[data-pre-source-warning]");
-    var minMonths = Number(root.dataset.minMonths) || 12;
-    var warnings = item.warnings.concat(item.canon > 0 && item.poliza === "no" ? [NO_SERVICES_POLICY] : [], item.duracion > 0 && item.duracion < minMonths ? ["El crédito exige un contrato de mínimo " + minMonths + " meses."] : []);
+    var pending = pendingConditions(root, item);
+    // Una fecha fin vieja se corrige antes de simular: con ella salen menos cuotas de las que corresponden.
+    var warnings = item.warnings.concat(pending.length ? ["Para poder aprobar el crédito: " + pending.join("; ") + "."] : [], item.fromContract && item.duracion < 1 ? ["Si el contrato se renovó, corrige la fecha en Herramientas › Actualizar fechas fin y busca de nuevo al propietario."] : []);
     warning.textContent = warnings.join(" ");
     warning.hidden = !warnings.length;
     card.querySelector("[data-pre-source-net]").textContent = money(item.net);
@@ -314,13 +329,16 @@
     var gross = sources.reduce(function (sum, item) { return sum + item.canon; }, 0);
     // Plazo: duración en meses del contrato más largo, menos el margen del liquidador.
     var longest = sources.reduce(function (max, item) { return Math.max(max, item.duracion); }, 0);
-    var term = longest > 0 ? Math.max(0, longest - margin) : null;
+    // Sin pasar del tope de la política, como en el liquidador.
+    var term = longest > 0 ? Math.min(Number(root.dataset.maxTerm) || 10, Math.max(0, longest - margin)) : null;
+    var pending = [];
+    sources.forEach(function (item, index) { var missing = pendingConditions(root, item); if (missing.length) pending.push("Inmueble " + (index + 1) + ": " + missing.join("; ") + "."); });
     var owner = {};
     root.querySelectorAll("[data-pre-owner]").forEach(function (input) { owner[input.dataset.preOwner] = input.value.trim(); });
     // Lo que recibe mes a mes con todos sus inmuebles.
     var monthly = [];
     for (var index = 0; index < 12; index++) monthly.push({ neto: sources.reduce(function (sum, item) { return sum + item.months[index].neto; }, 0), poliza: sources.reduce(function (sum, item) { return sum + item.months[index].poliza; }, 0) });
-    return { monthly: monthly, months: months, margin: margin, sources: sources, gross: gross, net: net, amount: net * months, longest: longest, term: term, owner: owner, registered: root.dataset.mode !== "manual", needs: root.dataset.needs === "si", uses: useValues(root), notes: root.querySelector("[data-pre-notes]").value.trim() };
+    return { pending: pending, activeCredits: Number(root.dataset.credits) || 0, monthly: monthly, months: months, margin: margin, sources: sources, gross: gross, net: net, amount: net * months, longest: longest, term: term, owner: owner, registered: root.dataset.mode !== "manual", needs: root.dataset.needs === "si", uses: useValues(root), notes: root.querySelector("[data-pre-notes]").value.trim() };
   }
 
   function recalc(root) {
@@ -332,6 +350,14 @@
     root.querySelector("[data-pre-deductions]").textContent = money(state.gross - state.net);
     root.querySelector("[data-pre-count]").textContent = String(state.sources.length);
     root.querySelector("[data-pre-term]").textContent = state.term === null ? "Según vigencia" : state.term > 0 ? "Hasta " + state.term + " cuotas" : "Sin plazo disponible";
+    var conditions = root.querySelector("[data-pre-conditions]");
+    var ready = state.amount > 0;
+    var missing = state.pending.length > 0;
+    root.querySelector("[data-pre-credit-label]").textContent = ready && missing ? "Crédito estimado hasta" : "Crédito preaprobado hasta";
+    conditions.hidden = !ready;
+    conditions.dataset.state = missing || state.activeCredits ? "pending" : "ok";
+    conditions.innerHTML = !ready ? "" : (missing ? "<strong>Falta para poder aprobarlo</strong><ul>" + state.pending.map(function (line) { return "<li>" + escapeHtml(line) + "</li>"; }).join("") + "</ul>" : "<strong>Cumple las condiciones básicas</strong>")
+      + (state.activeCredits ? "<p>Ya tiene " + plural(state.activeCredits, "crédito vigente", "créditos vigentes") + ": su saldo se descuenta de este valor.</p>" : "");
     root.querySelector("[data-pre-empty]").hidden = state.sources.length > 0;
     var need = Object.keys(state.uses).reduce(function (sum, key) { return sum + state.uses[key]; }, 0);
     var summary = root.querySelector("[data-pre-uses-summary]");
@@ -343,10 +369,10 @@
       summary.textContent = "Necesita " + money(need) + ". Completa el canon de sus inmuebles para ver cuánto le cubre el crédito.";
     } else if (need <= state.amount) {
       summary.dataset.state = "ok";
-      summary.textContent = "Su crédito preaprobado cubre los " + money(need) + " que necesita y le quedan " + money(state.amount - need) + " disponibles.";
+      summary.textContent = "El crédito cubriría los " + money(need) + " que necesita y le quedarían " + money(state.amount - need) + " disponibles.";
     } else {
       summary.dataset.state = "partial";
-      summary.textContent = "Necesita " + money(need) + ": su crédito preaprobado cubre " + money(state.amount) + " (" + Math.floor(state.amount / need * 100) + " %).";
+      summary.textContent = "Necesita " + money(need) + ": el crédito cubriría " + money(state.amount) + " (" + Math.floor(state.amount / need * 100) + " %).";
     }
     return state;
   }
@@ -365,6 +391,17 @@
       var months = Number(data.max_months);
       if (options.indexOf(months) < 0) { duration.append(new Option(months + (months === 1 ? " mes" : " meses") + " (restantes)", String(months))); }
       duration.value = String(months);
+    }
+    // De un contrato vigente se muestra lo que le queda, no lo que dura; vencido o sin fecha no se supone un plazo.
+    if (data.contrato && !data.por_entregar) {
+      card.querySelector("[data-pre-duration-label]").textContent = "Meses que le quedan al contrato";
+      var end = data.fin ? data.fin.split("-").reverse().join("/") : "";
+      card.querySelector("[data-pre-duration-note]").textContent = (end ? "Fecha fin: " + end + ". " : "El contrato no tiene fecha fin. ") + "Define en cuántas cuotas puede pagar.";
+      if (!(Number(data.max_months) > 0)) {
+        var select = card.querySelector('[data-pre-field="duracion"]');
+        select.append(new Option(end ? "Vencido o menos de un mes" : "Sin fecha fin", "0"));
+        select.value = "0";
+      }
     }
     // Los contratos Por entregar se simulan como un inmueble nuevo: el consultor escribe canon y administración.
     var pending = !!data.por_entregar;
@@ -452,6 +489,7 @@
     root.querySelectorAll("[data-pre-mode]").forEach(function (button) { button.setAttribute("aria-pressed", button.dataset.preMode === mode ? "true" : "false"); });
     root.querySelector("[data-pre-search]").hidden = mode === "manual";
     root.querySelector("[data-pre-credits]").hidden = true;
+    root.dataset.credits = "0";
     root.querySelectorAll("[data-pre-owner]").forEach(function (input) { input.value = ""; });
     setStatus(root, "");
     showError(root, "");
@@ -480,6 +518,7 @@
       var result = await withLoader({ title: "Buscando contratos", detail: "Consultamos los contratos vigentes del propietario.", icon: "pdf" }, function () { return request("scm_tools_preapproval_lookup", data); });
       clearSources(root);
       var credits = root.querySelector("[data-pre-credits]");
+      root.dataset.credits = String(Number(result.active_credits) || 0);
       credits.hidden = !(result.active_credits > 0);
       credits.textContent = result.active_credits > 0 ? "Tiene " + result.active_credits + (result.active_credits === 1 ? " crédito aprobado vigente" : " créditos aprobados vigentes") + " en el liquidador: el crédito disponible será menor, porque el analista descuenta su saldo." : "";
       var contracts = result.contracts || [];
@@ -529,11 +568,14 @@
     // Con la póliza en cuotas, el neto no es igual todos los meses: se dice cuánto recibe en cada tramo.
     var policyMonths = state.monthly.filter(function (month) { return month.poliza > 0; }).length;
     if (policyMonths > 0 && policyMonths < 12) lines.push("Es el promedio de 12 meses, porque la póliza de servicios públicos se descuenta solo en los meses de sus cuotas. Recibirías " + monthRanges(state.monthly) + ".");
-    lines.push("Con este ingreso cuentas con un crédito preaprobado de hasta " + money(state.amount) + " para ponerte al día con servicios públicos, cuotas de administración, reparaciones o libre inversión" + (state.term > 0 ? ", hasta en " + state.term + " cuotas." : "."));
+    var missing = state.pending.length > 0;
+    lines.push((missing ? "Con este ingreso podrías acceder a un crédito de hasta " : "Con este ingreso cuentas con un crédito preaprobado de hasta ") + money(state.amount) + " para ponerte al día con servicios públicos, cuotas de administración, reparaciones o libre inversión" + (state.term > 0 ? ", hasta en " + state.term + " cuotas." : "."));
+    if (missing) lines.push("", "Para poder aprobarlo falta resolver:", state.pending.map(function (line) { return "- " + line; }).join("\n"));
+    if (state.activeCredits) lines.push("Ya tienes " + plural(state.activeCredits, "crédito vigente", "créditos vigentes") + ": su saldo se descuenta de este valor.");
     var uses = Object.keys(state.uses);
     if (uses.length) {
       var need = uses.reduce(function (sum, key) { return sum + state.uses[key]; }, 0);
-      lines.push("Lo que necesitas cubrir (" + uses.map(function (key) { return USE_LABELS[key] + " " + money(state.uses[key]); }).join(", ") + ") suma " + money(need) + (need <= state.amount ? ": tu crédito lo cubre todo." : ": tu crédito cubre " + money(state.amount) + "."));
+      lines.push("Lo que necesitas cubrir (" + uses.map(function (key) { return USE_LABELS[key] + " " + money(state.uses[key]); }).join(", ") + ") suma " + money(need) + (need <= state.amount ? ": el crédito lo cubriría todo." : ": el crédito cubriría " + money(state.amount) + "."));
     }
     if (state.notes) lines.push("", state.notes);
     lines.push("", "Valores de referencia sujetos a estudio y aprobación del crédito.");
@@ -597,7 +639,7 @@
       data.set("action", "scm_tools_preapproval_pdf");
       data.set("nonce", nonce());
       data.set("payload", JSON.stringify({
-        owner: state.owner, registered: state.registered, needs: state.needs, uses: state.uses, notes: state.notes,
+        owner: state.owner, registered: state.registered, active_credits: state.activeCredits > 0, needs: state.needs, uses: state.uses, notes: state.notes,
         sources: state.sources.map(function (item, index) {
           var card = cards[index];
           return {

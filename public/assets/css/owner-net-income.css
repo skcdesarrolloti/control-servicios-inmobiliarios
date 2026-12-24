@@ -318,6 +318,11 @@
 .ctl .ctl-credit__label .material-symbols-outlined { font-size:18px; color:var(--ctl-orange) }
 .ctl-credit__amount { font-size:clamp(22px,2.6vw,28px); line-height:1.15; font-weight:700; color:var(--ctl-navy); word-break:break-word }
 .ctl-credit__formula { font-size:12px; line-height:1.45; color:#7c5a10 }
+.ctl-conditions { padding:12px 14px; border:1px solid #bbf7d0; border-radius:12px; background:#f0fdf4; color:#166534; font-size:12.5px; line-height:1.5 }
+.ctl-conditions[data-state="pending"] { border-color:#fed7aa; background:#fff7ed; color:#9a3412 }
+.ctl-conditions[hidden] { display:none }
+.ctl-conditions ul { margin:6px 0 0; padding-left:18px }
+.ctl-conditions p { margin:6px 0 0 }
 .ctl-summary__rows { display:grid; gap:0; margin:0 }
 .ctl-summary__rows > div { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid #f1f5f9; font-size:13px }
 .ctl-summary__rows dt { color:var(--ctl-muted) }

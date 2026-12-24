@@ -66,7 +66,7 @@ final class OwnerPreapprovalService
 
   /**
    * Variables de la política que usa la herramienta, con los mismos valores por defecto del liquidador.
-   * @return array{income_months:int,term_margin_months:int,no_mandate_deduction:float}
+   * @return array{income_months:int,term_margin_months:int,max_term:int,min_remaining_months:int,no_mandate_deduction:float}
    */
   public function settings(): array
   {
@@ -80,6 +80,9 @@ final class OwnerPreapprovalService
     return [
       'income_months' => $int($stored['income_months'] ?? null, 3, 1, 24),
       'term_margin_months' => $int($stored['term_margin_months'] ?? null, 2, 0, 12),
+      // Tope de plazo y vigencia mínima: los mismos del liquidador, para no ofrecer cuotas que luego no aprueba.
+      'max_term' => $int($stored['max_term'] ?? null, 10, 1, 60),
+      'min_remaining_months' => $int($stored['min_remaining_months'] ?? null, 3, 0, 60),
       'no_mandate_deduction' => self::share($stored['no_mandate_deduction'] ?? null, 0.15),
     ];
   }
@@ -245,6 +248,27 @@ final class OwnerPreapprovalService
     'La duración del contrato debe ser mínimo de 12 meses.',
     'El contrato debe contar con garantía inmobiliaria (asegurado).',
   ];
+  /** Aviso cuando el propietario ya tiene créditos: el cupo de la simulación no descuenta su saldo. */
+  public const ACTIVE_CREDITS = 'Ya tiene créditos vigentes: su saldo se descuenta de este valor.';
+
+  /**
+   * Lo que le falta a un inmueble para poder aprobar el crédito (pendingConditions() en owner-net-income.js). La duración
+   * mínima es la del contrato nuevo; de uno vigente (`contrato`) se mira cuánto le queda.
+   * @param array<string,mixed> $item @return list<string>
+   */
+  private static function pendingConditions(array $item, int $minRemaining): array
+  {
+    $pending = [];
+    if ($item['poliza'] === 'no') $pending[] = 'no tiene póliza de servicios públicos';
+    if ($item['garantia'] <= 0) $pending[] = 'no tiene garantía inmobiliaria';
+    if ($item['contrato']) {
+      if ($item['duracion'] < $minRemaining) $pending[] = $item['duracion'] > 0 ? 'al contrato le ' . ($item['duracion'] === 1 ? 'queda 1 mes' : 'quedan ' . $item['duracion'] . ' meses') : 'la fecha fin del contrato está vencida o por vencer';
+    } elseif ($item['duracion'] > 0 && $item['duracion'] < self::MIN_CONTRACT_MONTHS) {
+      $pending[] = 'el contrato debe durar mínimo ' . self::MIN_CONTRACT_MONTHS . ' meses';
+    }
+    return $pending;
+  }
+
   /** Duración mínima del contrato (meses) que exige el crédito. */
   public const MIN_CONTRACT_MONTHS = 12;
 
@@ -255,7 +279,7 @@ final class OwnerPreapprovalService
    * póliza se descuenta solo en los meses de sus cuotas (`meses` y `months`, policyInstallments()); crédito preaprobado = suma ×
    * meses de política. Los contratos de un propietario registrado (`contrato`) descuentan como mínimo `no_mandate_deduction`
    * (15 %) del canon: si la simulación da menos (p. ej. sin mandato), la diferencia va como ajuste. Plazo: duración en meses
-   * del contrato más largo − margen. Las necesidades del propietario solo
+   * del contrato más largo − margen, sin pasar del tope de la política. Las necesidades del propietario solo
    * salen si respondió que tiene algo por resolver (`needs`).
    * @param array<string,mixed> $input owner{name,document,phone,email}, registered, sources[{calc,canon,…,otros,duracion,meta}], needs, uses{servicios,…}, notes
    * @return array<string,mixed>
@@ -285,6 +309,7 @@ final class OwnerPreapprovalService
       $services = !empty($source['servicios']) && $source['servicios'] !== 'No';
       $item['poliza'] = $services ? 'si' : (!empty($source['poliza_pagada']) ? 'pagada' : 'no');
       $item['duracion'] = is_numeric($source['duracion'] ?? null) ? max(0, min(240, (int) $source['duracion'])) : 0;
+      $item['contrato'] = !empty($source['contrato']);
       $item['meta'] = $text($source['meta'] ?? '', 160);
       $item += self::policyInstallments($item, $item['sim'], $item['poliza'] === 'si' ? (int) ($source['cuotas_pagadas'] ?? 0) : 0);
       $item['seguro_mes'] = $item['poliza_total'] / 12;
@@ -299,6 +324,11 @@ final class OwnerPreapprovalService
     $net = array_sum(array_column($sources, 'net'));
     if ($net <= 0) throw new \InvalidArgumentException('El ingreso neto es $0: revisa el canon y los descuentos.');
     $longest = max(array_column($sources, 'duracion'));
+    $pending = [];
+    foreach ($sources as $index => $item) {
+      $missing = self::pendingConditions($item, $settings['min_remaining_months']);
+      if ($missing !== []) $pending[] = 'Inmueble ' . ($index + 1) . ': ' . implode('; ', $missing) . '.';
+    }
     $needs = !empty($input['needs']);
     $uses = [];
     $requested = $needs && is_array($input['uses'] ?? null) ? $input['uses'] : [];
@@ -319,7 +349,8 @@ final class OwnerPreapprovalService
       'owner' => $owner, 'registered' => !empty($input['registered']), 'sources' => $sources, 'months' => $months,
       'income_months' => $settings['income_months'], 'term_margin_months' => $settings['term_margin_months'],
       'gross' => array_sum(array_column($sources, 'canon')), 'net' => $net, 'amount' => $net * $settings['income_months'], 'longest_months' => $longest, 'min_deduction' => $settings['no_mandate_deduction'],
-      'term' => $longest > 0 ? max(0, $longest - $settings['term_margin_months']) : null,
+      'term' => $longest > 0 ? min($settings['max_term'], max(0, $longest - $settings['term_margin_months'])) : null,
+      'max_term' => $settings['max_term'], 'pending' => $pending, 'active_credits' => !empty($input['active_credits']),
       'needs' => $needs, 'uses' => $uses, 'notes' => mb_substr(trim(str_replace("\r", '', (string) ($input['notes'] ?? ''))), 0, 600),
     ];
   }

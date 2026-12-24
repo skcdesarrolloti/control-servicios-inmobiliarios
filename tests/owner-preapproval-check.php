@@ -66,4 +66,17 @@ $check(str_contains($html, 'Se paga en 1 pago: se descuenta completo en el mes 1
 
 $check(str_contains($html, '<th>Mes</th><th>Canon</th><th>Comisión</th><th>Garantía</th><th>Cuota de la póliza</th><th>Recibe</th>') && str_contains($html, '<td class="is-money is-deduction">− $261.800</td><td class="is-money is-deduction">− $55.000</td><td class="is-money is-deduction">− $30.000</td>'), 'the month by month table breaks down each deduction');
 
+// Tope de plazo del liquidador, condiciones pendientes y vigencia de los contratos registrados.
+$owner = ['name' => 'Ana', 'document' => '111', 'phone' => '3000000000', 'email' => 'ana@example.invalid'];
+$base = ['calc' => 'sim', 'canon' => 2000000, 'modalidad' => 'defecto', 'aseguradora' => 'El Libertador', 'garantia' => true, 'servicios' => true, 'valor_asegurado' => 3000000, 'cuotas' => 1];
+$of = static fn(array $source, array $more = []): array => $service->estimate(['owner' => $owner, 'sources' => [$source + $base]] + $more);
+$long = $of(['duracion' => 24]);
+$check($long['term'] === 10 && $long['pending'] === [] && str_contains(OwnerPreapprovalPdf::html($long, []), 'con un máximo de 10 cuotas'), 'a long contract never offers more installments than the credit policy');
+$check($of(['duracion' => 8, 'contrato' => true, 'poliza_pagada' => true])['pending'] === [] && $of(['duracion' => 8])['pending'] === ['Inmueble 1: el contrato debe durar mínimo 12 meses.'], 'the 12 month minimum is for new contracts, not for what is left of an active one');
+$expired = $of(['duracion' => 0, 'contrato' => true]);
+$check($expired['term'] === null && str_contains($expired['pending'][0], 'fecha fin del contrato'), 'an expired end date does not assume a term');
+$bare = $service->estimate(['owner' => $owner, 'active_credits' => true, 'sources' => [['servicios' => false, 'garantia' => false, 'duracion' => 12] + $base]]);
+$bareHtml = OwnerPreapprovalPdf::html($bare, []);
+$check(str_contains($bareHtml, 'no tiene póliza de servicios públicos; no tiene garantía inmobiliaria.') && str_contains($bareHtml, 'Crédito estimado hasta') && !str_contains($bareHtml, 'Crédito preaprobado hasta') && str_contains($bareHtml, OwnerPreapprovalService::ACTIVE_CREDITS), 'the PDF says what is missing instead of calling it preapproved');
+
 echo "Owner preapproval checks passed.\n";
