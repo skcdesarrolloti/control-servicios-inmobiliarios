@@ -29,7 +29,7 @@ final class CreditSimulationService
       'usury' => OwnerCreditUsuryRate::monthly($this->settings),
       'policy_rate' => (float) $this->settings['reference_rate'] * (1 - (float) $this->settings['policy_discount']),
       'max_term' => (int) $this->settings['max_term'],
-      'default_term' => min((int) $this->settings['default_term'], OwnerCreditSimulator::MAX_TERM),
+      'default_term' => max(1, min((int) $this->settings['default_term'], (int) $this->settings['max_term'], OwnerCreditSimulator::MAX_TERM)),
       'purposes' => OwnerCreditSettings::PURPOSES,
     ];
   }
@@ -81,10 +81,10 @@ final class CreditSimulationService
     $term = (int) ($raw['plazo'] ?? 0);
     if ($term < 1 || $term > OwnerCreditSimulator::MAX_TERM) throw new \InvalidArgumentException('El plazo debe estar entre 1 y ' . OwnerCreditSimulator::MAX_TERM . ' meses.');
     $rateText = str_replace(',', '.', trim((string) ($raw['tasa'] ?? '')));
-    if ($rateText === '' || !is_numeric($rateText) || (float) $rateText <= 0) throw new \InvalidArgumentException('Escribe la tasa mensual (N.M.V.) en porcentaje, por ejemplo 2,42.');
+    if ($rateText === '' || !is_numeric($rateText) || (float) $rateText <= 0) throw new \InvalidArgumentException('Escribe la tasa mensual en porcentaje, por ejemplo 2,42.');
     $rate = (float) $rateText / 100;
     $usury = OwnerCreditUsuryRate::monthly($this->settings);
-    if ($usury > 0 && $rate > $usury + 1e-9) throw new \InvalidArgumentException('La tasa supera la usura vigente (' . self::percent($usury, 4) . ' mensual). Bájala para simular.');
+    if ($usury > 0 && $rate > $usury + 1e-9) throw new \InvalidArgumentException('La tasa supera la usura vigente, que es el máximo legal (' . self::percent($usury, 4) . ' mensual). Bájala para simular.');
     $date = trim((string) ($raw['desembolso'] ?? ''));
     $disbursed = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1 ? (int) strtotime($date . ' 12:00:00') : 0;
     $purpose = $text('destinacion', 80);

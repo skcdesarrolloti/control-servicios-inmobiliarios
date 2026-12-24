@@ -874,8 +874,7 @@
           endData.set("contract_id", endButton.getAttribute("data-owner-credit-end-date"));
           endData.set("fecha", newEnd);
           endData.set("motivo", endBar.querySelector("[data-owner-credit-end-reason]").value);
-          promissoryAction(endBox, "scm_contrato_fecha_fin", endData, form.getAttribute("data-credit-id"), "data-owner-credit-end-status")
-            .then(function () { var fresh = modal && modal.querySelector("[data-owner-credit-end-dates]"); if (fresh) fresh.open = true; });
+          promissoryAction(endBox, "scm_contrato_fecha_fin", endData, form.getAttribute("data-credit-id"), "data-owner-credit-end-status");
         });
         endBar.querySelector("[data-owner-credit-end-new]").focus();
         return;

@@ -70,7 +70,7 @@ echo (new OwnerCreditView(true))->workspace($w, true, true);`;
   console.log('OK suggested condition, coverage, discount plan and changes open in popups that close with Escape or the X');
 
   // Fechas fin: abierto si hay algo por revisar; se guarda en el contrato, recarga el crédito y no dispara el simulador.
-  assert.match(await page.textContent('[data-owner-credit-end-dates] summary'), /1 por revisar/);
+  assert.match(await page.textContent('[data-owner-credit-end-dates] h4'), /1 por revisar/);
   assert.equal(await page.isVisible('[data-owner-credit-end-row="vencida"]'), true);
   await page.click('[data-owner-credit-end-date="7"]');
   await page.click('[data-owner-credit-end-save]');

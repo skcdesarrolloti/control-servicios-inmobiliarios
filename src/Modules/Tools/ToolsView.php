@@ -336,16 +336,17 @@ final class ToolsView
     $button = static fn(string $class, string $data, string $icon, string $label): string => '<button type="button" class="' . $class . ' disabled:!sp-opacity-50" ' . $data . ' disabled><span class="material-symbols-outlined !sp-text-[17px]" aria-hidden="true">' . $icon . '</span>' . $label . '</button>';
 
     return '<section class="!sp-font-sans !sp-text-service-navy !sp-bg-service-background !sp-p-3 sm:!sp-p-5 !sp-space-y-5" data-scm-tool="credit-simulator">'
-      . $this->header('calculate', 'Simulador de crédito', 'Cuota, plan de pagos y comparativo de plazos para darle detalles a un propietario, arrendatario u otra persona · No registra solicitudes')
+      . $this->header('calculate', 'Simulador de crédito', 'Dile al cliente cuánto pagaría cada mes y cuánto le cuesta el crédito.')
+      . $this->creditSimulatorHelp()
       . '<div class="!sp-grid !sp-grid-cols-1 xl:!sp-grid-cols-12 !sp-gap-5 !sp-items-start">'
       . '<form class="' . UI::CARD . ' !sp-p-5 xl:!sp-col-span-4 !sp-space-y-4" data-credit-sim-form autocomplete="off" novalidate>'
       . '<div class="' . self::SECTION_HEAD . ' !sp-mb-0"><h3 class="' . self::SECTION_TITLE . '"><span class="material-symbols-outlined !sp-text-[16px]" aria-hidden="true">tune</span>Datos del crédito</h3></div>'
       . '<div data-credit-sim-rate>' . ($rateStatus !== [] ? $this->creditRateCard($rateStatus) : '') . '</div>'
       . '<div class="!sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-2 !sp-gap-4">'
       . $this->field('Valor del crédito', '<input class="' . UI::INPUT . '" type="text" inputmode="numeric" name="valor" placeholder="Ej: 2.500.000" required data-credit-sim-money>')
-      . $this->field('Plazo (meses)', '<input class="' . UI::INPUT . '" type="number" min="1" max="' . OwnerCreditSimulator::MAX_TERM . '" step="1" name="plazo" value="' . (int) $defaults['default_term'] . '" required>' . $hint('Tope de la política: ' . (int) $defaults['max_term'] . ' meses.'))
-      . $this->field('Tasa mensual N.M.V. (%)', '<input class="' . UI::INPUT . '" type="text" inputmode="decimal" name="tasa" value="' . self::e($pct((float) $defaults['rate'])) . '" required>' . $hint('Referencia de Créditos. Usura: ' . self::e($pct((float) $defaults['usury'])) . ' % mensual.'))
-      . $this->field('Fecha de desembolso', '<input class="' . UI::INPUT . '" type="date" name="desembolso" value="' . self::e(date('Y-m-d')) . '">' . $hint('Del 1 al 15, la primera cuota vence ese mes; desde el 16, el siguiente.'))
+      . $this->field('Plazo (meses)', '<input class="' . UI::INPUT . '" type="number" min="1" max="' . OwnerCreditSimulator::MAX_TERM . '" step="1" name="plazo" value="' . (int) $defaults['default_term'] . '" required>' . $hint('En cuántas cuotas lo paga. Máximo de la política: ' . (int) $defaults['max_term'] . ' meses.'))
+      . $this->field('Tasa de interés mensual (%)', '<input class="' . UI::INPUT . '" type="text" inputmode="decimal" name="tasa" value="' . self::e($pct((float) $defaults['rate'])) . '" required>' . $hint('Ya viene la vigente: déjala así, salvo que te autoricen otra. Máximo legal: ' . self::e($pct((float) $defaults['usury'])) . ' %.'))
+      . $this->field('Fecha de desembolso', '<input class="' . UI::INPUT . '" type="date" name="desembolso" value="' . self::e(date('Y-m-d')) . '">' . $hint('Día en que se le entrega el dinero. Del 1 al 15, la primera cuota vence ese mes; desde el 16, el siguiente.'))
       . '<div class="sm:!sp-col-span-2">' . $this->field('Destinación', '<select class="' . UI::INPUT . '" name="destinacion">' . $purposes . '</select>') . '</div>'
       . '</div>'
       . '<fieldset class="!sp-m-0 !sp-min-w-0 !sp-p-4 !sp-rounded-xl !sp-border !sp-border-solid !sp-border-slate-200 !sp-bg-slate-50/60 !sp-space-y-3">'
@@ -363,8 +364,20 @@ final class ToolsView
       . '<section class="' . UI::CARD . ' !sp-p-5 xl:!sp-col-span-8 !sp-space-y-4 !sp-min-w-0">'
       . '<div class="' . self::SECTION_HEAD . ' !sp-mb-0"><h3 class="' . self::SECTION_TITLE . '"><span class="material-symbols-outlined !sp-text-[16px]" aria-hidden="true">receipt_long</span>Resultado</h3>'
       . '<div class="!sp-flex !sp-flex-wrap !sp-gap-2">' . $button(UI::SECONDARY, 'data-credit-sim-copy', 'content_copy', 'Copiar resumen') . $button(UI::NAVY . ' !sp-text-xs', 'data-credit-sim-pdf', 'picture_as_pdf', 'PDF para el cliente') . '</div></div>'
-      . '<div data-credit-sim-result><p class="!sp-m-0 !sp-p-8 !sp-text-center !sp-text-xs !sp-text-service-muted">Escribe el valor, el plazo y la tasa y pulsa Simular para ver la cuota y el plan de pagos.</p></div>'
+      . '<div data-credit-sim-result><p class="!sp-m-0 !sp-p-8 !sp-text-center !sp-text-xs !sp-text-service-muted">Escribe el valor y el plazo, y pulsa Simular. Aquí verás la cuota, el total a pagar y el detalle mes a mes.</p></div>'
       . '</section></div></section>';
+  }
+
+  /** Cómo usar el simulador y qué no responde (cupo y aprobación), siempre a la vista. */
+  private function creditSimulatorHelp(): string
+  {
+    $step = static fn(int $number, string $title, string $text): string => '<li class="!sp-flex !sp-items-start !sp-gap-3"><span class="!sp-inline-flex !sp-items-center !sp-justify-center !sp-w-6 !sp-h-6 !sp-shrink-0 !sp-rounded-full !sp-bg-service-navy !sp-text-white !sp-text-[11px] !sp-font-bold" aria-hidden="true">' . $number . '</span>'
+      . '<span class="!sp-min-w-0 !sp-text-[11px] !sp-leading-relaxed !sp-text-service-muted"><b class="!sp-block !sp-text-xs !sp-text-service-navy">' . $title . '</b>' . $text . '</span></li>';
+    return '<section class="' . UI::CARD . ' !sp-p-5 !sp-space-y-4" data-credit-sim-help><ol class="!sp-m-0 !sp-p-0 !sp-list-none !sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-3 !sp-gap-4">'
+      . $step(1, 'Escribe el valor y el plazo', 'La tasa y la fecha ya vienen puestas. Los datos del cliente son opcionales y salen en el PDF.')
+      . $step(2, 'Pulsa Simular', 'Revisa la cuota. Si le queda alta, prueba otro plazo en la tabla «Cuota según el plazo».')
+      . $step(3, 'Compártela', 'Copia el resumen para WhatsApp o descarga el PDF.')
+      . '</ol><p class="!sp-m-0 !sp-p-3 !sp-rounded-lg !sp-bg-amber-50 !sp-border !sp-border-solid !sp-border-amber-200 !sp-text-[11px] !sp-text-service-navy"><b>Esto no aprueba ni registra un crédito.</b> Para saber cuánto se le puede prestar a un propietario usa «Simulador de ingreso neto»; para pedirlo, registra la solicitud en «Créditos a propietarios».</p></section>';
   }
 
   /**
@@ -376,14 +389,14 @@ final class ToolsView
     $pct = static fn(float $value, int $decimals = 2): string => rtrim(rtrim(number_format($value * 100, $decimals, ',', '.'), '0'), ',') . ' %';
     $ok = (bool) $status['ok'];
     $row = static fn(string $label, string $value): string => '<div class="!sp-flex !sp-justify-between !sp-gap-3"><dt class="!sp-text-service-muted">' . $label . '</dt><dd class="!sp-m-0 !sp-font-semibold !sp-text-right">' . $value . '</dd></div>';
-    $rows = $row('Tasa de la simulación', self::e($pct((float) $status['rate'], 4)) . ' mensual')
-      . $row('Tasa de referencia', self::e($pct((float) $status['reference'], 4)) . ' N.M.V.' . ((string) $status['reference_updated'] !== '' ? '<span class="!sp-block !sp-font-normal !sp-text-service-muted">Cambiada el ' . self::e((string) $status['reference_updated']) . '</span>' : ''))
-      . $row('Usura', self::e($pct((float) $status['usury_annual'])) . ' E.A. (' . self::e($pct((float) $status['usury_monthly'], 4)) . ' mensual)' . ((string) $status['period'] !== '' ? '<span class="!sp-block !sp-font-normal !sp-text-service-muted">' . self::e(ucfirst((string) $status['period'])) . '</span>' : ''))
+    $rows = $row('Tasa que se usa', self::e($pct((float) $status['rate'], 4)) . ' mensual')
+      . $row('Tasa de SuCasa', self::e($pct((float) $status['reference'], 4)) . ' mensual' . ((string) $status['reference_updated'] !== '' ? '<span class="!sp-block !sp-font-normal !sp-text-service-muted">Cambiada el ' . self::e((string) $status['reference_updated']) . '</span>' : ''))
+      . $row('Máximo legal (usura)', self::e($pct((float) $status['usury_annual'])) . ' anual (' . self::e($pct((float) $status['usury_monthly'], 4)) . ' mensual)' . ((string) $status['period'] !== '' ? '<span class="!sp-block !sp-font-normal !sp-text-service-muted">' . self::e(ucfirst((string) $status['period'])) . '</span>' : ''))
       . $row('Última actualización', self::e((string) $status['updated'] !== '' ? (string) $status['updated'] : 'Sin registro') . '<span class="!sp-block !sp-font-normal !sp-text-service-muted">' . self::e((string) $status['source']) . '</span>');
     $notes = '';
-    if (!$ok) $notes .= '<p class="!sp-m-0 !sp-mt-2 !sp-text-[11px] !sp-font-semibold">La usura guardada no rige hoy: confirma la tasa antes de darle cifras al cliente. Quien tenga permiso puede pulsar "Actualizar usura" en el liquidador de créditos.</p>';
+    if (!$ok) $notes .= '<p class="!sp-m-0 !sp-mt-2 !sp-text-[11px] !sp-font-semibold">El máximo legal guardado no rige hoy: confirma la tasa antes de darle cifras al cliente. Quien tenga permiso puede pulsar "Actualizar usura" en el liquidador de créditos.</p>';
     if ((string) $status['error'] !== '') $notes .= '<p class="!sp-m-0 !sp-mt-2 !sp-text-[11px]">No se pudo consultar datos.gov.co: ' . self::e((string) $status['error']) . ' Se usa la última tasa guardada.</p>';
-    if (!empty($status['capped'])) $notes .= '<p class="!sp-m-0 !sp-mt-2 !sp-text-[11px]">La tasa de referencia supera la usura: se simula con la usura.</p>';
+    if (!empty($status['capped'])) $notes .= '<p class="!sp-m-0 !sp-mt-2 !sp-text-[11px]">La tasa de SuCasa supera el máximo legal: se simula con el máximo legal.</p>';
     return '<div class="!sp-p-3 !sp-rounded-lg !sp-border !sp-border-solid ' . ($ok ? '!sp-bg-emerald-50 !sp-border-emerald-200' : '!sp-bg-amber-50 !sp-border-amber-200') . ' !sp-text-service-navy" data-credit-sim-rate-state="' . ($ok ? 'ok' : 'stale') . '">'
       . '<p class="!sp-m-0 !sp-mb-2 !sp-flex !sp-items-center !sp-gap-1.5 !sp-text-xs !sp-font-bold ' . ($ok ? '!sp-text-emerald-800' : '!sp-text-amber-800') . '"><span class="material-symbols-outlined !sp-text-[16px]" aria-hidden="true">' . ($ok ? 'verified' : 'warning') . '</span>' . self::e((string) $status['label']) . '</p>'
       . '<dl class="!sp-m-0 !sp-space-y-1.5 !sp-text-[11px]">' . $rows . '</dl>' . $notes . '</div>';

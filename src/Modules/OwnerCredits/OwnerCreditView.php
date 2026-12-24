@@ -332,8 +332,8 @@ final class OwnerCreditView
   }
 
   /**
-   * Fechas fin de los contratos del propietario (OwnerCreditEndDates::rows), en todas las etapas mientras está pendiente:
-   * abierto si hay alguna por revisar. `can_update` agrega el botón a los contratos que se pueden actualizar.
+   * Fechas fin de los contratos del propietario (OwnerCreditEndDates::rows), siempre a la vista mientras está
+   * pendiente. `can_update` agrega el botón a los contratos que se pueden actualizar.
    * @param array{rows?:list<array<string,mixed>>,can_update?:bool} $info
    */
   private static function endDates(array $info): string
@@ -348,9 +348,9 @@ final class OwnerCreditView
       $items .= '<li class="!sp-flex !sp-flex-wrap !sp-items-center !sp-justify-between !sp-gap-3 !sp-py-2 !sp-border-t-0 !sp-border-x-0 !sp-border-b !sp-border-solid !sp-border-slate-100 last:!sp-border-b-0 !sp-text-[11px]" data-owner-credit-end-row="' . self::e($row['state']) . '"><span class="!sp-min-w-0 !sp-flex-1"><b class="!sp-block !sp-text-service-navy">Contrato #' . self::e($row['contrato']) . ($row['inmueble'] !== '' ? ' · Inmueble ' . self::e($row['inmueble']) : '') . ($row['main'] ? ' · principal' : '') . ' · fin ' . ($row['end'] !== '' ? OwnerCreditEndDates::dmy((string) $row['end']) : 'sin fecha') . '</b><span class="!sp-block ' . $tone . '">' . self::e($row['detail']) . '</span></span>'
         . ($canUpdate && $row['editable'] ? '<button type="button" class="' . UI::SECONDARY . '" data-owner-credit-end-date="' . (int) $row['id'] . '" data-contract="' . self::e($row['contrato']) . '" data-end="' . self::e($row['end']) . '">Actualizar fecha fin</button>' : '') . '</li>';
     }
-    return '<details class="' . self::SECTION . ($review > 0 ? ' !sp-border-service-yellow' : '') . '" data-owner-credit-end-dates' . ($review > 0 ? ' open' : '') . '><summary class="!sp-cursor-pointer !sp-text-xs !sp-font-bold !sp-text-service-navy">Fechas fin de los contratos · ' . ($review > 0 ? $review . ' por revisar' : 'al día') . '</summary>'
+    return '<section class="' . self::SECTION . ($review > 0 ? ' !sp-border-service-yellow' : '') . '" data-owner-credit-end-dates><h4 class="' . self::H4 . '">' . self::icon('clock') . 'Fechas fin de los contratos · ' . ($review > 0 ? $review . ' por revisar' : 'al día') . '</h4>'
       . '<p class="' . self::NOTE . ' !sp-mt-2">El plazo máximo y la cobertura se calculan con estas fechas. Si un contrato se renovó y su fecha quedó vieja, el crédito sale con menos plazo del que corresponde.' . ($canUpdate ? ' Aquí se guarda de una vez en el contrato, solo para alargarla porque se renovó. Para actualizar varios: Herramientas › Actualizar fechas fin.' : ' Para actualizarlas se necesita el permiso «Actualizar la fecha fin de contratos renovados».') . '</p>'
-      . '<ul class="!sp-m-0 !sp-mt-2 !sp-p-0 !sp-list-none">' . $items . '</ul><p class="!sp-m-0 !sp-mt-2 !sp-text-[11px]" data-owner-credit-end-status role="status" aria-live="polite"></p></details>';
+      . '<ul class="!sp-m-0 !sp-mt-2 !sp-p-0 !sp-list-none">' . $items . '</ul><p class="!sp-m-0 !sp-mt-2 !sp-text-[11px]" data-owner-credit-end-status role="status" aria-live="polite"></p></section>';
   }
 
   /**

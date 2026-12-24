@@ -1915,21 +1915,25 @@
           '<td class="' + TD + ' !sp-text-right">' + money.format(row.abono) + "</td>" +
           '<td class="' + TD + ' !sp-text-right">' + money.format(row.saldo) + "</td></tr>";
       }).join("");
-      result.innerHTML = '<div class="!sp-space-y-4">' +
+      // La explicación para decirle al cliente, con las mismas cifras de los recuadros.
+      var plain = '<p class="!sp-m-0 !sp-p-3 !sp-rounded-lg !sp-bg-slate-50 !sp-border !sp-border-solid !sp-border-slate-200 !sp-text-xs !sp-leading-relaxed !sp-text-service-navy" data-credit-sim-plain><b>En palabras sencillas:</b> por un crédito de <b>' + money.format(sim.amount) + "</b> pagaría <b>" +
+        (Number(sim.term) === 1 ? "1 cuota de " : sim.term + " cuotas mensuales de ") + money.format(sim.payment) + "</b>. Al final habrá pagado <b>" + money.format(sim.total) + "</b>: los " + money.format(sim.amount) + " del crédito más " + money.format(sim.total_interest) + " de intereses.</p>";
+      result.innerHTML = '<div class="!sp-space-y-4">' + plain +
         '<div class="!sp-grid !sp-grid-cols-2 lg:!sp-grid-cols-4 !sp-gap-3">' +
         kpi("Cuota mensual", money.format(sim.payment), "A " + months(sim.term), true) +
-        kpi("Total intereses", money.format(sim.total_interest), "") +
-        kpi("Total a pagar", money.format(sim.total), "Valor " + money.format(sim.amount)) +
-        kpi("Tasa", percent(sim.rate) + " mensual", percent(sim.effective_annual) + " E.A.") + "</div>" +
+        kpi("Total intereses", money.format(sim.total_interest), "Lo que cuesta el crédito") +
+        kpi("Total a pagar", money.format(sim.total), "Crédito más intereses") +
+        kpi("Tasa", percent(sim.rate) + " mensual", percent(sim.effective_annual) + " al año (E.A.)") + "</div>" +
         (sim.first_due ? '<p class="!sp-m-0 !sp-text-[11px] !sp-text-service-muted">Primera cuota: <strong class="!sp-text-service-navy">' + escapeHtml(sim.first_due) + '</strong> · Última: <strong class="!sp-text-service-navy">' + escapeHtml(sim.last_due) + "</strong></p>" : "") +
         (warnings ? '<ul class="!sp-m-0 !sp-p-3 !sp-pl-6 !sp-space-y-1 !sp-rounded-lg !sp-bg-amber-50 !sp-border !sp-border-solid !sp-border-amber-200 !sp-text-[11px] !sp-text-service-navy">' + warnings + "</ul>" : "") +
         '<div><h4 class="!sp-m-0 !sp-mb-2 !sp-text-[10px] !sp-font-bold !sp-uppercase !sp-tracking-wide">Cuota según el plazo</h4>' +
         '<div class="!sp-overflow-x-auto !sp-rounded-lg !sp-border !sp-border-solid !sp-border-slate-200"><table class="!sp-w-full !sp-border-collapse"><thead class="!sp-bg-slate-50"><tr>' +
         '<th class="' + TH + ' !sp-text-left">Plazo</th><th class="' + TH + ' !sp-text-right">Cuota mensual</th><th class="' + TH + ' !sp-text-right">Total intereses</th><th class="' + TH + ' !sp-text-right">Total a pagar</th></tr></thead><tbody>' + compare + "</tbody></table></div>" +
-        '<p class="!sp-m-0 !sp-mt-1 !sp-text-[10px] !sp-text-service-muted">Pulsa un plazo para simularlo.</p></div>' +
-        '<div><h4 class="!sp-m-0 !sp-mb-2 !sp-text-[10px] !sp-font-bold !sp-uppercase !sp-tracking-wide">Plan de pagos</h4>' +
+        '<p class="!sp-m-0 !sp-mt-1 !sp-text-[10px] !sp-text-service-muted">A más meses, la cuota baja, pero paga más intereses en total. Pulsa un plazo para simularlo.</p></div>' +
+        '<div><h4 class="!sp-m-0 !sp-mb-2 !sp-text-[10px] !sp-font-bold !sp-uppercase !sp-tracking-wide">Plan de pagos mes a mes</h4>' +
+        '<p class="!sp-m-0 !sp-mb-2 !sp-text-[10px] !sp-text-service-muted">Cada cuota paga los intereses del mes y el resto baja la deuda (abono a la deuda). El saldo es lo que le falta por pagar del crédito.</p>' +
         '<div class="!sp-overflow-x-auto !sp-max-h-[480px] !sp-overflow-y-auto !sp-rounded-lg !sp-border !sp-border-solid !sp-border-slate-200"><table class="!sp-w-full !sp-border-collapse"><thead class="!sp-bg-slate-50"><tr>' +
-        '<th class="' + TH + ' !sp-text-left">Cuota</th><th class="' + TH + ' !sp-text-left">Vence</th><th class="' + TH + ' !sp-text-right">Valor cuota</th><th class="' + TH + ' !sp-text-right">Intereses</th><th class="' + TH + ' !sp-text-right">Abono a capital</th><th class="' + TH + ' !sp-text-right">Saldo</th></tr></thead><tbody>' + rows + "</tbody></table></div></div>" +
+        '<th class="' + TH + ' !sp-text-left">Cuota</th><th class="' + TH + ' !sp-text-left">Vence</th><th class="' + TH + ' !sp-text-right">Valor cuota</th><th class="' + TH + ' !sp-text-right">Intereses</th><th class="' + TH + ' !sp-text-right">Abono a la deuda</th><th class="' + TH + ' !sp-text-right">Saldo</th></tr></thead><tbody>' + rows + "</tbody></table></div></div>" +
         "</div>";
     }
 
