@@ -737,6 +737,11 @@ final class SuCasaControlServiciosInmobiliarios
             'description' => 'Cuando se le envía (o reenvía) al propietario la respuesta del crédito aprobado: el correo trae adjuntos la carta de aprobación, los pagarés firmados y las condiciones con el plan de pagos. Sale para los tres tipos de crédito. También avisa si ese crédito se anula después. Para quien deba archivar o contabilizar los documentos (por ejemplo, contabilidad). Con el WhatsApp a funcionarios activo, también los recibe por WhatsApp.',
             'channel' => 'Email con adjuntos y WhatsApp en cola',
           ],
+          'credito_propietario_contrato_termina' => [
+            'label' => '4 · Contrato que termina con crédito vigente',
+            'description' => 'Cuando un contrato que respalda un crédito aprobado tiene salida confirmada (aviso de desocupación, caso de recibo o carta contestada), o ya se recibió, y todavía quedan cuotas. Un aviso por contrato y fecha, en días hábiles desde las 9:00 a. m. Para quien aprueba los créditos, contabilidad y quien descuenta las cuotas. Mientras no se guarde esta lista, reciben los de solicitud y decisión.',
+            'channel' => 'Email interno en cola',
+          ],
         ],
       ],
       'cartas_aumento' => [

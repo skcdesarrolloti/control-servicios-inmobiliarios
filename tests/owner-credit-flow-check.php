@@ -773,4 +773,19 @@ $check($resetId === $quoteCreditId && $service->byQuote(574) === null && $servic
 $service->syncFromQuote(574, 'Si', $actor);
 $check((int) ($service->byQuote(574)['id'] ?? 0) > 0 && (int) $service->byQuote(574)['id'] !== $resetId && $service->byQuote(574)['status'] === 'pendiente', 'after a reset, financing "Sí" opens a new request');
 
+// Contrato que termina con crédito vigente: se avisa una vez por fecha y solo si quedan cuotas después de la salida.
+$check(!in_array($adjusted, array_map(static fn(array $row): int => (int) $row['credit']['id'], $service->pendingContractExits(['9' => ['abierto' => true, 'fin' => date('Y-m-d'), 'origen_label' => '']], [])), true), 'an annulled credit is not reported');
+$db->update('wp_scm_owner_credits', ['status' => 'aprobado'], ['id' => $adjusted]);
+$exitCredit = $service->find($adjusted);
+$first = (int) $exitCredit['first_payment_ts'];
+$exitOn = static fn(string $date, bool $open = true): array => ['9' => ['abierto' => $open, 'fin' => $date, 'origen_label' => 'Aviso de desocupación']];
+$mine = static fn(array $exits, array $received = []): array => array_values(array_filter($service->pendingContractExits($exits, $received), static fn(array $row): bool => (int) $row['credit']['id'] === $adjusted && $row['contract_id'] === 9));
+$near = date('Y-m-d', $first);
+$pendingExit = $mine($exitOn($near));
+$check($exitCredit['status'] === 'aprobado' && count($pendingExit) === 1 && str_contains($pendingExit[0]['note'], 'Aviso de desocupación') && str_contains($pendingExit[0]['note'], 'Quedan 5 cuotas'), 'an exit before the last instalment is reported with the instalments left');
+$check($mine($exitOn(date('Y-m-d', strtotime('+3 years')))) === [] && $mine([]) === [], 'an exit after the last instalment, or no exit, is not reported');
+$check(count($mine([], [9 => ''])) === 1, 'a contract received without previous notice is reported');
+(new ReflectionMethod($service, 'event'))->invoke($service, $adjusted, 'salida_contrato', ['name' => 'Sistema'], ['nota' => 'x', 'contract_id' => 9, 'fecha' => $near]);
+$check($mine($exitOn($near)) === [] && count($mine($exitOn(date('Y-m-d', $first + 86400)))) === 1 && $mine([], [9 => $near]) === [], 'the same date is not repeated, a new date is, and receiving it afterwards is not');
+
 echo "Owner credit flow checks passed.\n";

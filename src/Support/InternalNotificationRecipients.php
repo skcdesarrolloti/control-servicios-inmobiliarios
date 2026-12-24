@@ -23,6 +23,7 @@ final class InternalNotificationRecipients
     'acta_revision_firmada' => ['recibo_documento_firmado'],
     'acta_recibo_firmada' => ['recibo_documento_firmado'],
     'credito_propietario_documentos' => ['credito_propietario_solicitado', 'credito_propietario_cotizacion', 'credito_propietario_libre_inversion', 'credito_propietario_pagare_firmado'],
+    'credito_propietario_contrato_termina' => ['credito_propietario_solicitado', 'credito_propietario_cotizacion', 'credito_propietario_libre_inversion'],
   ];
 
   /**

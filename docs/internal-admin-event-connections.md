@@ -62,6 +62,11 @@ inversión) reciben solo la solicitud y la decisión. Los documentos finales (ca
 aprobación, pagarés firmados y plan de pagos, adjuntos) van a
 `credito_propietario_documentos` para los tres tipos. «Pagaré firmado» trae el PDF adjunto.
 
+`credito_propietario_contrato_termina` avisa cuando un contrato que respalda un crédito aprobado tiene salida confirmada
+(`ContractVacatePlan`) o ya se recibió, y quedan cuotas después de esa fecha. Lo encola
+`bin/send-daily-task-reminder.php` en días hábiles desde las 9:00 a. m., una vez por contrato y fecha (evento
+`salida_contrato` en el historial del crédito). Mientras no se guarde su lista, hereda las tres de solicitud y decisión.
+
 Los eventos combinados anteriores (`entrega_documento_firmado`, `recibo_documento_firmado`)
 ya no existen. Mientras no se guarde Notificaciones internas, los eventos nuevos heredan sus
 funcionarios (`InternalNotificationRecipients::LEGACY_FALLBACKS`): los firmados, de la lista

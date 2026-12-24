@@ -24,6 +24,7 @@ $resolved = InternalNotificationRecipients::withLegacyFallbacks($legacy);
 $check($resolved['inventario_firmado'] === ['6', '10'] && $resolved['acta_entrega_firmada'] === ['6', '10'], 'Inventario y acta de entrega firmados heredan la lista anterior de entregas');
 $check($resolved['acta_revision_firmada'] === ['11'] && $resolved['acta_recibo_firmada'] === ['11'], 'Actas de revisión y de recibo firmadas heredan la lista anterior de recibos');
 $check($resolved['credito_propietario_documentos'] === ['6', '7', '9', '11'], 'Documentos del crédito arrancan con las listas de créditos y la del pagaré (sin repetir)');
+$check($resolved['credito_propietario_contrato_termina'] === ['6', '7', '9'], 'Contrato que termina con crédito vigente arranca con las listas de solicitud y decisión');
 $check(!isset($resolved['inventario_enviado_firma']), 'Los avisos de envío a firma son nuevos: arrancan vacíos');
 $saved = InternalNotificationRecipients::withLegacyFallbacks(['acta_revision_firmada' => [], 'recibo_documento_firmado' => ['11']]);
 $check($saved['acta_revision_firmada'] === [], 'Una lista nueva guardada (aunque vacía) ya no hereda');
@@ -36,6 +37,7 @@ foreach ($catalog as $group) foreach (array_keys($group['items']) as $key) $keys
 foreach (DeliverySignature::DOCS as $doc => $definition) {
   $check(isset($keys[$definition['sent_event']], $keys[$definition['signed_event']]), $doc . ': enviado a firma y firmado se configuran por separado');
 }
+$check(isset($keys[OwnerCreditService::EVENT_CONTRACT_EXIT]), 'Catálogo con el contrato que termina con crédito vigente');
 $check(isset($keys[OwnerCreditService::EVENT_DOCUMENTS]) && !isset($keys['entrega_documento_firmado']) && !isset($keys['recibo_documento_firmado']), 'Catálogo con documentos del crédito y sin los eventos combinados');
 $check(array_key_first($catalog['recibos']['items']) === 'contrato_recibo_automatico', 'Recibos empieza por la creación del caso, en el orden del proceso');
 

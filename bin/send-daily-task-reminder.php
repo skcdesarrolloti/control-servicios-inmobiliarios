@@ -10,6 +10,8 @@ try {
   $app = new \SCM\App\SuCasaControlServiciosInmobiliarios($scmDb);
   echo json_encode($app->processDailyTaskReminder(), JSON_UNESCAPED_UNICODE) . PHP_EOL;
   echo json_encode($app->processLegalCaseReminders(), JSON_UNESCAPED_UNICODE) . PHP_EOL;
+  // Contratos que terminan con un crédito de propietario vigente.
+  echo json_encode($app->processOwnerCreditExitNotices(), JSON_UNESCAPED_UNICODE) . PHP_EOL;
 } catch (Throwable $error) {
   fwrite(STDERR, $error->getMessage() . PHP_EOL);
   exit(1);

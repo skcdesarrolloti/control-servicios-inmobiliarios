@@ -78,6 +78,8 @@ final class OwnerCreditService
   public const EVENT_FREE_REQUESTED = 'credito_propietario_libre_inversion';
   /** Documentos finales del crédito aprobado (carta, pagarés firmados y plan de pagos), para los tres tipos de crédito. */
   public const EVENT_DOCUMENTS = 'credito_propietario_documentos';
+  /** Un contrato que respalda un crédito vigente va a terminar (o ya se recibió) y todavía quedan cuotas. */
+  public const EVENT_CONTRACT_EXIT = 'credito_propietario_contrato_termina';
   public const STAGES = ['solicitud' => 'Solicitud', 'estudio' => 'Estudio', 'firma' => 'Firma de documentos', 'respuesta' => 'Respuesta'];
   /** Plantillas de WhatsApp de la respuesta, con el PDF en el encabezado: una por documento, o una sola con todos unidos. */
   public const RESPONSE_TEMPLATES = [
@@ -1612,6 +1614,80 @@ final class OwnerCreditService
       'requests' => $this->db->getResults("SELECT * FROM `{$this->table()}` WHERE `status` = 'pendiente' ORDER BY `created_at`, `id` LIMIT 500"),
       'accounting' => $this->db->getResults("SELECT * FROM `{$this->table()}` WHERE `status` IN ('aprobado', 'pagado') AND `response_sent_at` > 0 AND (`accounting_at` IS NULL OR `accounting_at` = 0) ORDER BY `response_sent_at`, `id` LIMIT 500"),
     ];
+  }
+
+  /**
+   * Salidas por avisar: contratos que respaldan un crédito aprobado con cuotas después de la salida. Cada contrato se
+   * avisa una vez por fecha (evento `salida_contrato`); si la fecha cambia se avisa de nuevo, y recibirlo después no
+   * repite el aviso.
+   * @param array<string,array<string,mixed>> $exits ContractVacatePlan::byContract()
+   * @param array<int,string> $received contratos ya recibidos => fecha de recibo (AAAA-MM-DD o vacía)
+   * @return list<array{credit:array<string,mixed>,contract_id:int,date:string,note:string}>
+   */
+  public function pendingContractExits(array $exits, array $received): array
+  {
+    $this->ensureSchema();
+    $this->settleFinished();
+    $out = [];
+    foreach ($this->db->getResults("SELECT * FROM `{$this->table()}` WHERE `status` = 'aprobado' ORDER BY `id`") as $credit) {
+      $id = (int) $credit['id'];
+      $contracts = [(int) $credit['contract_id'] => ['contract_code' => (string) $credit['contract_code'], 'property' => (string) $credit['property']]];
+      foreach ($this->storedSources($id) as $source) $contracts[(int) $source['contract_id']] = $source;
+      $notified = [];
+      foreach ($this->db->getResults("SELECT `details_json` FROM `{$this->eventsTable()}` WHERE `credit_id` = ? AND `action` = 'salida_contrato'", [$id]) as $row) {
+        $details = json_decode((string) $row['details_json'], true);
+        if (is_array($details)) $notified[(int) ($details['contract_id'] ?? 0)][] = (string) ($details['fecha'] ?? '');
+      }
+      foreach ($contracts as $contractId => $contract) {
+        if ($contractId <= 0) continue;
+        $exit = $exits[(string) $contractId] ?? null;
+        $open = is_array($exit) && !empty($exit['abierto']);
+        if (!$open && !array_key_exists($contractId, $received)) continue;
+        $date = $open ? (string) $exit['fin'] : $received[$contractId];
+        if ($open ? in_array($date, $notified[$contractId] ?? [], true) : isset($notified[$contractId])) continue;
+        // Sin fecha de primera cuota no se sabe cuántas quedan: se avisa igual.
+        $first = (int) ($credit['first_payment_ts'] ?? 0);
+        $left = (int) $credit['approved_term'];
+        if ($first > 0) {
+          $exitTs = (int) strtotime(($date !== '' ? $date : date('Y-m-d')) . ' 23:59:59');
+          for ($paid = 1; $paid <= (int) $credit['approved_term'] && self::installmentTs($first, $paid) <= $exitTs; $paid++) $left--;
+          if ($left <= 0) continue;
+        }
+        $day = $date !== '' ? date('d/m/Y', (int) strtotime($date)) : '';
+        $origin = $open ? trim((string) ($exit['origen_label'] ?? '')) : '';
+        $note = 'Contrato #' . $contract['contract_code'] . ((string) $contract['property'] !== '' ? ' (inmueble ' . $contract['property'] . ')' : '')
+          . ($open ? ' termina el ' . $day . ($origin !== '' ? ' (' . $origin . ')' : '') : ' ya se recibió' . ($day !== '' ? ' el ' . $day : '')) . '. '
+          . ($first > 0 ? ($left === 1 ? 'Queda 1 cuota' : 'Quedan ' . $left . ' cuotas') . ' por vencer después de esa fecha.' : 'El crédito aún no tiene fecha de primera cuota.');
+        $out[] = ['credit' => $credit, 'contract_id' => $contractId, 'date' => $date, 'note' => $note];
+      }
+    }
+    return $out;
+  }
+
+  /**
+   * Encola los avisos de pendingContractExits() a "Notificaciones internas". El evento del historial se guarda solo si
+   * salió: sin funcionarios en la lista, sale cuando la configuren. No cambia el crédito ni le avisa al propietario.
+   * @return array{queued:int,skipped:int}
+   */
+  public function notifyContractExits(array $exits, array $received): array
+  {
+    $result = ['queued' => 0, 'skipped' => 0];
+    foreach ($this->pendingContractExits($exits, $received) as $item) {
+      $credit = $item['credit'];
+      $id = (int) $credit['id'];
+      $main = $item['contract_id'] === (int) $credit['contract_id'];
+      $queued = $this->notifyInternal($id, self::EVENT_CONTRACT_EXIT, 'Contrato que termina con crédito vigente · crédito #' . $id,
+        $item['note'] . ' Respalda el crédito #' . $id . ' de ' . $credit['owner_name'] . ($main ? '' : ' (contrato principal #' . $credit['contract_code'] . ')') . ': saldo estimado ' . self::formatMoney($this->balance($credit))
+        . ', cuota mensual ' . self::formatMoney((float) $credit['monthly_payment']) . '. Definan cómo se pagará lo que falta. Al propietario no se le avisa automáticamente.',
+        'salida:' . $id . ':' . $item['contract_id'] . ':' . $item['date']);
+      if ($queued <= 0) {
+        $result['skipped']++;
+        continue;
+      }
+      $this->event($id, 'salida_contrato', ['employee_id' => '', 'name' => 'Sistema'], ['nota' => $item['note'], 'contract_id' => $item['contract_id'], 'fecha' => $item['date']]);
+      $result['queued'] += $queued;
+    }
+    return $result;
   }
 
   /** Ya se le envió la respuesta al propietario y falta registrarlo en contabilidad. */

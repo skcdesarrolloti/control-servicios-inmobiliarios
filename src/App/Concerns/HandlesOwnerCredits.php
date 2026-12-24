@@ -457,6 +457,23 @@ trait HandlesOwnerCredits
   }
 
   /**
+   * Contratos con salida confirmada (o ya recibidos) que respaldan un crédito vigente: correo a "Notificaciones internas".
+   * Lo ejecuta bin/send-daily-task-reminder.php en días hábiles desde las 9:00 a. m.; no repite avisos.
+   * @return array{queued:int,skipped:int}
+   */
+  public function processOwnerCreditExitNotices(?\DateTimeImmutable $now = null): array
+  {
+    $now ??= new \DateTimeImmutable('now', new \DateTimeZone('America/Bogota'));
+    if ((int) $now->format('G') < 9 || !\SkcColombiaBusinessCalendar::isBusinessDay($now->format('Y-m-d'))) return ['queued' => 0, 'skipped' => 0];
+    $plan = new ContractVacatePlan($this->db);
+    $received = [];
+    foreach ($plan->contracts() as $id => $contract) {
+      if (mb_strtolower(trim((string) ($contract['estado'] ?? '')), 'UTF-8') === 'recibido') $received[(int) $id] = (string) \SCM\Modules\ContractMovements\ContractMovementsReport::isoDate($contract['fecha_recibo'] ?? null);
+    }
+    return $this->ownerCreditService()->notifyContractExits($plan->byContract(), $received);
+  }
+
+  /**
    * Grupos de la alerta de créditos, según las alertas marcadas para el cargo.
    * @param list<string> $keys @return list<array<string,mixed>>
    */
