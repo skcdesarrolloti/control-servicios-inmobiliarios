@@ -712,17 +712,17 @@ final class SuCasaControlServiciosInmobiliarios
         'items' => [
           'credito_propietario_solicitado' => [
             'label' => '1 · Solicitud y decisión · créditos de inmueble',
-            'description' => 'Créditos de servicios públicos o cuotas de administración: avisa cuando se registra la solicitud (en el panel o por Guardian) y cuando se aprueba o se rechaza. No lleva los documentos finales: esos van en «Documentos del crédito aprobado». También recibe las solicitudes de las otras dos listas mientras no tengan funcionarios. El WhatsApp se activa en la configuración de créditos.',
+            'description' => 'Créditos de servicios públicos o cuotas de administración: avisa cuando se registra la solicitud (en el panel o por Guardian) y cuando se aprueba, se rechaza o se anula después de aprobado. No lleva los documentos finales: esos van en «Documentos del crédito aprobado». También recibe las solicitudes de las otras dos listas mientras no tengan funcionarios. El WhatsApp se activa en la configuración de créditos.',
             'channel' => 'Email y WhatsApp en cola',
           ],
           'credito_propietario_cotizacion' => [
             'label' => '1 · Solicitud y decisión · reparaciones y mantenimiento',
-            'description' => 'Créditos de reparaciones y mantenimiento (los que nacen de una cotización con financiación Sí y los registrados en el panel o por Guardian): avisa cuando se registra la solicitud y cuando se aprueba o se rechaza. No lleva los documentos finales. El WhatsApp se activa en la configuración de créditos.',
+            'description' => 'Créditos de reparaciones y mantenimiento (los que nacen de una cotización con financiación Sí y los registrados en el panel o por Guardian): avisa cuando se registra la solicitud y cuando se aprueba, se rechaza o se anula después de aprobado. No lleva los documentos finales. El WhatsApp se activa en la configuración de créditos.',
             'channel' => 'Email y WhatsApp en cola',
           ],
           'credito_propietario_libre_inversion' => [
             'label' => '1 · Solicitud y decisión · libre inversión',
-            'description' => 'Créditos de libre inversión (registrados en el panel o por Guardian): avisa cuando se registra la solicitud y cuando se aprueba o se rechaza. No lleva los documentos finales. El WhatsApp se activa en la configuración de créditos.',
+            'description' => 'Créditos de libre inversión (registrados en el panel o por Guardian): avisa cuando se registra la solicitud y cuando se aprueba, se rechaza o se anula después de aprobado. No lleva los documentos finales. El WhatsApp se activa en la configuración de créditos.',
             'channel' => 'Email y WhatsApp en cola',
           ],
           'credito_propietario_pagare_firmado' => [
@@ -732,7 +732,7 @@ final class SuCasaControlServiciosInmobiliarios
           ],
           'credito_propietario_documentos' => [
             'label' => '3 · Documentos del crédito aprobado',
-            'description' => 'Cuando se le envía (o reenvía) al propietario la respuesta del crédito aprobado: el correo trae adjuntos la carta de aprobación, los pagarés firmados y las condiciones con el plan de pagos. Sale para los tres tipos de crédito. Para quien deba archivar o contabilizar los documentos (por ejemplo, contabilidad). Con el WhatsApp a funcionarios activo, también los recibe por WhatsApp.',
+            'description' => 'Cuando se le envía (o reenvía) al propietario la respuesta del crédito aprobado: el correo trae adjuntos la carta de aprobación, los pagarés firmados y las condiciones con el plan de pagos. Sale para los tres tipos de crédito. También avisa si ese crédito se anula después. Para quien deba archivar o contabilizar los documentos (por ejemplo, contabilidad). Con el WhatsApp a funcionarios activo, también los recibe por WhatsApp.',
             'channel' => 'Email con adjuntos y WhatsApp en cola',
           ],
         ],
@@ -1249,7 +1249,7 @@ final class SuCasaControlServiciosInmobiliarios
           'contract_annexes_send' => 'Enviar anexos del contrato de arrendamiento',
           'contract_desist' => 'Marcar contrato de arrendamiento como desistido',
           'contract_vacate_notice' => 'Avisar desocupación del contrato de arrendamiento (y anular el aviso)',
-          'contract_end_date_update' => 'Actualizar la fecha fin de contratos renovados (uno a uno o con Excel, en Desocupaciones › Por terminar)',
+          'contract_end_date_update' => 'Actualizar la fecha fin de contratos renovados (uno a uno o con Excel en Desocupaciones › Por terminar, y uno a uno en el liquidador de créditos)',
           'contract_create' => 'Crear contrato de arrendamiento (contratos No asignado)',
           'contract_owner_change' => 'Cambiar funcionario responsable del contrato',
           'contract_documents_manage' => 'Subir y eliminar documentos en la carpeta del contrato (contratos de arrendamiento)',
@@ -1510,6 +1510,7 @@ final class SuCasaControlServiciosInmobiliarios
   /** Alertas de popup del cargo actual; el recordatorio diario no es un popup. @return list<string> */
   private function dashboardAlertKeysForCurrentCargo(): array
   {
+    if (!$this->dashboardPopupGeneral()['popups_enabled']) return [];
     return array_values(array_diff($this->dashboardAlertPermissions()[trim((string) Auth::userCargo())] ?? [], [self::ALERT_REMINDER_EMAIL, self::ALERT_REMINDER_WHATSAPP, self::ALERT_DUE_VIEW_ALL]));
   }
 
@@ -1556,7 +1557,7 @@ final class SuCasaControlServiciosInmobiliarios
     return \SCM\Support\DashboardPopupSettings::sanitizeCargos(\SCM\Core\App::settings()->get(\SCM\Support\DashboardPopupSettings::CARGO_SETTING, []), $cargos);
   }
 
-  /** @return array{work_start:string,work_end:string,work_days:list<int>,reminder_hour:int,reminder_days:list<int>} */
+  /** @return array{popups_enabled:bool,work_start:string,work_end:string,work_days:list<int>,reminder_hour:int,reminder_days:list<int>} */
   private function dashboardPopupGeneral(): array
   {
     return \SCM\Support\DashboardPopupSettings::sanitizeGeneral(\SCM\Core\App::settings()->get(\SCM\Support\DashboardPopupSettings::GENERAL_SETTING, []));
@@ -1595,6 +1596,10 @@ final class SuCasaControlServiciosInmobiliarios
 
   private function shouldShowAdminDuePopup(): bool
   {
+    // Interruptor general: apagado, no sale ningún popup automático a nadie.
+    if (!$this->dashboardPopupGeneral()['popups_enabled']) {
+      return false;
+    }
     $cargo = trim((string) Auth::userCargo());
     if ($cargo === '' || !in_array($cargo, $this->adminDuePopupCargoIdsConfig(), true)) {
       return false;

@@ -47,7 +47,9 @@ final class DashboardPopupSettings
     'reminder_scope' => 'assigned',
   ];
 
+  /** Los popups automáticos quedan apagados para todos hasta que alguien los marque en Permisos y popups. */
   public const DEFAULT_GENERAL = [
+    'popups_enabled' => false,
     'work_start' => '08:00',
     'work_end' => '18:00',
     'work_days' => [1, 2, 3, 4, 5, 6],
@@ -115,7 +117,7 @@ final class DashboardPopupSettings
     return is_array($options) ? self::sanitizeCargo($options) : self::DEFAULT_CARGO;
   }
 
-  /** @param mixed $raw @return array{work_start:string,work_end:string,work_days:list<int>,reminder_hour:int,reminder_days:list<int>} */
+  /** @param mixed $raw @return array{popups_enabled:bool,work_start:string,work_end:string,work_days:list<int>,reminder_hour:int,reminder_days:list<int>} */
   public static function sanitizeGeneral($raw): array
   {
     $raw = is_array($raw) ? $raw : [];
@@ -136,6 +138,7 @@ final class DashboardPopupSettings
     }
     $hour = isset($raw['reminder_hour']) && is_numeric($raw['reminder_hour']) ? (int) $raw['reminder_hour'] : self::DEFAULT_GENERAL['reminder_hour'];
     return [
+      'popups_enabled' => filter_var($raw['popups_enabled'] ?? self::DEFAULT_GENERAL['popups_enabled'], FILTER_VALIDATE_BOOLEAN),
       'work_start' => $start,
       'work_end' => $end,
       'work_days' => $days($raw['work_days'] ?? null, self::DEFAULT_GENERAL['work_days']),

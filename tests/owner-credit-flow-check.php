@@ -734,6 +734,20 @@ $creditsJs = (string) file_get_contents(dirname(__DIR__) . '/public/assets/js/ad
 $loginPhp = (string) file_get_contents(dirname(__DIR__) . '/public/login.php');
 $check(str_contains($creditsJs, 'url.searchParams.get("credito")') && str_contains($creditsJs, 'openCredit({ credit_id: linkedCredit })') && str_contains($loginPhp, "'index.php?tab=credito_propietario' . (isset(\$query['credito'])"), 'the panel opens the linked credit and the login returns to it');
 
+// Reabrir un crédito aprobado y anulado: la solicitud vuelve limpia, con el total actual de la cotización.
+$reopenId = (int) $service->byQuote(574)['id'];
+$db->update('wp_scm_owner_credits', ['status' => 'aprobado', 'approved_amount' => 800000, 'approved_term' => 10, 'decided_at' => 111, 'decided_by_name' => 'Antes', 'response_sent_at' => 222, 'response_json' => '{}', 'accounting_at' => 333, 'accounting_by' => 'Antes'], ['id' => $reopenId]);
+$service->changeStatus($reopenId, 'anulado', 'Se cambia la reparación completa.', $actor);
+$db->update('wp_jet_cct_cotizacion_mantenimiento', ['total' => '950000'], ['_ID' => 574]);
+$service->syncFromQuote(574, 'Si', $actor);
+$reopened = $service->find($reopenId);
+$check($reopened['status'] === 'pendiente' && (float) $reopened['requested_amount'] === 950000.0, 'reopening uses the current quote total');
+$check(array_filter(array_intersect_key($reopened, array_flip(['decided_at', 'decided_by_name', 'decision_note', 'approved_amount', 'approved_term', 'response_sent_at', 'response_json', 'accounting_at', 'accounting_by', 'closed_at']))) === [], 'reopening clears the previous decision, response and accounting so the new approval sends its documents');
+$db->update('wp_jet_cct_cotizacion_mantenimiento', ['total' => '893723'], ['_ID' => 574]);
+$service->syncFromQuote(574, 'Si', $actor);
+$check((float) $service->find($reopenId)['requested_amount'] === 893723.0 && (int) $db->getVar("SELECT COUNT(*) FROM wp_scm_owner_credit_events WHERE credit_id = ? AND action = 'valor'", [$reopenId]) === 1, 'a pending request follows the quote total and leaves an event');
+$check(str_contains($source, '\'decidido:\' . $credit[\'id\'] . \':\' . (int) $credit[\'decided_at\']') && str_contains($source, '$previous === \'aprobado\') $this->notifyAnnulled('), 'a second decision is not dropped as duplicate and annulling an approved credit notifies staff');
+
 // Reinicio de cotización para pruebas: el crédito aprobado se anula y se suelta, y la próxima financiación crea uno nuevo.
 $quoteCreditId = (int) $service->byQuote(574)['id'];
 $db->update('wp_scm_owner_credits', ['status' => 'pagado'], ['id' => $quoteCreditId]);

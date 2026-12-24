@@ -1428,6 +1428,8 @@
     // Reglas del cargo para cualquier popup automático. Volver de un caso retoma el popup que la persona atendía.
     function popupsAllowedNow(source) {
       source = String(source || "");
+      // Interruptor general de Permisos y popups: al apagarlo deja de salir todo, también en esta página abierta.
+      if (popupBehavior.work && popupBehavior.work.popups_enabled === false) return false;
       if (source === "case-return") return true;
       if (popupStorageGet(POPUP_SNOOZE_STORAGE_KEY) === popupTodayKey()) return false;
       if (!popupInWorkHours(new Date())) return false;
@@ -12487,7 +12489,7 @@
         fd.append("popup_behavior", JSON.stringify(popupBehaviorByCargo));
         var popupGeneral = {};
         form.querySelectorAll("[data-scm-popup-general]").forEach(function (field) {
-          popupGeneral[field.getAttribute("data-scm-popup-general")] = field.value;
+          popupGeneral[field.getAttribute("data-scm-popup-general")] = field.type === "checkbox" ? field.checked : field.value;
         });
         ["work_days", "reminder_days"].forEach(function (name) {
           popupGeneral[name] = Array.prototype.slice.call(form.querySelectorAll('[data-scm-popup-general-day="' + name + '"]:checked')).map(function (input) { return Number(input.value); });

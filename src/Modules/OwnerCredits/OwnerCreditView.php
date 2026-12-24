@@ -244,6 +244,7 @@ final class OwnerCreditView
       . ((int) $credit['quote_id'] > 0 ? $chip('Cotización', '#' . (int) $credit['quote_id']) : $chip('Origen', 'Manual'))
       . '<button type="button" class="' . $ui::NAVY . ' !sp-ml-auto" data-owner-credit-pdf title="Documento interno para funcionarios">' . $ui::icon('document', '!sp-w-3.5 !sp-h-3.5 !sp-text-service-yellow') . 'Ver documento del crédito</button></div>'
       . self::stepper($work, $active)
+      . self::endDates((array) ($work['end_dates'] ?? []))
 
       // 1. Solicitud: lo que pide el propietario y el contrato con el que se respalda.
       . self::stageBlock('solicitud', '1', 'Solicitud', 'Lo que pide el propietario y el contrato del que se descuentan las cuotas.', $active === 'solicitud',
@@ -328,6 +329,28 @@ final class OwnerCreditView
       . $this->history($work)
       . '</form>'
       . ($credit['status'] === 'aprobado' ? self::prepaymentForm($work) : '');
+  }
+
+  /**
+   * Fechas fin de los contratos del propietario (OwnerCreditEndDates::rows), en todas las etapas mientras está pendiente:
+   * abierto si hay alguna por revisar. `can_update` agrega el botón a los contratos que se pueden actualizar.
+   * @param array{rows?:list<array<string,mixed>>,can_update?:bool} $info
+   */
+  private static function endDates(array $info): string
+  {
+    $rows = (array) ($info['rows'] ?? []);
+    if ($rows === []) return '';
+    $canUpdate = !empty($info['can_update']);
+    $review = count(array_filter($rows, static fn(array $row): bool => (bool) $row['review']));
+    $items = '';
+    foreach ($rows as $row) {
+      $tone = ['ok' => '!sp-text-emerald-700', 'salida' => '!sp-text-red-700'][$row['state']] ?? '!sp-text-amber-800';
+      $items .= '<li class="!sp-flex !sp-flex-wrap !sp-items-center !sp-justify-between !sp-gap-3 !sp-py-2 !sp-border-t-0 !sp-border-x-0 !sp-border-b !sp-border-solid !sp-border-slate-100 last:!sp-border-b-0 !sp-text-[11px]" data-owner-credit-end-row="' . self::e($row['state']) . '"><span class="!sp-min-w-0 !sp-flex-1"><b class="!sp-block !sp-text-service-navy">Contrato #' . self::e($row['contrato']) . ($row['inmueble'] !== '' ? ' · Inmueble ' . self::e($row['inmueble']) : '') . ($row['main'] ? ' · principal' : '') . ' · fin ' . ($row['end'] !== '' ? OwnerCreditEndDates::dmy((string) $row['end']) : 'sin fecha') . '</b><span class="!sp-block ' . $tone . '">' . self::e($row['detail']) . '</span></span>'
+        . ($canUpdate && $row['editable'] ? '<button type="button" class="' . UI::SECONDARY . '" data-owner-credit-end-date="' . (int) $row['id'] . '" data-contract="' . self::e($row['contrato']) . '" data-end="' . self::e($row['end']) . '">Actualizar fecha fin</button>' : '') . '</li>';
+    }
+    return '<details class="' . self::SECTION . ($review > 0 ? ' !sp-border-service-yellow' : '') . '" data-owner-credit-end-dates' . ($review > 0 ? ' open' : '') . '><summary class="!sp-cursor-pointer !sp-text-xs !sp-font-bold !sp-text-service-navy">Fechas fin de los contratos · ' . ($review > 0 ? $review . ' por revisar' : 'al día') . '</summary>'
+      . '<p class="' . self::NOTE . ' !sp-mt-2">El plazo máximo y la cobertura se calculan con estas fechas. Si un contrato se renovó y su fecha quedó vieja, el crédito sale con menos plazo del que corresponde.' . ($canUpdate ? ' Aquí se guarda de una vez en el contrato, solo para alargarla porque se renovó.' : ' Para actualizarlas se necesita el permiso «Actualizar la fecha fin de contratos renovados».') . '</p>'
+      . '<ul class="!sp-m-0 !sp-mt-2 !sp-p-0 !sp-list-none">' . $items . '</ul><p class="!sp-m-0 !sp-mt-2 !sp-text-[11px]" data-owner-credit-end-status role="status" aria-live="polite"></p></details>';
   }
 
   /**
@@ -422,14 +445,14 @@ final class OwnerCreditView
     $response = is_array($work['response'] ?? null) ? $work['response'] : null;
     $sentAt = (int) ($credit['response_sent_at'] ?? 0);
     $note = static fn(string $text): string => '<section class="' . self::SECTION . '"><p class="' . self::NOTE . '">' . self::e($text) . '</p></section>';
-    if ($status === 'pendiente') return $note('Al aprobar se le envía el pagaré para firmar a quien no lo tenga firmado. Cuando quede firmado se envía la respuesta: carta de aprobación, pagaré firmado y condiciones con el plan de pagos, al propietario y a los funcionarios de Notificaciones internas › Respuesta de crédito enviada.');
+    if ($status === 'pendiente') return $note('Al aprobar se le envía el pagaré para firmar a quien no lo tenga firmado. Cuando quede firmado se envía la respuesta: carta de aprobación, pagaré firmado y condiciones con el plan de pagos, al propietario y a los funcionarios de Notificaciones internas › Documentos del crédito aprobado.');
     if ($status === 'anulado') return $note('Crédito anulado: no se envía respuesta.');
     $queued = (array) ($response['queued'] ?? []);
     $delivery = $sentAt > 0
       ? 'Enviada el ' . date('d/m/Y g:i a', $sentAt) . ((string) ($response['by'] ?? '') !== '' ? ' por ' . $response['by'] : '') . ': propietario ' . (int) ($queued['email'] ?? 0) . ' correo(s) y ' . (int) ($queued['whatsapp'] ?? 0) . ' WhatsApp'
         . (isset($queued['internal']) ? '; funcionarios ' . (int) $queued['internal'] . ' correo(s) y ' . (int) ($queued['internal_whatsapp'] ?? 0) . ' WhatsApp' : '') . '.'
       : '';
-    if ($status === 'rechazado') return $note('La respuesta de no aprobación se envió al decidir, con el motivo. ' . $delivery);
+    if ($status === 'rechazado') return $note('La respuesta de no aprobación se envió al decidir. Al propietario no se le escribe el motivo: solo lo ven los funcionarios. ' . $delivery);
 
     $missing = (array) ($work['promissory']['missing'] ?? []);
     $link = static fn(string $attr, string $label): string => '<button type="button" class="!sp-p-0 !sp-border-0 !sp-bg-transparent !sp-text-[10px] !sp-font-semibold !sp-text-service-blue !sp-cursor-pointer" ' . $attr . '>' . self::e($label) . '</button>';
@@ -449,7 +472,7 @@ final class OwnerCreditView
       . ($sentAt > 0 ? '<span class="!sp-text-[10px] !sp-font-semibold !sp-text-emerald-700">Enviada</span>' : '<span class="!sp-text-[10px] !sp-font-semibold !sp-text-amber-800">Sin enviar</span>') . '</div>'
       . self::guide('respuesta', [
         'Qué recibe el propietario' => 'Un correo con la carta de aprobación, el pagaré y la carta de instrucciones firmados y las condiciones con el plan de pagos adjuntos. Por WhatsApp llega un mensaje por documento, porque cada plantilla con documento lleva un solo PDF.',
-        'Funcionarios' => 'Los de la lista de este crédito en Notificaciones internas › Créditos a propietarios (inmueble, reparaciones o libre inversión) reciben el correo con los mismos adjuntos y, si está activo en Configuración, los WhatsApp.',
+        'Funcionarios' => 'Los de Notificaciones internas › Créditos a propietarios › Documentos del crédito aprobado (la misma lista para los tres tipos de crédito) reciben el correo con los mismos adjuntos y, si está activo en Configuración, los WhatsApp.',
         'Cuándo sale' => 'Sola, cuando el propietario firma el pagaré (o al aprobar si ya lo tenía firmado). También se puede enviar o reenviar desde aquí.',
       ])
       . '<ul class="!sp-m-0 !sp-p-0 !sp-list-none">' . $rows . '</ul>'
@@ -725,7 +748,7 @@ final class OwnerCreditView
     foreach ($work['other_credits'] as $row) {
       $others .= '<li class="' . $item . ' !sp-flex !sp-flex-wrap !sp-items-center !sp-gap-2"><b>#' . (int) $row['id'] . '</b> Contrato ' . self::e($row['contract_code']) . ' ' . self::status((string) $row['status']) . ' <span class="!sp-text-service-muted">' . self::money((float) ($row['approved_amount'] ?? 0) ?: (float) $row['requested_amount']) . ' · ' . date('d/m/Y', (int) $row['created_at']) . '</span>' . self::creditProgress($row) . '</li>';
     }
-    $labels = ['solicitado' => 'Solicitud registrada', 'reabierto' => 'Solicitud reabierta', 'aprobado' => 'Aprobado', 'rechazado' => 'Rechazado', 'pagado' => 'Marcado como pagado', 'anulado' => 'Anulado', 'fecha_fin' => 'Fecha fin del contrato corregida', 'beneficiario' => 'Beneficiario cambiado', 'contrato_principal' => 'Contrato principal cambiado', 'pagare_firmantes' => 'Firmantes del pagaré', 'pagare_enviado' => 'Pagaré enviado para firmar', 'pagare_anulado' => 'Pagaré anulado', 'pagare_contacto' => 'Contacto para firmar cambiado', 'cuenta_giro' => 'Cuenta para el giro', 'respuesta_enviada' => 'Respuesta enviada'];
+    $labels = ['solicitado' => 'Solicitud registrada', 'reabierto' => 'Solicitud reabierta', 'aprobado' => 'Aprobado', 'rechazado' => 'Rechazado', 'pagado' => 'Marcado como pagado', 'anulado' => 'Anulado', 'fecha_fin' => 'Fecha fin del contrato corregida', 'beneficiario' => 'Beneficiario cambiado', 'contrato_principal' => 'Contrato principal cambiado', 'pagare_firmantes' => 'Firmantes del pagaré', 'pagare_enviado' => 'Pagaré enviado para firmar', 'pagare_anulado' => 'Pagaré anulado', 'pagare_contacto' => 'Contacto para firmar cambiado', 'cuenta_giro' => 'Cuenta para el giro', 'respuesta_enviada' => 'Respuesta enviada', 'contabilidad' => 'Ingresado a contabilidad', 'contabilidad_quitada' => 'Marca de contabilidad quitada', 'plazo' => 'Plazo solicitado cambiado', 'valor' => 'Valor solicitado cambiado'];
     $events = '';
     foreach ($work['events'] as $event) {
       $detail = trim((string) ($event['details']['nota'] ?? $event['details']['motivo'] ?? ''));
@@ -1086,11 +1109,11 @@ final class OwnerCreditView
       . $field('Exigir pagaré firmado para enviar la respuesta', $yesNo('require_promissory', (bool) ($settings['require_promissory'] ?? true)), 'Al aprobar se envía el pagaré en blanco y la carta de instrucciones a quienes elija el analista; la respuesta sale cuando lo firman. Cada persona lo firma una vez y sirve para todos sus créditos.')
       . $field('Correo al propietario al registrar la solicitud', $yesNo('notify_owner_request_email', (bool) $settings['notify_owner_request_email']), 'Le confirma que realizó la solicitud (valor, plazo, destinación, contrato y la cotización si viene de una) y que queda sujeta a estudio, verificación y aprobación.')
       . $field('WhatsApp al propietario al registrar la solicitud', $yesNo('notify_owner_request_whatsapp', (bool) $settings['notify_owner_request_whatsapp']), 'Plantilla scm_credito_propietario_solicitud_v1.')
-      . $field('Correo al propietario con la respuesta', $yesNo('notify_owner_email', (bool) $settings['notify_owner_email']), 'Rechazo: el motivo. Aprobación: condiciones y tabla de amortización con la carta de aprobación, el pagaré firmado y el plan de pagos adjuntos.')
-      . $field('WhatsApp al propietario con la respuesta', $yesNo('notify_owner_whatsapp', (bool) $settings['notify_owner_whatsapp']), 'Rechazo: plantilla scm_credito_propietario_decision_v1. Aprobación: los documentos de la respuesta (ver la opción de un solo mensaje). También envía por WhatsApp el enlace del pagaré al aprobar.')
+      . $field('Correo al propietario con la respuesta', $yesNo('notify_owner_email', (bool) $settings['notify_owner_email']), 'Rechazo: avisa que no fue aprobado, sin el motivo. Aprobación: condiciones y tabla de amortización con la carta de aprobación, el pagaré firmado y el plan de pagos adjuntos.')
+      . $field('WhatsApp al propietario con la respuesta', $yesNo('notify_owner_whatsapp', (bool) $settings['notify_owner_whatsapp']), 'Rechazo: plantilla scm_credito_propietario_decision_v1. Aprobación: los documentos de la respuesta (ver la opción de un solo mensaje). El enlace para firmar el pagaré sale siempre al aprobar, por correo y WhatsApp, aunque esto esté en No.')
       . $field('WhatsApp a funcionarios', $yesNo('notify_staff_whatsapp', (bool) $settings['notify_staff_whatsapp']), 'Al solicitar (plantilla scm_credito_propietario_solicitud_funcionario_v1), al aprobar o rechazar (scm_credito_propietario_respuesta_funcionario_v1) y con los documentos de la respuesta.')
       . $field('Documentos de la respuesta en un solo WhatsApp', $yesNo('whatsapp_unified_templates', (bool) $settings['whatsapp_unified_templates']), 'Actívalo solo cuando Meta apruebe scm_credito_documentos_v1 y scm_credito_pagare_firma_v2. Sí: un mensaje con todos los PDF unidos, y el enlace del pagaré avisa que fue aprobado. No: un mensaje por documento (scm_credito_carta_aprobacion_v1, scm_credito_pagare_firmado_doc_v1 y scm_credito_plan_pagos_v1).')
-      . '</div><p class="' . self::NOTE . ' !sp-mt-3">El correo interno siempre se envía. Los funcionarios se eligen en Notificaciones internas › Créditos a propietarios.</p></section>'
+      . '</div><p class="' . self::NOTE . ' !sp-mt-3">El correo interno siempre se envía a quienes estén en Notificaciones internas › Créditos a propietarios: solicitud y decisión (según la destinación), pagaré firmado y documentos del crédito aprobado. Si una lista está vacía, ese aviso no le llega a nadie; las de reparaciones y libre inversión vacías usan la de inmueble. Anular un crédito aprobado también avisa por correo a la lista de su decisión y, si ya se enviaron los documentos, a la de documentos.</p></section>'
       . '<div class="!sp-flex !sp-items-center !sp-justify-end !sp-gap-3"><p class="!sp-m-0 !sp-text-[11px]" data-owner-credit-status role="status" aria-live="polite"></p><button type="submit" class="' . $ui::PRIMARY . '">' . $ui::icon('check', '!sp-w-3.5 !sp-h-3.5') . 'Guardar configuración</button></div></form>';
   }
 

@@ -541,14 +541,22 @@ final class OwnerCreditService
           $id = $this->createFromQuote($quoteId, $actor, $term);
           if ($id > 0) $this->notifyRequested($id, $actor);
         } elseif ($credit['status'] === 'anulado') {
-          $this->setStatus((int) $credit['id'], 'pendiente', ['closed_at' => null] + ($term > 0 ? ['requested_term' => $term] : []));
+          $total = $this->quoteTotal($quoteId);
+          $this->setStatus((int) $credit['id'], 'pendiente', $this->schema->filterTableData($this->table(), self::REOPEN_RESET) + ($term > 0 ? ['requested_term' => $term] : []) + ($total > 0 ? ['requested_amount' => $total] : []));
           $this->event((int) $credit['id'], 'reabierto', $actor, ['motivo' => 'La cotización volvió a quedar con financiación Sí.']);
           $this->recordRequestHistory((int) $credit['id'], $actor, true);
           $this->notifyRequested((int) $credit['id'], $actor);
-        } elseif ($credit['status'] === 'pendiente' && $term > 0 && $term !== (int) $credit['requested_term']) {
-          // Se cambió el plazo con la financiación ya en Sí: se actualiza lo solicitado.
-          $this->setStatus((int) $credit['id'], 'pendiente', ['requested_term' => $term]);
-          $this->event((int) $credit['id'], 'plazo', $actor, ['antes' => (int) $credit['requested_term'], 'despues' => $term]);
+        } elseif ($credit['status'] === 'pendiente') {
+          // Se cambió el plazo o el total de la cotización con la financiación ya en Sí: se actualiza lo solicitado.
+          if ($term > 0 && $term !== (int) $credit['requested_term']) {
+            $this->setStatus((int) $credit['id'], 'pendiente', ['requested_term' => $term]);
+            $this->event((int) $credit['id'], 'plazo', $actor, ['antes' => (int) $credit['requested_term'], 'despues' => $term, 'nota' => 'Plazo solicitado: ' . (int) $credit['requested_term'] . ' → ' . $term . ' meses.']);
+          }
+          $total = $this->quoteTotal($quoteId);
+          if ($total > 0 && abs($total - (float) $credit['requested_amount']) >= 1) {
+            $this->setStatus((int) $credit['id'], 'pendiente', ['requested_amount' => $total]);
+            $this->event((int) $credit['id'], 'valor', $actor, ['nota' => 'Valor solicitado: ' . self::formatMoney((float) $credit['requested_amount']) . ' → ' . self::formatMoney($total) . ' (total de la cotización #' . $quoteId . ').']);
+          }
         }
       } elseif ($financing === 'no' && $credit !== null && $credit['status'] === 'pendiente') {
         $this->setStatus((int) $credit['id'], 'anulado', ['closed_at' => time()]);
@@ -558,6 +566,22 @@ final class OwnerCreditService
     } catch (\Throwable $error) {
       error_log('[owner-credit-sync] ' . $error->getMessage());
     }
+  }
+
+  /**
+   * Al reabrir una solicitud anulada se borra lo de la decisión anterior (queda en su historial). Si no, el crédito
+   * seguía con la respuesta «enviada» y, al aprobarlo de nuevo, no salían el pagaré ni los documentos.
+   */
+  private const REOPEN_RESET = [
+    'closed_at' => null, 'decided_at' => null, 'decided_by_id' => '', 'decided_by_name' => '', 'decision_note' => null, 'policy_override' => 0,
+    'policy_json' => null, 'evaluation_json' => null, 'approved_amount' => null, 'approved_term' => null, 'approved_rate' => null,
+    'monthly_payment' => null, 'total_interest' => null, 'disbursed_at' => null, 'first_payment_ts' => null,
+    'response_sent_at' => null, 'response_json' => null, 'accounting_at' => null, 'accounting_by' => '',
+  ];
+
+  private function quoteTotal(int $quoteId): float
+  {
+    return round(self::money($this->db->getVar("SELECT `total` FROM `{$this->db->table('jet_cct_cotizacion_mantenimiento')}` WHERE `_ID` = ? LIMIT 1", [$quoteId]) ?? ''), 2);
   }
 
   /**
@@ -1045,7 +1069,8 @@ final class OwnerCreditService
     $requestTs = (int) $credit['created_at'];
     $storedEndTs = self::timestamp($contract['fin_contrato'] ?? '');
     $inputEndTs = self::dateInput($input['contract_end'] ?? '');
-    $endTs = $inputEndTs > 0 ? $inputEndTs : $storedEndTs;
+    // El mismo día guardado con otra hora no es un cambio de fecha.
+    $endTs = $inputEndTs > 0 && date('Y-m-d', $inputEndTs) !== date('Y-m-d', $storedEndTs) ? $inputEndTs : $storedEndTs;
     $evaluationTs = in_array($credit['status'], ['pendiente', 'simulacion'], true) ? time() : $requestTs;
     // Personal: la participación del beneficiario en cada contrato. Crédito del inmueble: 100 % del contrato del
     // inmueble. Un crédito decidido conserva lo que quedó congelado al decidir (los anteriores, 100 %).
@@ -1549,11 +1574,30 @@ final class OwnerCreditService
     $credit = $this->find($id);
     if ($credit === null) throw new \DomainException('El crédito ya no existe.');
     if (!in_array($credit['status'], $allowed[$status], true)) throw new \DomainException('No se puede marcar como ' . strtolower(self::STATUSES[$status]) . ' un crédito ' . strtolower(self::STATUSES[$credit['status']] ?? $credit['status']) . '.');
+    $previous = (string) $credit['status'];
     $this->setStatus($id, $status, ['closed_at' => time(), 'decision_note' => trim((string) $credit['decision_note'] . "\n" . self::STATUSES[$status] . ': ' . $note)]);
     $this->event($id, $status, $actor, ['nota' => $note, 'estado_anterior' => $credit['status']]);
     $credit = $this->find($id) ?? $credit;
     $this->recordHistories($credit, 'Crédito ' . strtolower(self::STATUSES[$status]), 'Crédito #' . $id . ' marcado como ' . strtolower(self::STATUSES[$status]) . '. ' . $note, $actor);
+    if ($status === 'anulado' && $previous === 'aprobado') $this->notifyAnnulled($credit, $note, $actor);
     return $credit;
+  }
+
+  /**
+   * Un crédito aprobado que se anula se avisa por correo a quienes recibieron la decisión y, si ya se habían enviado los
+   * documentos, a los de «Documentos del crédito aprobado» (p. ej. contabilidad). Al propietario no se le escribe.
+   */
+  private function notifyAnnulled(array $credit, string $note, array $actor): void
+  {
+    $id = (int) $credit['id'];
+    $sent = (int) ($credit['response_sent_at'] ?? 0) > 0;
+    $title = 'Crédito aprobado anulado #' . $id . ' · contrato ' . $credit['contract_code'];
+    $details = 'El crédito #' . $id . ' de ' . $credit['owner_name'] . ' por ' . self::formatMoney((float) $credit['approved_amount']) . ' fue anulado por ' . ((string) ($actor['name'] ?? '') ?: 'el panel') . '. Motivo: ' . $note
+      . ($sent ? ' Los documentos ya se le habían enviado al propietario.' : '') . ((int) ($credit['accounting_at'] ?? 0) > 0 ? ' Estaba marcado como ingresado a contabilidad.' : '') . ' Al propietario no se le avisa automáticamente.';
+    $action = $this->creditEvent($credit);
+    $reference = 'anulado:' . $id . ':' . (int) $credit['closed_at'];
+    $this->notifyInternal($id, $action, $title, $details, $reference);
+    if ($sent) $this->notifyInternal($id, self::EVENT_DOCUMENTS, $title, $details, $reference, InternalNotificationRecipients::emailsForAction($this->db, $action));
   }
 
   /**
@@ -2890,7 +2934,7 @@ final class OwnerCreditService
     $title = $approved ? 'Crédito aprobado' : 'Solicitud de crédito no aprobada';
     $summary = $this->decisionSummary($credit);
     $queued = ['email' => 0, 'whatsapp' => 0, 'internal' => 0, 'internal_whatsapp' => 0];
-    $queued['internal'] = $this->notifyInternal((int) $credit['id'], $this->creditEvent($credit), $title . ' #' . $credit['id'] . ' · contrato ' . $credit['contract_code'], $summary . ' Decidió: ' . $credit['decided_by_name'] . '.', 'decidido:' . $credit['id']);
+    $queued['internal'] = $this->notifyInternal((int) $credit['id'], $this->creditEvent($credit), $title . ' #' . $credit['id'] . ' · contrato ' . $credit['contract_code'], $summary . ' Decidió: ' . $credit['decided_by_name'] . '.', 'decidido:' . $credit['id'] . ':' . (int) $credit['decided_at']);
     $money = static fn($value): string => '$' . number_format((float) $value, 0, ',', '.');
     // Respuesta a los funcionarios: plantilla corta scm_credito_propietario_respuesta_funcionario_v1.
     $result = $approved ? ((int) $credit['policy_override'] === 1 ? 'Aprobado fuera de política' : 'Aprobado') : 'No aprobado';
@@ -2913,7 +2957,7 @@ final class OwnerCreditService
         if ($settings['notify_owner_email'] && filter_var($recipient['email'], FILTER_VALIDATE_EMAIL)) {
           $queued['email'] += (new EmailQueue($this->db))->enqueue([$recipient['email']], $title . ' · Contrato ' . $credit['contract_code'], EmailTemplate::render($title, $this->ownerEmailBody($credit, $signer, $name)), [
             'source_module' => 'creditos_propietarios', 'destination_name' => $name,
-            'dedupe_key' => 'owner-credit-decision:' . $credit['id'] . $suffix, 'meta' => ['credit_id' => (int) $credit['id'], 'status' => $credit['status']],
+            'dedupe_key' => 'owner-credit-decision:' . $credit['id'] . ':' . (int) $credit['decided_at'] . $suffix, 'meta' => ['credit_id' => (int) $credit['id'], 'status' => $credit['status']],
           ]);
         }
         if ($settings['notify_owner_whatsapp'] && trim((string) $recipient['phone']) !== '') {
@@ -2923,7 +2967,7 @@ final class OwnerCreditService
             : 'En esta oportunidad no fue aprobada. Si desea revisar alternativas, comuníquese con nosotros';
           $params = [$name ?: 'Propietario', mb_strtolower((string) $credit['purpose']) ?: 'libre inversión', (string) $credit['contract_code'], $detail, self::signerLine($signer)];
           $ok = (new SmsQueue($this->db))->enqueue((string) $recipient['phone'], $name, $title . ': ' . $detail, [
-            'source_module' => 'creditos_propietarios', 'dedupe_key' => 'owner-credit-decision-wa:' . $credit['id'] . $suffix,
+            'source_module' => 'creditos_propietarios', 'dedupe_key' => 'owner-credit-decision-wa:' . $credit['id'] . ':' . (int) $credit['decided_at'] . $suffix,
             'template_name' => 'scm_credito_propietario_decision_v1', 'template_language' => 'es_CO',
             'template_components' => [['type' => 'body', 'parameters' => array_map(static fn(string $text): array => ['type' => 'text', 'text' => mb_substr(trim($text), 0, 300)], $params)]],
             'credit_id' => (int) $credit['id'],
@@ -2981,10 +3025,11 @@ final class OwnerCreditService
     return rtrim(defined('SCM_BASE_URL') ? (string) SCM_BASE_URL : '', '/') . '/' . self::panelPath($creditId);
   }
 
-  private function notifyInternal(int $creditId, string $action, string $title, string $details, string $reference): int
+  /** @param list<string> $exclude correos que ya reciben este aviso por otra lista */
+  private function notifyInternal(int $creditId, string $action, string $title, string $details, string $reference, array $exclude = []): int
   {
     try {
-      $copies = InternalNotificationRecipients::emailsForAction($this->db, $action);
+      $copies = array_values(array_diff(InternalNotificationRecipients::emailsForAction($this->db, $action), $exclude));
       if ($copies === []) return 0;
       $url = self::panelUrl($creditId);
       return (new EmailQueue($this->db))->enqueue($copies, $title, EmailTemplate::render($title, '<p>' . EmailTemplate::e($details) . '</p>', ['buttons' => [['url' => $url, 'label' => 'Abrir crédito #' . $creditId]]]), [

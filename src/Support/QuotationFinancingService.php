@@ -14,6 +14,8 @@ final class QuotationFinancingService
     if ($id <= 0 || !in_array($value, ['Si','No'], true)) throw new \DomainException('Selecciona Sí o No para el financiamiento.');
     $credits = new \SCM\Modules\OwnerCredits\OwnerCreditService($this->db, null, $this->schema);
     if ($value === 'Si') $credits->assertQuoteTerm($id, $term);
+    // Quitar la financiación solo anula una solicitud pendiente: un crédito ya aprobado seguiría descontándose.
+    elseif (($credits->statusesForQuotes([$id])[$id] ?? '') === 'aprobado') throw new \DomainException('La cotización #' . $id . ' tiene un crédito aprobado. Anúlalo primero en Créditos a propietarios para quitar la financiación.');
     $employee = trim((string) ($actor['employee_id'] ?? ''));
     if ($employee === '') throw new \DomainException('No se pudo identificar al funcionario.');
     $table = $this->db->table('jet_cct_cotizacion_mantenimiento');

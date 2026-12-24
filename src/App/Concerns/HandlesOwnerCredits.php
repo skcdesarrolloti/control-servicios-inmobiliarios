@@ -6,6 +6,8 @@ namespace SCM\App\Concerns;
 
 use SCM\Core\App;
 use SCM\Core\Auth;
+use SCM\Modules\ContractMovements\ContractVacatePlan;
+use SCM\Modules\OwnerCredits\OwnerCreditEndDates;
 use SCM\Modules\OwnerCredits\OwnerCreditService;
 use SCM\Modules\OwnerCredits\OwnerCreditSettings;
 use SCM\Modules\OwnerCredits\OwnerCreditUsuryRate;
@@ -72,6 +74,7 @@ trait HandlesOwnerCredits
       $id = (int) ($_POST['credit_id'] ?? 0);
       if ($id <= 0) $id = $service->ensureForQuote((int) ($_POST['quote_id'] ?? 0), $this->ticketCompletionActor());
       $work = $service->workspace($id);
+      if ($work['credit']['status'] === 'pendiente') $work['end_dates'] = $this->ownerCreditEndDates($work);
       $this->jsonOk([
         'credit_id' => $id,
         'title' => 'Crédito #' . $id . ' · ' . OwnerCreditService::STATUSES[$work['credit']['status']] . (isset(OwnerCreditService::STAGES[$work['stage']]) && $work['stage'] !== 'estudio' ? ' · ' . OwnerCreditService::STAGES[$work['stage']] : ''),
@@ -80,6 +83,24 @@ trait HandlesOwnerCredits
     } catch (\Throwable $error) {
       $this->ownerCreditFail($error, 'No se pudo abrir el liquidador.');
     }
+  }
+
+  /**
+   * Fechas fin por revisar en el liquidador. Si no se pueden leer las salidas confirmadas se dice en el registro y se
+   * muestran las fechas sin botón, para no alargar un contrato que ya avisó que sale.
+   * @param array<string,mixed> $work @return array{rows:list<array<string,mixed>>,can_update:bool}
+   */
+  private function ownerCreditEndDates(array $work): array
+  {
+    $canUpdate = $this->canUseDashboardAction('contract_end_date_update');
+    try {
+      $exits = (new ContractVacatePlan($this->db))->byContract();
+    } catch (\Throwable $error) {
+      error_log('[owner-credit-end-dates] ' . $error->getMessage());
+      $exits = [];
+      $canUpdate = false;
+    }
+    return ['rows' => OwnerCreditEndDates::rows(OwnerCreditEndDates::contractsOf($work), $exits, time()), 'can_update' => $canUpdate];
   }
 
   /** PDF interno del crédito (solicitud, evaluación y decisión); solo funcionarios, no se envía al propietario. */

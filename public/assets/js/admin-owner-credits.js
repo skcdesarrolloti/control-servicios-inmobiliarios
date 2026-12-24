@@ -839,6 +839,47 @@
         contactBar.querySelector('[name="promissory_contact_email"]').focus();
         return;
       }
+      // Contrato renovado con la fecha vieja: se actualiza en el contrato (misma acción de Por terminar) y se recalcula.
+      var endButton = form && target.closest("[data-owner-credit-end-date]");
+      if (endButton) {
+        var endBox = endButton.closest("[data-owner-credit-end-dates]");
+        var oldEndBar = endBox.querySelector("[data-owner-credit-end-bar]");
+        if (oldEndBar) oldEndBar.remove();
+        var currentEnd = endButton.getAttribute("data-end") || "";
+        var endInput = "!sp-block !sp-box-border !sp-w-full !sp-h-9 !sp-px-3 !sp-border !sp-border-solid !sp-border-slate-300 !sp-rounded-lg !sp-bg-white !sp-text-service-navy !sp-text-xs !sp-font-sans";
+        var endBar = document.createElement("div");
+        endBar.setAttribute("data-owner-credit-end-bar", "");
+        endBar.className = "!sp-mt-3 !sp-p-3 !sp-rounded-lg !sp-bg-blue-50 !sp-border !sp-border-solid !sp-border-blue-200 !sp-text-[11px]";
+        endBar.innerHTML = '<p class="!sp-m-0 !sp-mb-2 !sp-font-semibold !sp-text-service-navy">Nueva fecha fin del contrato #' + escapeHtml(endButton.getAttribute("data-contract")) + '</p>' +
+          '<div class="!sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-2 !sp-gap-3">' +
+          '<label class="!sp-block"><span class="!sp-block !sp-font-semibold !sp-mb-1">Nueva fecha fin</span><input type="date" class="' + endInput + '" data-owner-credit-end-new' + (currentEnd ? ' min="' + escapeHtml(currentEnd) + '"' : "") + '></label>' +
+          '<label class="!sp-block"><span class="!sp-block !sp-font-semibold !sp-mb-1">Motivo (opcional)</span><input type="text" class="' + endInput + '" data-owner-credit-end-reason maxlength="300" placeholder="Ej.: prórroga automática por 12 meses"></label></div>' +
+          '<p class="!sp-m-0 !sp-mt-2 !sp-text-service-muted">Úsalo solo si el contrato se renovó. Queda en el historial del contrato y del inmueble. Al guardar se recarga el crédito: lo que hayas cambiado sin decidir se pierde.</p>' +
+          '<div class="!sp-flex !sp-justify-end !sp-gap-2 !sp-mt-2"><button type="button" class="' + UI.secondary + '" data-owner-credit-end-cancel>Cancelar</button><button type="button" class="' + UI.primary + '" data-owner-credit-end-save>Guardar fecha</button></div>';
+        endButton.closest("li").appendChild(endBar);
+        endBar.style.flexBasis = "100%";
+        // No son datos del crédito: no recalculan el liquidador mientras se escriben.
+        ["input", "change"].forEach(function (name) { endBar.addEventListener(name, function (editEvent) { editEvent.stopPropagation(); }); });
+        endBar.querySelector("[data-owner-credit-end-cancel]").addEventListener("click", function () { endBar.remove(); });
+        endBar.querySelector("[data-owner-credit-end-save]").addEventListener("click", function () {
+          var newEnd = endBar.querySelector("[data-owner-credit-end-new]").value;
+          var endStatus = endBox.querySelector("[data-owner-credit-end-status]");
+          if (!newEnd) {
+            endStatus.className = "!sp-m-0 !sp-mt-2 !sp-text-[11px] !sp-font-semibold !sp-text-red-700";
+            endStatus.textContent = "Escribe la nueva fecha fin.";
+            return;
+          }
+          var endData = new FormData();
+          endData.set("mode", "update");
+          endData.set("contract_id", endButton.getAttribute("data-owner-credit-end-date"));
+          endData.set("fecha", newEnd);
+          endData.set("motivo", endBar.querySelector("[data-owner-credit-end-reason]").value);
+          promissoryAction(endBox, "scm_contrato_fecha_fin", endData, form.getAttribute("data-credit-id"), "data-owner-credit-end-status")
+            .then(function () { var fresh = modal && modal.querySelector("[data-owner-credit-end-dates]"); if (fresh) fresh.open = true; });
+        });
+        endBar.querySelector("[data-owner-credit-end-new]").focus();
+        return;
+      }
       // Cuenta para el giro del crédito: se guarda sola, sin aprobar, y recarga el liquidador.
       var disbursementSave = form && target.closest("[data-owner-credit-disbursement-save]");
       if (disbursementSave) {
@@ -889,7 +930,7 @@
       if (close) {
         var status = close.getAttribute("data-owner-credit-close");
         if (!requireNote(form, status === "pagado" ? "Marcar como pagado" : "Anular")) return;
-        askConfirm(close, status === "pagado" ? "El crédito quedará como pagado y dejará de contar como vigente." : "El crédito quedará anulado. Esta acción queda en el historial.", function () {
+        askConfirm(close, status === "pagado" ? "El crédito quedará como pagado y dejará de contar como vigente." : "El crédito quedará anulado. Queda en el historial y, si ya estaba aprobado, se avisa por correo a los funcionarios configurados (no al propietario).", function () {
           runAction(form, "scm_owner_credit_close", { status: status });
         });
         return;

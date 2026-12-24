@@ -2,6 +2,13 @@
 
 Se configura en **Configuración › Permisos y popups**, pestaña **Popups y avisos** (el mismo modal de los permisos por cargo).
 
+## Interruptor general
+
+**Los popups automáticos están apagados para todos** mientras se rediseñan. Se encienden con la casilla «Mostrar los popups
+automáticos», arriba en esa misma pestaña (`popups_enabled` en `dashboard_popup_general`, apagado por defecto). Apagado no
+sale ninguno, ni en Inicio ni en las pestañas; lo marcado por cargo se conserva. No afecta la pestaña Vencimientos, Mis
+actividades ni el recordatorio diario por correo o WhatsApp. Lo que sigue aplica cuando está encendido.
+
 ## Qué popup ve cada cargo
 
 | Popup | Sale si |

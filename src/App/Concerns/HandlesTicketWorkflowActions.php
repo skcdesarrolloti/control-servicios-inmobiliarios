@@ -483,7 +483,9 @@ trait HandlesTicketWorkflowActions
         $popupBehavior = \SCM\Support\DashboardPopupSettings::sanitizeCargos(json_decode(stripslashes((string) $_POST['popup_behavior']), true, 512, JSON_THROW_ON_ERROR), $cargoIds);
       }
       if (array_key_exists('popup_general', $_POST)) {
-        $popupGeneral = \SCM\Support\DashboardPopupSettings::sanitizeGeneral(json_decode(stripslashes((string) $_POST['popup_general']), true, 512, JSON_THROW_ON_ERROR));
+        $postedGeneral = json_decode(stripslashes((string) $_POST['popup_general']), true, 512, JSON_THROW_ON_ERROR);
+        // Un formulario abierto antes de existir el interruptor no lo envía: se conserva como está.
+        $popupGeneral = \SCM\Support\DashboardPopupSettings::sanitizeGeneral((is_array($postedGeneral) ? $postedGeneral : []) + ['popups_enabled' => $popupGeneral['popups_enabled']]);
       }
     } catch (\JsonException $exception) {
       $this->jsonFail('La configuración de popups y avisos no es válida.');

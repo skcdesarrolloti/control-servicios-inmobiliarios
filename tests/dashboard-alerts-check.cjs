@@ -116,6 +116,7 @@ const harness = (groupsJson) => `
   ${ui}
   ${popup}
   window.entry = maybeShowDashboardEntryPopups;
+  window.setPopupWork = work => { popupBehavior = { work: work }; };
   window.tick = dashboardReminderTick;
   window.enterTab = maybeShowDashboardTabPopups;
   window.setReminderAt = v => { dashboardReminderAt = v; };
@@ -147,6 +148,13 @@ const harness = (groupsJson) => `
   await page.click('[data-owner-credit-detail]');
   assert.equal(await page.locator('.scm-due-entry-swal').count(), 0, 'opening a credit closes the popup so the credit modal is not covered');
   console.log('OK opening a credit from the alerts closes the popup');
+
+  // Interruptor general apagado: no sale nada; encendido vuelve a salir.
+  await page.evaluate(() => { window.setPopupWork({ popups_enabled: false }); window.resetShown(); window.log = []; window.entry('login'); window.enterTab('credito_propietario'); });
+  await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(() => window.log), [], 'the general switch turns every automatic popup off');
+  await page.evaluate(() => window.setPopupWork({ popups_enabled: true, work_days: [1, 2, 3, 4, 5, 6, 7] }));
+  console.log('OK the general switch turns automatic popups off');
 
   await page.evaluate(() => { window.resetShown(); window.log = []; window.dueOpen = true; window.entry('login'); });
   await page.waitForSelector('[data-scm-dashboard-due-close]');

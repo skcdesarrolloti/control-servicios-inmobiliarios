@@ -15,6 +15,7 @@ $w = ['credit'=>['id'=>12,'status'=>'pendiente','quote_id'=>574,'owner_name'=>'P
 'contract'=>['id'=>7,'code'=>'817','estado'=>'Entregado','inicio_ts'=>0,'fin_ts'=>0,'aseguradora'=>'','siniestrado'=>false],'income_source'=>'','income_defaults'=>['gross'=>1075000,'deductions'=>['comision'=>142800,'garantia'=>0,'poliza_servicios'=>50000,'otros'=>0]],'settings'=>$s,'evaluation'=>$ev,
 'conditions'=>['amount'=>893723,'term'=>12,'rate'=>0.023,'payment'=>86070,'total_interest'=>139117],'schedule'=>[],'policies'=>[],'policies_ok'=>true,'other_credits'=>[],'events'=>[],
 'owners'=>[['key'=>'mandato_1','name'=>'Primer Dueño','document'=>'111','current'=>false],['key'=>'mandato_2','name'=>'Segunda Dueña','document'=>'222','current'=>true]]];
+$w['end_dates'] = ['can_update'=>true,'rows'=>\SCM\Modules\OwnerCredits\OwnerCreditEndDates::rows([['id'=>7,'contrato'=>'817','inmueble'=>'10420','estado'=>'Entregado','end_ts'=>strtotime('-20 days'),'main'=>true],['id'=>99,'contrato'=>'818','inmueble'=>'10421','estado'=>'Entregado','end_ts'=>strtotime('+20 months'),'main'=>false]], [], time())];
 echo (new OwnerCreditView(true))->workspace($w, true, true);`;
 (async () => {
   const workspace = execFileSync('php', ['-r', fixture], { cwd: root, encoding: 'utf8' });
@@ -32,6 +33,7 @@ echo (new OwnerCreditView(true))->workspace($w, true, true);`;
       }
       const data = body.action === 'scm_owner_credit_open' ? { title: 'Crédito #12 · Pendiente', html: workspace }
         : body.action === 'scm_owner_credit_simulate' ? { results_html: '<p data-sim>recalculado ' + body.amount + '</p>', results_below_html: '<p data-sim-below>abajo ' + (body.rate_discount || '') + '</p>', schedule_html: '<p>tabla</p>' }
+        : body.action === 'scm_contrato_fecha_fin' ? { message: 'Fecha fin del contrato #817 actualizada.' }
         : body.action === 'scm_owner_credit_decide' ? { message: 'Crédito aprobado.' }
         : body.action === 'scm_owner_credit_rate' ? { message: 'Usura actualizada.' }
         : body.action === 'scm_owner_credit_detail' ? { title: 'Crédito #12 · Aprobado', html: '<div data-owner-credit-detail-box><section data-owner-credit-detail-documents><button data-owner-credit-detail-doc="carta" data-credit-id="12">Ver carta</button></section><section><div data-owner-credit-actions><button data-owner-credit-accounting="1" data-credit-id="12">Marcar</button></div><p data-owner-credit-accounting-status></p></section></div>' }
@@ -67,6 +69,24 @@ echo (new OwnerCreditView(true))->workspace($w, true, true);`;
   assert.equal(await page.isVisible('[data-owner-credit-dialog="cobertura"]'), false);
   console.log('OK suggested condition, coverage, discount plan and changes open in popups that close with Escape or the X');
 
+  // Fechas fin: abierto si hay algo por revisar; se guarda en el contrato, recarga el crédito y no dispara el simulador.
+  assert.match(await page.textContent('[data-owner-credit-end-dates] summary'), /1 por revisar/);
+  assert.equal(await page.isVisible('[data-owner-credit-end-row="vencida"]'), true);
+  await page.click('[data-owner-credit-end-date="7"]');
+  await page.click('[data-owner-credit-end-save]');
+  assert.match(await page.textContent('[data-owner-credit-end-status]'), /Escribe la nueva fecha/);
+  await page.fill('[data-owner-credit-end-new]', '2031-05-10');
+  await page.fill('[data-owner-credit-end-reason]', 'Prórroga');
+  await page.waitForTimeout(450);
+  assert.ok(!(await page.evaluate(() => window.calls)).some(c => c.action === 'scm_owner_credit_simulate'), 'writing the date does not simulate');
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.click('[data-owner-credit-end-save]');
+  await page.waitForFunction(() => window.calls.filter(c => c.action === 'scm_owner_credit_open').length === 2);
+  const endCall = (await page.evaluate(() => window.calls)).find(c => c.action === 'scm_contrato_fecha_fin');
+  assert.deepEqual([endCall.mode, endCall.contract_id, endCall.fecha, endCall.motivo, endCall.nonce], ['update', '7', '2031-05-10', 'Prórroga', 'n1']);
+  await page.waitForFunction(() => /actualizada/.test(document.querySelector('[data-owner-credit-end-status]').textContent));
+  console.log('OK contract end dates are reviewed and updated from the liquidator');
+
   await page.fill('[name="amount"]', '1000000');
   await page.waitForSelector('[data-sim]');
   calls = await page.evaluate(() => window.calls);
@@ -88,7 +108,7 @@ echo (new OwnerCreditView(true))->workspace($w, true, true);`;
   const simsBefore = (await page.evaluate(() => window.calls)).filter(c => c.action === 'scm_owner_credit_simulate').length;
   assert.equal(await page.inputValue('[name="owner_key"]'), 'mandato_2');
   await page.selectOption('[name="owner_key"]', 'mandato_1');
-  await page.waitForFunction(() => window.calls.filter(c => c.action === 'scm_owner_credit_open').length === 2);
+  await page.waitForFunction(() => window.calls.filter(c => c.action === 'scm_owner_credit_open').length === 3);
   calls = await page.evaluate(() => window.calls);
   const ownerChange = calls.find(c => c.action === 'scm_owner_credit_owner');
   assert.equal(ownerChange.credit_id, '12'); assert.equal(ownerChange.owner_key, 'mandato_1');
@@ -98,7 +118,7 @@ echo (new OwnerCreditView(true))->workspace($w, true, true);`;
   console.log('OK the owner of a pending credit is changed and the liquidator reloads');
 
   await page.selectOption('[name="main_contract_id"]', '99');
-  await page.waitForFunction(() => window.calls.filter(c => c.action === 'scm_owner_credit_open').length === 3);
+  await page.waitForFunction(() => window.calls.filter(c => c.action === 'scm_owner_credit_open').length === 4);
   calls = await page.evaluate(() => window.calls);
   const mainChange = calls.find(c => c.action === 'scm_owner_credit_contract');
   assert.equal(mainChange.credit_id, '12'); assert.equal(mainChange.contract_id, '99');

@@ -32,6 +32,10 @@ $check(array_map('strval', array_keys($clean)) === ['12', '13'], 'unknown cargos
 $check($clean['12'] === ['scope' => 'cargo', 'frequency' => 'daily', 'close' => 'snooze', 'work_hours_only' => true, 'reminder_scope' => 'cargo'], 'valid options are kept');
 $check($clean['13']['scope'] === 'assigned' && $clean['13']['frequency'] === '60' && $clean['13']['close'] === 'confirm' && $clean['13']['work_hours_only'] === false, 'invalid options fall back to defaults');
 
+// Interruptor general: apagado mientras nadie lo marque.
+$check(Settings::sanitizeGeneral([])['popups_enabled'] === false, 'automatic popups are off by default');
+$check(Settings::sanitizeGeneral(['popups_enabled' => true])['popups_enabled'] === true && Settings::sanitizeGeneral(['popups_enabled' => '0'])['popups_enabled'] === false, 'the general switch is kept when saved');
+
 // Horario general.
 $general = Settings::sanitizeGeneral(['work_start' => '07:30', 'work_end' => '17:00', 'work_days' => [5, 1, 9, '3'], 'reminder_hour' => 30, 'reminder_days' => 'x']);
 $check($general['work_start'] === '07:30' && $general['work_end'] === '17:00', 'work hours are kept');

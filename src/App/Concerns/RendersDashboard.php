@@ -2338,6 +2338,13 @@ trait RendersDashboard
               </div>
               <div class="scm-perm-pane" data-scm-perm-pane-body="alerts" hidden>
                 <?php $popupAlertKeys = $this->dashboardPopupAlertKeys(); $alertTabsConfig = $this->dashboardAlertTabs(); $popupBehaviorMap = $this->dashboardPopupBehaviorMap(); $popupGeneral = $this->dashboardPopupGeneral(); ?>
+                <section class="scm-popup-general" aria-labelledby="scm-popup-master-title">
+                  <div class="scm-popup-general-head">
+                    <span class="material-symbols-outlined" aria-hidden="true">notifications_paused</span>
+                    <div><h4 id="scm-popup-master-title">Popups autom&aacute;ticos</h4><p>Apagado, no sale ning&uacute;n popup de pendientes a ning&uacute;n cargo, ni en Inicio ni en las pesta&ntilde;as. Lo marcado abajo se conserva para cuando lo enciendas. No cambia la pesta&ntilde;a Vencimientos, Mis actividades ni el recordatorio diario por correo o WhatsApp.</p></div>
+                  </div>
+                  <label class="scm-popup-behavior-check"><input type="checkbox" data-scm-popup-general="popups_enabled" value="1" <?php checked($popupGeneral['popups_enabled']); ?>><span>Mostrar los popups autom&aacute;ticos<small>Marca y guarda para que vuelvan a salir. Cada persona los ve al recargar el panel.</small></span></label>
+                </section>
                 <section class="scm-popup-general" data-scm-popup-general-box aria-labelledby="scm-popup-general-title">
                   <div class="scm-popup-general-head">
                     <span class="material-symbols-outlined" aria-hidden="true">schedule</span>
