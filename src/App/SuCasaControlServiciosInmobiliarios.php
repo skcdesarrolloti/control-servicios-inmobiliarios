@@ -28,6 +28,7 @@ final class SuCasaControlServiciosInmobiliarios
   use \SCM\App\Concerns\HandlesCollectionManagement;
   use \SCM\App\Concerns\HandlesCanonInsuranceAudits;
   use \SCM\App\Concerns\HandlesCaseSurveys;
+  use \SCM\App\Concerns\HandlesEmployeeSettingsTransfer;
   use \SCM\App\Concerns\HandlesRentIncreaseLetters;
   use \SCM\App\Concerns\HandlesPublicServicesLiquidator;
   use \SCM\App\Concerns\HandlesPropertyHistoryActions;
@@ -957,7 +958,7 @@ final class SuCasaControlServiciosInmobiliarios
       $selected = [];
       foreach ((array) $ids as $id) {
         $idKey = trim((string) ((int) $id));
-        $allowed = in_array($actionKey, ['servicios_publicos_critico','servicios_publicos_pago_reportado','servicios_publicos_critico_calendario','contrato_recibo_automatico','contrato_recibo_manual','contrato_no_salida','nuevo_caso_panel','hoja_cierre_creada','hoja_cierre_por_responder','hoja_cierre_respondida','negocio_desistido','aviso_desocupacion','informe_desocupaciones'], true) ? $allActiveIds : $validFuncionarioIds;
+        $allowed = in_array($actionKey, \SCM\Support\InternalNotificationRecipients::ALL_ACTIVE_ACTIONS, true) ? $allActiveIds : $validFuncionarioIds;
         if ($idKey !== '' && $idKey !== '0' && isset($allowed[$idKey])) {
           $selected[$idKey] = $idKey;
         }

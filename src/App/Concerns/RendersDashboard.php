@@ -1755,6 +1755,7 @@ trait RendersDashboard
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-quote-quality.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-quote-quality.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-cost-benefit-metrics.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-cost-benefit-metrics.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-surveys.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-surveys.js'))); ?>" defer></script>
+    <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-employee-settings.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-employee-settings.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-contract-ownership.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-contract-ownership.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/admin-legal-cases.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/admin-legal-cases.js'))); ?>" defer></script>
     <script src="<?php echo self::h($assetBaseUrl . 'assets/js/organization-manager.js?v=' . rawurlencode($assetVersion($assetBasePath . 'assets/js/organization-manager.js'))); ?>" defer></script>
@@ -2061,7 +2062,7 @@ trait RendersDashboard
         $groupsHtml .= '<span>' . esc_html(str_replace(['Email interno en cola','Email interno'],['CC por correo','CC por correo'],(string) ($item['channel'] ?? 'CC por correo'))) . '</span>';
         $groupsHtml .= '</div>';
         $groupsHtml .= '<p>' . esc_html((string) ($item['description'] ?? '')) . '</p>';
-        $groupsHtml .= '<select name="settings[' . esc_attr($action) . '][]" class="select select-bordered select-sm scm-select" multiple size="4">' . $buildOptions($selectedIds, in_array($action, ['servicios_publicos_critico','servicios_publicos_pago_reportado','servicios_publicos_critico_calendario','contrato_recibo_automatico','contrato_recibo_manual','contrato_no_salida','nuevo_caso_panel','hoja_cierre_creada','hoja_cierre_por_responder','hoja_cierre_respondida','negocio_desistido','aviso_desocupacion','informe_desocupaciones'], true)) . '</select>';
+        $groupsHtml .= '<select name="settings[' . esc_attr($action) . '][]" class="select select-bordered select-sm scm-select" multiple size="4">' . $buildOptions($selectedIds, in_array($action, \SCM\Support\InternalNotificationRecipients::ALL_ACTIVE_ACTIONS, true)) . '</select>';
         $groupsHtml .= '</div>';
       }
       $groupsHtml .= '</section>';

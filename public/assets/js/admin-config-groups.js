@@ -56,6 +56,7 @@
   var SECTIONS = {
     notifications: classModal("scm-internal-notifications-modal", ".scm-tw-dialog", "#scm-close-internal-notifications"),
     "guardian-settings": classModal("scm-pqr-settings-modal", ".scm-tw-dialog", "#scm-close-pqr-settings"),
+    "employee-settings-transfer": ciaModal("data-employee-settings-close"),
     "due-settings": swalModal,
     "ticket-topic-settings": classModal("scm-ticket-topic-settings-modal", ".scm-tw-dialog", "#scm-close-ticket-topic-settings"),
     "case-catalog-settings": classModal("scm-case-catalog-settings-modal", ".scm-tw-dialog", "#scm-close-case-catalog-settings"),

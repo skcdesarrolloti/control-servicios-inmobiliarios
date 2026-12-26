@@ -13247,6 +13247,20 @@
     }
 
     var settingsModalPromises = {};
+    // Copiar ajustes (admin-employee-settings.js) cambió los destinatarios: estos modales se vuelven a pedir al abrirlos,
+    // para que un guardado desde el formulario viejo no deshaga la copia.
+    document.addEventListener("scm:employee-settings-changed", function () {
+      [["scm-pqr-settings-modal", "public-pqr"], ["scm-internal-notifications-modal", "internal-notifications"]].forEach(function (entry) {
+        var modal = root.querySelector("#" + entry[0]);
+        settingsModalPromises[entry[0]] = null;
+        if (!modal || modal.hasAttribute("data-scm-lazy-settings")) return;
+        var shell = document.createElement("div");
+        shell.id = entry[0];
+        shell.setAttribute("data-scm-lazy-settings", entry[1]);
+        shell.setAttribute("aria-hidden", "true");
+        modal.replaceWith(shell);
+      });
+    });
     root.addEventListener("click", function (event) {
       var button = event.target.closest(
         "#scm-open-pqr-settings, #scm-open-internal-notifications",

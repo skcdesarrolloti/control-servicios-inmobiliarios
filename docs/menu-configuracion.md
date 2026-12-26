@@ -5,7 +5,7 @@ El menú **Configuración** del encabezado (`#global-config-dropdown-menu` en `i
 | Entrada | Pestañas |
 |---|---|
 | Permisos y popups | Su propio modal (ver `docs/permisos-por-cargo.md`) |
-| Avisos y responsables | Notificaciones internas · Guardian |
+| Avisos y responsables | Notificaciones internas · Guardian · Copiar ajustes (ver `docs/copiar-ajustes-funcionario.md`) |
 | Casos | Vencimientos · Temas de casos · Temas de ayuda · Casos jurídicos |
 | Módulos | Calendario · Honorarios de cotización · Hoja de cierre · Créditos a propietarios · Calculadora de aseo · Encuestas de atención |
 | Guías | Tipos de actas · Guías del sistema |

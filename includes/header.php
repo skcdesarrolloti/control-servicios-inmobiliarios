@@ -1483,6 +1483,7 @@ foreach ($rawNavItems as $k => $item) {
                   $scmConfigSections = [
                     'notifications' => ['notifications', 'Notificaciones internas', 'Eventos y funcionarios que reciben avisos', ''],
                     'guardian-settings' => ['shield_person', 'Guardian', 'Responsables descargados desde Guardian', ''],
+                    'employee-settings-transfer' => ['sync_alt', 'Copiar ajustes', 'Pasar los avisos de un funcionario a otro o reemplazarlo', 'data-employee-settings-transfer'],
                     'due-settings' => ['calendar_month', 'Vencimientos', 'Plazos y alertas de vencimiento de casos', ''],
                     'ticket-topic-settings' => ['tab', 'Temas de casos', 'Temas que alimentan cada pestaña operativa', ''],
                     'case-catalog-settings' => ['category', 'Temas de ayuda', 'Catálogo para clasificar los casos', ''],
@@ -1497,7 +1498,7 @@ foreach ($rawNavItems as $k => $item) {
                     'guide' => ['menu_book', 'Guías del sistema', 'Manuales de uso del panel', ''],
                   ];
                   $scmConfigGroups = [
-                    'avisos' => ['notifications_active', 'Avisos y responsables', 'Notificaciones internas y Guardian', ['notifications', 'guardian-settings']],
+                    'avisos' => ['notifications_active', 'Avisos y responsables', 'Notificaciones internas, Guardian y copiar ajustes entre funcionarios', ['notifications', 'guardian-settings', 'employee-settings-transfer']],
                     'casos' => ['folder_open', 'Casos', 'Vencimientos, temas de casos, temas de ayuda y casos jurídicos', ['due-settings', 'ticket-topic-settings', 'case-catalog-settings', 'legal-case-settings']],
                     'modulos' => ['widgets', 'Módulos', 'Calendario, honorarios, hoja de cierre, créditos, aseo y encuestas', ['calendar-category-settings', 'quote-fee-settings', 'closing-policy-settings', 'owner-credit-settings', 'cleaning-settings', 'survey-settings']],
                     'guias' => ['menu_book', 'Guías', 'Tipos de actas y guías del sistema', ['actas-guide', 'guide']],

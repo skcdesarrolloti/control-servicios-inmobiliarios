@@ -12,6 +12,9 @@ final class InternalNotificationRecipients
 {
   public const SETTINGS_KEY = 'internal_admin_notifications';
 
+  /** Eventos que aceptan a cualquier funcionario activo; los demás, solo a los cargos marcados como Funcionario operativo. */
+  public const ALL_ACTIVE_ACTIONS = ['servicios_publicos_critico', 'servicios_publicos_pago_reportado', 'servicios_publicos_critico_calendario', 'contrato_recibo_automatico', 'contrato_recibo_manual', 'contrato_no_salida', 'nuevo_caso_panel', 'hoja_cierre_creada', 'hoja_cierre_por_responder', 'hoja_cierre_respondida', 'negocio_desistido', 'aviso_desocupacion', 'informe_desocupaciones'];
+
   /**
    * Eventos que salieron de dividir uno anterior: mientras la configuración no se guarde con el evento nuevo, reciben a
    * los funcionarios del anterior (o de la unión de varios), para que nadie deje de recibir lo que ya le llegaba. Al
