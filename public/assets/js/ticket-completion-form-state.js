@@ -61,7 +61,7 @@
     var status=document.createElement('p'), counter=document.createElement('p'); status.dataset.actaDraftStatus=''; status.setAttribute('role','status'); counter.dataset.actaPhotoCount='';
     form.prepend(status,counter);
     function message(text) { status.textContent=text; }
-    function refresh() { counter.textContent='Fotos del acta: '+count(form)+'. Sin límite de cantidad; 8 MB en total después de comprimir.'; }
+    function refresh() { counter.textContent='Fotos del acta: '+count(form)+'. Sin límite de cantidad; si pesan mucho, se reducen al enviar para no pasar de 8 MB en total.'; }
     function value(field) { return field.type==='checkbox'||field.type==='radio'?field.checked:field.multiple?Array.from(field.selectedOptions).map(function(o){return o.value;}):field.value; }
     function collectFields(scope,item) {
       var out={}; scope.querySelectorAll('input[name],select[name],textarea[name]').forEach(function(field) {

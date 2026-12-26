@@ -96,6 +96,29 @@ const helper = fs.readFileSync(path.join(__dirname, '../public/assets/js/scm-pho
     assert.ok(reuse);
     pass('draft and submit reuse the same compressed photo');
 
+    const set = await page.evaluate(async () => {
+      // Ruido: pesa mucho más que una foto normal, para superar el tope con pocas imágenes.
+      const noisy = i => new Promise(resolve => {
+        const c = document.createElement('canvas'); c.width = 1600; c.height = 1200;
+        const x = c.getContext('2d'), d = x.createImageData(1600, 1200);
+        for (let p = 0; p < d.data.length; p += 4) { d.data[p] = d.data[p + 1] = d.data[p + 2] = Math.random() * 255; d.data[p + 3] = 255; }
+        x.putImageData(d, 0, 0); c.toBlob(b => resolve(new File([b], 'n' + i + '.jpg', { type: 'image/jpeg' })), 'image/jpeg', 0.9);
+      });
+      const files = await Promise.all(Array.from({ length: 12 }, (_, i) => noisy(i)));
+      const sum = list => list.reduce((n, f) => n + f.size, 0);
+      const before = sum(await Promise.all(files.map(ScmPhotoCompress.compress)));
+      const out = await ScmPhotoCompress.compressSet(files, 8000000);
+      const small = [await makePhoto(1600, 1200, 'image/jpeg', 'a.jpg'), await makePhoto(1500, 1200, 'image/jpeg', 'b.jpg')];
+      const kept = await ScmPhotoCompress.compressSet(small, 8000000);
+      return { before, after: sum(out), names: out.map(f => f.name), first: await describe(out[0]), kept: await describe(kept[0]), empty: (await ScmPhotoCompress.compressSet([], 8000000)).length };
+    });
+    assert.ok(set.before > 8000000, 'fixture exceeds the limit: ' + set.before);
+    assert.ok(set.after <= 7200000, 'set fits with margin: ' + set.after);
+    assert.deepEqual(set.names, Array.from({ length: 12 }, (_, i) => 'n' + i + '.jpg'));
+    assert.ok(set.first.w >= 640 && set.first.w < 1600);
+    assert.equal(set.kept.w, 1600); assert.equal(set.empty, 0);
+    pass('photos over the shared 8 MB limit are reduced to fit, all kept in order; light sets stay at 1600 px (' + set.before + ' -> ' + set.after + ' bytes, ' + set.first.w + ' px)');
+
     const order = await page.evaluate(async () => {
       let active = 0, peak = 0; const real = window.__realBitmap;
       window.createImageBitmap = async (f, o) => { active++; peak = Math.max(peak, active); await new Promise(r => setTimeout(r, 30)); try { return await real(f, o); } finally { active--; } };

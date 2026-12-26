@@ -5,6 +5,7 @@
   // not be decoded" cuando falta memoria; por eso se decodifica ya reducida, una foto a la vez,
   // con respaldo en <img> y, si nada funciona, se envía el original (el servidor la comprime).
   var MAX_SIDE = 1600;
+  var MIN_SIDE = 640;
   var QUALITY = 0.78;
   var MAX_SOURCE_BYTES = 25 * 1024 * 1024;
   var MAX_PASSTHROUGH_BYTES = Math.floor(9.5 * 1024 * 1024);
@@ -163,6 +164,58 @@
     return uncompressed && uncompressed.has(file) ? Math.min(file.size, SERVER_COMPRESSED_BYTES) : file.size;
   }
 
+  function totalBytes(files) {
+    return files.reduce(function (sum, file) {
+      return sum + uploadBytes(file);
+    }, 0);
+  }
+
+  // Vuelve a reducir una foto ya comprimida; si no baja de peso o falla, conserva la que había.
+  function shrink(file, side) {
+    var task = queue.then(function () {
+      if (uncompressed && uncompressed.has(file)) return file;
+      return loadImage(file)
+        .then(function (loaded) {
+          var width = loaded.image.naturalWidth;
+          var height = loaded.image.naturalHeight;
+          var ratio = side / Math.max(width, height);
+          var size = { width: Math.max(1, Math.round(width * ratio)), height: Math.max(1, Math.round(height * ratio)) };
+          return (ratio < 1 ? encode(loaded.image, size, file) : Promise.resolve(file)).finally(function () {
+            URL.revokeObjectURL(loaded.url);
+          });
+        })
+        .then(function (smaller) {
+          return smaller.size < file.size ? smaller : file;
+        })
+        .catch(function () {
+          return file;
+        });
+    });
+    queue = task;
+    return task;
+  }
+
+  // Comprime un grupo que comparte un tope de peso. Si no cabe, reduce la resolución de todas (no la
+  // calidad: el servidor las recomprime al 78 % y volverían a crecer), con 10 % de margen.
+  function compressSet(files, limit) {
+    var target = limit * 0.9;
+    function fit(current, side) {
+      var total = totalBytes(current);
+      if (total <= target || side <= MIN_SIDE) return current;
+      var next = Math.max(MIN_SIDE, Math.floor(side * Math.min(0.9, Math.sqrt(target / total))));
+      return Promise.all(
+        current.map(function (file) {
+          return shrink(file, next);
+        }),
+      ).then(function (smaller) {
+        return fit(smaller, next);
+      });
+    }
+    return Promise.all(Array.prototype.map.call(files || [], compress)).then(function (compressed) {
+      return fit(compressed, MAX_SIDE);
+    });
+  }
+
   function compressible(file) {
     return !!file && !!imageType(file) && file.size > 0 && file.size <= MAX_SOURCE_BYTES;
   }
@@ -214,6 +267,7 @@
 
   window.ScmPhotoCompress = {
     compress: compress,
+    compressSet: compressSet,
     prepare: prepare,
     prepareAll: prepareAll,
     uploadBytes: uploadBytes,

@@ -35,7 +35,11 @@ imagen JPG, PNG o WebP a JPEG, máximo 1600 px y calidad 78 % antes de enviarla;
 servidor vuelve a normalizarla cuando GD está disponible y siempre rechaza una
 evidencia que no termine como JPEG de máximo 1600 px y 1,5 MB. La interfaz muestra
 vistas previas y el PDF incluye las fotografías junto al daño correspondiente. El
-conjunto comprimido no puede superar 8 MB, para mantener el PDF dentro del BLOB.
+conjunto comprimido no puede superar 8 MB, para mantener el PDF dentro del BLOB. Si
+no cabe, el navegador baja la resolución de todas las fotos (hasta 640 px) antes de
+enviarlas y solo pide retirar evidencias si aun así no caben. El formulario envía
+`acta_photo_count` y el servidor rechaza el acta si recibió menos fotos: PHP descarta
+sin avisar las que pasan de `max_file_uploads` (20 por defecto).
 
 Las fotos de daño y solución, nuevas o precargadas, se pueden quitar individualmente.
 Al editar se conserva cualquier archivo que otra acta o revisión correctiva siga usando.

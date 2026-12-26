@@ -69,6 +69,17 @@ trait HandlesTicketCompletion
       if (in_array($operation, ['create', 'update'], true)) {
         $input = $_POST;
         $items = is_array($input['items'] ?? null) ? $input['items'] : [];
+        $receivedPhotos = 0;
+        foreach ($_FILES as $uploadField => $upload) {
+          if (preg_match('/^acta_(?:item|damage)_photos_\d+$/D', (string) $uploadField)) {
+            $receivedPhotos += count(array_filter((array) ($upload['name'] ?? []), static fn($name): bool => trim((string) $name) !== ''));
+          }
+        }
+        // PHP descarta sin error los archivos que pasan de max_file_uploads: no guardar un acta incompleta.
+        $sentPhotos = (int) ($_POST['acta_photo_count'] ?? 0);
+        if ($sentPhotos > $receivedPhotos) {
+          throw new \DomainException('El servidor recibió ' . $receivedPhotos . ' de ' . $sentPhotos . ' fotos. Guarda el acta con máximo ' . max(1, (int) ini_get('max_file_uploads')) . ' fotos nuevas y agrega las demás con Editar acta.');
+        }
         $storedPhotos = [];
         $storedBytes = 0;
         $actId = (int) ($_POST['act_id'] ?? 0);

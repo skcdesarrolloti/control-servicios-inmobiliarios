@@ -149,22 +149,29 @@
       ? window.ScmPhotoCompress.compress(file)
       : Promise.resolve(file);
   }
+  // Todas las fotos comparten el tope de 8 MB del acta: si no caben, se reducen más antes de enviarlas.
   function compressedFormData() {
-    var bytes = 0;
+    var limit = 8 * 1000 * 1000;
     var data = new FormData(form);
-    var inputs = Array.from(form.querySelectorAll("[data-acta-photos], [data-acta-corrective-wrap]:not([hidden]) [data-corrective-photos]"));
-    return Promise.all(inputs.map(function (input) {
-      var name = input.name;
-      data.delete(name);
-      return Promise.all(selectedPhotos(input).map(compressPhoto)).then(function (files) {
-        files.forEach(function (file) {
-          // Las fotos que el navegador no pudo comprimir las reduce el servidor (máx. 1,5 MB).
-          bytes += window.ScmPhotoCompress ? window.ScmPhotoCompress.uploadBytes(file) : file.size;
-          data.append(name, file, file.name);
-        });
+    var photos = [];
+    form.querySelectorAll("[data-acta-photos], [data-acta-corrective-wrap]:not([hidden]) [data-corrective-photos]").forEach(function (input) {
+      data.delete(input.name);
+      selectedPhotos(input).forEach(function (file) {
+        photos.push({ name: input.name, file: file });
       });
-    })).then(function () {
-      if (bytes > 8 * 1000 * 1000) throw new Error("Las fotos superan 8 MB después de comprimir. Retira algunas evidencias.");
+    });
+    var originals = photos.map(function (photo) { return photo.file; });
+    var compressor = window.ScmPhotoCompress;
+    return (compressor ? compressor.compressSet(originals, limit) : Promise.resolve(originals)).then(function (files) {
+      var bytes = 0;
+      files.forEach(function (file, index) {
+        // Las fotos que el navegador no pudo comprimir las reduce el servidor (máx. 1,5 MB).
+        bytes += compressor ? compressor.uploadBytes(file) : file.size;
+        data.append(photos[index].name, file, file.name);
+      });
+      if (bytes > limit) throw new Error("Las fotos superan 8 MB incluso después de reducirlas. Retira algunas evidencias.");
+      // El servidor confirma que recibió todas: PHP descarta sin avisar las que pasan de su máximo de archivos.
+      data.append("acta_photo_count", String(files.length));
       return data;
     });
   }
