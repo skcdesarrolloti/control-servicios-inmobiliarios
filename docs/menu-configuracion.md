@@ -19,6 +19,8 @@ Cada sección sigue siendo su propio modal, con su guardado y su permiso. `publi
 3. Al cambiar de pestaña, cierra el modal actual con su propio botón de cerrar y abre el siguiente. Si el módulo pide confirmar cambios sin guardar y el funcionario cancela, se queda en la pestaña actual.
 4. Si el modal se cierra (X, Esc o Cancelar), deja de seguir el grupo y quita la barra.
 
+Para que el cambio de pestaña no se vea como cerrar y abrir, mientras el grupo está abierto todas las secciones usan el mismo tamaño y lugar (`.scm-cfg-framed`), sin animación de entrada. Si la siguiente tarda en llegar, un marco con las pestañas y «Cargando…» (`[data-scm-cfg-stage]`) ocupa su lugar. Prueba: `tests/config-groups-ui-check.cjs`.
+
 Un grupo sin ninguna sección permitida no sale en el menú. Las pestañas que el cargo no tiene no aparecen.
 
 ## Agregar una sección
