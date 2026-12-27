@@ -1053,7 +1053,7 @@ trait HandlesMaintenanceActions
     $property = [];
     $table = $this->db->table('jet_cct_inmuebles');
     if ($idInmueble !== '' && $this->table_exists($table)) {
-      $property = $this->db->getRow("SELECT `_ID`, `codigo`, `tipo_inmueble`, `precio_arriendo`, `precio_admin`, `area_construida` FROM `{$table}` WHERE `_ID` = ? OR TRIM(COALESCE(`codigo`, '')) = ? LIMIT 1", [(int) $idInmueble, $idInmueble]) ?: [];
+      $property = \SCM\Support\PropertyIdentity::find($this->db, $idInmueble, '`_ID`, `codigo`, `tipo_inmueble`, `precio_arriendo`, `precio_admin`, `area_construida`') ?? [];
     }
     $createdRaw = trim((string) ($ticket['cct_created'] ?? ''));
     $createdTs = $createdRaw !== '' ? strtotime($createdRaw) : 0;

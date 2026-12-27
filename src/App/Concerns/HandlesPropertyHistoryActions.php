@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SCM\App\Concerns;
 
+use SCM\Support\PropertyIdentity;
+
 trait HandlesPropertyHistoryActions
 {
   public function ajax_handler_property_history_report(): void
@@ -120,22 +122,13 @@ trait HandlesPropertyHistoryActions
       $this->jsonFail('No se encontro el contrato ' . $contractNumber . '. Revisa el numero e intenta nuevamente.');
     }
     if ($contractNumber !== '' && $propertyCode !== '' && $property !== []) {
-      $resolvedPropertyTokens = $this->property_history_tokens_from_row($property);
-      if ($resolvedPropertyTokens !== [] && !in_array($propertyCode, $resolvedPropertyTokens, true)) {
-        $resolvedCode = trim((string) ($property['codigo'] ?? $property['_ID'] ?? $property['id_inmueble'] ?? ''));
+      $resolvedCode = trim((string) ($property['codigo'] ?? ''));
+      if ($resolvedCode !== $propertyCode && trim((string) ($property['_ID'] ?? '')) !== $propertyCode) {
         $this->jsonFail('El contrato ' . $contractNumber . ' corresponde al codigo/inmueble ' . ($resolvedCode !== '' ? $resolvedCode : 'registrado') . ', no al codigo ' . $propertyCode . '. Revisa los filtros.');
       }
     }
-    $tokens = array_values(array_unique(array_filter(array_map('strval', array_merge(
-      [$propertyCode],
-      (array) ($target['property_tokens'] ?? []),
-      [
-        $property['_ID'] ?? '',
-        $property['codigo'] ?? '',
-        $property['id_inmueble'] ?? '',
-        $property['id_inmueble_data'] ?? '',
-      ]
-    )), static fn(string $value): bool => trim($value) !== '')));
+    $code = trim((string) ($property['codigo'] ?? '')) ?: ((string) ($target['code'] ?? '') ?: $propertyCode);
+    $internalId = trim((string) ($property['_ID'] ?? ''));
     $contractTokens = array_values(array_unique(array_filter(array_map('strval', array_merge(
       $targetContractTokens,
       [$contractNumber]
@@ -145,14 +138,18 @@ trait HandlesPropertyHistoryActions
     $sections = [];
     $counts = [];
     $contractHistory = [];
+    $toConfirm = [];
     foreach ($sources as $key => $source) {
       $rows = $this->property_history_rows(
         (string) $source['table'],
-        $tokens,
+        static fn(callable $has): ?array => PropertyIdentity::ownRows($has, $code, $internalId),
         (array) ($source['contract_columns'] ?? []),
         $contractTokens,
         (array) ($source['order'] ?? [])
       );
+      foreach ($this->property_history_rows((string) $source['table'], static fn(callable $has): ?array => PropertyIdentity::conflictingRows($has, $code, $internalId), [], [], (array) ($source['order'] ?? [])) as $row) {
+        $toConfirm[] = $this->property_history_summarize_row((string) $key, $row);
+      }
       if (in_array((string) $key, ['contratos_arrendamiento', 'contratos_mandato'], true)) {
         foreach ($rows as $row) {
           $contractHistory[] = $this->property_history_contract_summary_row((string) $key, $row);
@@ -182,6 +179,9 @@ trait HandlesPropertyHistoryActions
           'reference' => (string) ($item['reference'] ?? ''),
         ];
       }
+    }
+    if ($toConfirm !== []) {
+      $sections[] = ['key' => 'por_confirmar', 'label' => 'Registros por confirmar', 'description' => 'Su número interno apunta a este inmueble y su código, a otro. No se cuentan ni salen en la línea de tiempo.', 'count' => count($toConfirm), 'items' => array_slice($toConfirm, 0, 80)];
     }
     usort($timeline, static fn(array $a, array $b): int => (int) ($b['date_ts'] ?? 0) <=> (int) ($a['date_ts'] ?? 0));
     usort($contractHistory, static fn(array $a, array $b): int => (int) ($b['date_ts'] ?? 0) <=> (int) ($a['date_ts'] ?? 0));
@@ -230,28 +230,13 @@ trait HandlesPropertyHistoryActions
   {
     $propertyTable = $this->db->table('jet_cct_inmuebles');
     $property = [];
-    $propertyTokens = $propertyCode !== '' ? [$propertyCode] : [];
+    $code = $propertyCode;
     $contractTokens = [];
     $contracts = [];
     $resolvedBy = 'codigo';
 
     if ($propertyCode !== '' && $this->table_exists($propertyTable)) {
-      $where = [];
-      $args = [];
-      foreach (['_ID', 'codigo', 'id_inmueble', 'id_inmueble_data'] as $column) {
-        if (!$this->column_exists($propertyTable, $column)) {
-          continue;
-        }
-        $where[] = "CAST(TRIM(COALESCE(`{$column}`, '')) AS CHAR) = ?";
-        $args[] = $propertyCode;
-      }
-      if ($where !== []) {
-        $row = $this->db->getRow("SELECT * FROM `{$propertyTable}` WHERE " . implode(' OR ', $where) . " LIMIT 1", $args);
-        if (is_array($row)) {
-          $property = $row;
-          $propertyTokens = $this->property_history_tokens_from_row($row);
-        }
-      }
+      $property = PropertyIdentity::find($this->db, $propertyCode) ?? [];
     }
 
     if ($contractNumber !== '') {
@@ -276,15 +261,12 @@ trait HandlesPropertyHistoryActions
         foreach ($rows as $row) {
           $contracts[] = $row;
           $contractTokens = array_values(array_unique(array_merge($contractTokens, $this->property_history_contract_tokens_from_row($row))));
-          $rowTokens = $this->property_history_tokens_from_row($row);
-          if ($rowTokens !== []) {
-            $propertyTokens = array_values(array_unique(array_merge($propertyTokens, $rowTokens)));
+          $rowCode = $this->property_history_code_from_row($row);
+          $foundProperty = $this->property_history_find_property($row);
+          if ($rowCode !== '' || $foundProperty !== []) {
+            $code = $rowCode !== '' ? $rowCode : trim((string) ($foundProperty['codigo'] ?? ''));
+            $property = $foundProperty;
             $resolvedBy = 'contrato';
-            $foundProperty = $this->property_history_find_property($rowTokens);
-            if ($foundProperty !== []) {
-              $property = $foundProperty;
-              $propertyTokens = array_values(array_unique(array_merge($propertyTokens, $this->property_history_tokens_from_row($foundProperty))));
-            }
           }
         }
       }
@@ -297,7 +279,7 @@ trait HandlesPropertyHistoryActions
         $args = [];
         $ticketFilters = $contractNumber !== ''
           ? ['contrato', 'id_contrato']
-          : ['id_inmueble', 'id_inmueble_data', 'inmueble'];
+          : ['id_inmueble'];
         $lookupValue = $contractNumber !== '' ? $contractNumber : $propertyCode;
         foreach ($ticketFilters as $column) {
           if (!$this->column_exists($ticketTable, $column)) {
@@ -309,11 +291,10 @@ trait HandlesPropertyHistoryActions
         if ($where !== []) {
           $row = $this->db->getRow("SELECT * FROM `{$ticketTable}` WHERE " . implode(' OR ', $where) . " ORDER BY `_ID` DESC LIMIT 1", $args);
           if (is_array($row)) {
-            $propertyTokens = array_values(array_unique(array_merge($propertyTokens, $this->property_history_tokens_from_row($row))));
             $contractTokens = array_values(array_unique(array_merge($contractTokens, $this->property_history_contract_tokens_from_row($row))));
-            $foundProperty = $this->property_history_find_property($propertyTokens);
-            if ($foundProperty !== []) {
-              $property = $foundProperty;
+            if ($contractNumber !== '') {
+              $code = $this->property_history_code_from_row($row) ?: $code;
+              $property = $this->property_history_find_property($row) ?: $property;
             }
             $resolvedBy = $contractNumber !== '' ? 'ticket/contrato' : 'ticket/inmueble';
           }
@@ -321,44 +302,27 @@ trait HandlesPropertyHistoryActions
       }
     }
 
-    if ($property !== []) {
-      $propertyTokens = array_values(array_unique(array_merge($propertyTokens, $this->property_history_tokens_from_row($property))));
-    }
-
     return [
       'resolved_by' => $resolvedBy,
       'property' => $property,
-      'property_tokens' => $propertyTokens,
+      'code' => $code,
       'contract_tokens' => $contractTokens,
       'contracts' => $contracts,
     ];
   }
 
-  /** @param string[] $tokens @return array<string,mixed> */
-  private function property_history_find_property(array $tokens): array
+  /** El inmueble de un contrato o de un caso: por su código y, si no lo trae, por su número interno. @return array<string,mixed> */
+  private function property_history_find_property(array $row): array
   {
-    $table = $this->db->table('jet_cct_inmuebles');
-    if (!$this->table_exists($table)) {
+    if (!$this->table_exists($this->db->table('jet_cct_inmuebles'))) {
       return [];
     }
-    $tokens = array_values(array_unique(array_filter(array_map('strval', $tokens), static fn(string $value): bool => trim($value) !== '')));
-    if ($tokens === []) {
-      return [];
+    $code = $this->property_history_code_from_row($row);
+    if ($code !== '') {
+      return PropertyIdentity::find($this->db, $code) ?? [];
     }
-    $where = [];
-    $args = [];
-    foreach (['_ID', 'codigo', 'id_inmueble', 'id_inmueble_data'] as $column) {
-      if (!$this->column_exists($table, $column)) {
-        continue;
-      }
-      $where[] = "CAST(TRIM(COALESCE(`{$column}`, '')) AS CHAR) IN (" . implode(',', array_fill(0, count($tokens), '?')) . ")";
-      array_push($args, ...$tokens);
-    }
-    if ($where === []) {
-      return [];
-    }
-    $row = $this->db->getRow("SELECT * FROM `{$table}` WHERE " . implode(' OR ', $where) . " LIMIT 1", $args);
-    return is_array($row) ? $row : [];
+    $internalId = trim((string) ($row['id_inmueble_data'] ?? ''));
+    return ctype_digit($internalId) ? ($this->db->getRow('SELECT * FROM `' . $this->db->table('jet_cct_inmuebles') . '` WHERE `_ID` = ? LIMIT 1', [(int) $internalId]) ?? []) : [];
   }
 
   /** @return array<string,array<string,mixed>> */
@@ -368,8 +332,8 @@ trait HandlesPropertyHistoryActions
       'historial' => ['table' => 'jet_cct_historial_del_inmueble', 'label' => 'Historial del inmueble', 'description' => 'Linea de tiempo general registrada para el inmueble.', 'order' => ['fecha', 'cct_created', '_ID']],
       'gestiones_cobro' => ['table' => 'jet_cct_gestiones_cobro', 'label' => 'Gestiones de cobro', 'description' => 'Mensajes, recordatorios y acciones de cartera.', 'order' => ['fecha', 'cct_created', '_ID']],
       'tickets' => ['table' => 'jet_cct_tickets', 'label' => 'Casos', 'description' => 'Casos administrativos y solicitudes relacionadas.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
-      'contratos_arrendamiento' => ['table' => 'jet_cct_contratos_arrendamiento', 'label' => 'Contratos de arrendamiento', 'description' => 'Contratos vinculados al inmueble.', 'contract_columns' => ['contrato', 'id_contrato', '_ID'], 'order' => ['fecha', 'cct_created', '_ID']],
-      'contratos_mandato' => ['table' => 'jet_cct_contrato_mandato', 'label' => 'Contratos de administracion', 'description' => 'Mandatos o administracion del inmueble.', 'contract_columns' => ['contrato', 'id_contrato', '_ID'], 'order' => ['fecha', 'cct_created', '_ID']],
+      'contratos_arrendamiento' => ['table' => 'jet_cct_contratos_arrendamiento', 'label' => 'Contratos de arrendamiento', 'description' => 'Contratos vinculados al inmueble.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
+      'contratos_mandato' => ['table' => 'jet_cct_contrato_mandato', 'label' => 'Contratos de administracion', 'description' => 'Mandatos o administracion del inmueble.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
       'cierres' => ['table' => 'jet_cct_cierres', 'label' => 'Cierres', 'description' => 'Cierres comerciales o documentales.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
       'revisiones_servicios' => ['table' => 'jet_cct_revisiones_servicios', 'label' => 'Servicios publicos', 'description' => 'Revisiones de servicios publicos registradas.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
       'revision_preventiva' => ['table' => 'jet_cct_revision_preventiva', 'label' => 'Revisiones preventivas', 'description' => 'Inspecciones preventivas y hallazgos.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'fecha_revision', 'cct_created', '_ID']],
@@ -382,23 +346,20 @@ trait HandlesPropertyHistoryActions
     ];
   }
 
-  /** @param string[] $tokens @param string[] $contractColumns @param string[] $contractTokens @param string[] $orderColumns @return array<int,array<string,mixed>> */
-  private function property_history_rows(string $suffix, array $tokens, array $contractColumns, array $contractTokens, array $orderColumns): array
+  /** @param callable(callable(string):bool):(array{0:string,1:list<string>}|null) $condition PropertyIdentity @param string[] $contractColumns @param string[] $contractTokens @param string[] $orderColumns @return array<int,array<string,mixed>> */
+  private function property_history_rows(string $suffix, callable $condition, array $contractColumns, array $contractTokens, array $orderColumns): array
   {
     $table = $this->db->table($suffix);
     if (!$this->table_exists($table)) {
       return [];
     }
-    $tokens = array_values(array_unique(array_filter(array_map('strval', $tokens), static fn(string $value): bool => trim($value) !== '')));
     $contractTokens = array_values(array_unique(array_filter(array_map('strval', $contractTokens), static fn(string $value): bool => trim($value) !== '')));
     $where = [];
     $args = [];
-    foreach (['id_inmueble', 'id_inmueble_data', 'inmueble', 'codigo', 'codigo_inmueble', 'id_inmueble_web'] as $column) {
-      if ($tokens === [] || !$this->column_exists($table, $column)) {
-        continue;
-      }
-      $where[] = "CAST(TRIM(COALESCE(`{$column}`, '')) AS CHAR) IN (" . implode(',', array_fill(0, count($tokens), '?')) . ")";
-      array_push($args, ...$tokens);
+    $own = $condition(fn(string $column): bool => $this->column_exists($table, $column));
+    if ($own !== null) {
+      $where[] = $own[0];
+      array_push($args, ...$own[1]);
     }
     foreach ($contractColumns as $column) {
       $column = trim((string) $column);
@@ -427,17 +388,16 @@ trait HandlesPropertyHistoryActions
     return $this->column_exists($table, '_ID') ? 'ORDER BY `_ID` DESC' : '';
   }
 
-  /** @return string[] */
-  private function property_history_tokens_from_row(array $row): array
+  /** Código del inmueble de un registro: id_inmueble y, si está vacío, las otras columnas que guardan el código. */
+  private function property_history_code_from_row(array $row): string
   {
-    $tokens = [];
-    foreach (['_ID', 'codigo', 'id_inmueble', 'id_inmueble_data', 'inmueble', 'codigo_inmueble', 'id_inmueble_web'] as $field) {
+    foreach (['id_inmueble', 'codigo', 'codigo_inmueble', 'id_inmueble_web'] as $field) {
       $value = trim((string) ($row[$field] ?? ''));
-      if ($value !== '') {
-        $tokens[] = $value;
+      if ($value !== '' && $value !== '0') {
+        return $value;
       }
     }
-    return array_values(array_unique($tokens));
+    return '';
   }
 
   /** @return string[] */
