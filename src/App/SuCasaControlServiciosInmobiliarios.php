@@ -89,6 +89,7 @@ final class SuCasaControlServiciosInmobiliarios
   const AJAX_INVENTORY_DUPLICATE = 'scm_inventario_duplicar';
   const AJAX_INVENTORY_VOICE = 'scm_inventario_voz';
   const AJAX_CONTACTS_UPDATE = 'scm_actualizar_contactos';
+  const AJAX_TODOS           = 'scm_todos_casos';
   const AJAX_ENTREGA         = 'scm_entrega';
   const AJAX_PREVENTIVA      = 'scm_preventiva';
   const AJAX_RECIBO          = 'scm_recibo';
@@ -1147,6 +1148,7 @@ final class SuCasaControlServiciosInmobiliarios
           'case_completion_act' => 'Acta de solución y firma',
           'act_resend' => 'Reenviar acta para firma',
           'act_cancel' => 'Anular acta de satisfacción',
+          'act_archive' => 'Archivar y eliminar actas de satisfacción',
           'corrective_review_manage' => 'Gestionar revisión correctiva (casos de mantenimiento)',
           'preventive_review_manage' => 'Gestionar revisión preventiva (casos preventivos)',
           'preventive_review_send' => 'Enviar revisión preventiva al propietario y arrendatario',
@@ -2479,6 +2481,8 @@ final class SuCasaControlServiciosInmobiliarios
   {
     $generic = $this->get_generic_tab_definitions();
     return [
+      // Todas las categorías juntas; es la única con filtro por tema.
+      'todos' => ['label' => 'Todos', 'base' => 'todos', 'kind' => 'generic', 'temas' => []],
       'mantenimiento' => [
         'label' => 'Mantenimiento',
         'base' => 'mantenimiento',
@@ -2615,6 +2619,10 @@ final class SuCasaControlServiciosInmobiliarios
 
     $params = $this->parse_params_generic($input, $prefix);
     $params['_scmStatusBucket'] = $bucketKey;
+    $isAllTopics = $topicKey === 'todos';
+    if ($isAllTopics) {
+      $params['_scmMyCategory'] = 'todos_panel';
+    }
     $temas = is_array($def['temas'] ?? null) ? $def['temas'] : [];
     $baseTabKey = (string) ($def['base'] ?? $topicKey);
     if (!$hydrateRows) {
@@ -2636,6 +2644,9 @@ final class SuCasaControlServiciosInmobiliarios
     $pagination = is_array($result['pagination'] ?? null) ? $result['pagination'] : ['page' => 1, 'total_pages' => 1, 'total' => 0];
     $filterOptions = $this->get_generic_tickets_module()->get_generic_filter_options($temas);
     $filterOptions['estado_admin'] = $result['admin_status_options'] ?? [];
+    $topicOptions = $isAllTopics
+      ? $this->get_servicios_inmobiliarios_module()->getTicketTopicOptionsExceptDepartment('Servicio al cliente')
+      : [];
 
     return [
       'dom_key' => $domKey,
@@ -2644,7 +2655,7 @@ final class SuCasaControlServiciosInmobiliarios
       'count' => (int) ($stats['total'] ?? 0),
       'cards' => $hydrateRows ? $this->render_generic_cards($rows, $config, $baseTabKey, $bucketKey) : $this->render_lazy_tickets_placeholder(),
       'pagination' => $hydrateRows ? $this->get_generic_tickets_module()->render_generic_pagination($domKey, $pagination) : '',
-      'form' => $this->render_generic_filter_form($domKey, $prefix, $params, false, [], $filterOptions, $baseTabKey, $lockedStatusLabel),
+      'form' => $this->render_generic_filter_form($domKey, $prefix, $params, $isAllTopics, $topicOptions, $filterOptions, $baseTabKey, $lockedStatusLabel),
       'stats' => $stats,
       'loaded' => $hydrateRows,
     ];
@@ -2759,14 +2770,14 @@ final class SuCasaControlServiciosInmobiliarios
     $activeTopicKey = '';
     foreach ($topicDefs as $topicKey => $_topicDef) {
       $data = is_array($bucketResults[$topicKey] ?? null) ? $bucketResults[$topicKey] : [];
-      if ((int)($data['count'] ?? 0) > 0) {
+      if ($topicKey !== 'todos' && (int)($data['count'] ?? 0) > 0) {
         $activeTopicKey = $topicKey;
         break;
       }
     }
     if ($activeTopicKey === '') {
       $keys = array_keys($topicDefs);
-      $activeTopicKey = (string)($keys[0] ?? '');
+      $activeTopicKey = isset($topicDefs['mantenimiento']) ? 'mantenimiento' : (string)($keys[0] ?? '');
     }
 ?>
     <div class="scm-status-bucket" data-status-bucket="<?php echo esc_attr($bucketKey); ?>">

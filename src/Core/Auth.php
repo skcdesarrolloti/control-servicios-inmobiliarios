@@ -161,7 +161,39 @@ final class Auth
       return false;
     }
 
+    if (!self::employeeStillActive($now)) {
+      foreach (array_keys($_SESSION) as $key) {
+        if (str_starts_with((string) $key, 'scm_')) {
+          unset($_SESSION[$key]);
+        }
+      }
+      return false;
+    }
+
     $_SESSION['scm_last_activity'] = $now;
+    return true;
+  }
+
+  /**
+   * Un funcionario desactivado pierde la sesión en máximo un minuto (se consulta una vez por minuto).
+   * Si la base de datos no responde, la sesión sigue: una falla no debe sacar a todo el mundo.
+   */
+  private static function employeeStillActive(int $now): bool
+  {
+    $userId = (int) ($_SESSION['scm_user_id'] ?? 0);
+    if ($userId <= 0 || $now - (int) ($_SESSION['scm_active_checked_at'] ?? 0) < 60) {
+      return true;
+    }
+    try {
+      $db = App::db();
+      $row = $db->getRow("SELECT CASE WHEN `activo` = 'Si' THEN 1 ELSE 0 END AS vigente FROM `{$db->table('jet_cct_funcionarios')}` WHERE `_ID` = ? LIMIT 1", [$userId]);
+    } catch (\Throwable $error) {
+      return true;
+    }
+    if (is_array($row) && array_key_exists('vigente', $row) && (int) $row['vigente'] !== 1) {
+      return false;
+    }
+    $_SESSION['scm_active_checked_at'] = $now;
     return true;
   }
 

@@ -751,7 +751,8 @@ final class GenericTicketsCardView
 
   private function inferTabKeyForRow(string $tabKey, array $row): string
   {
-    if ($tabKey !== 'mis_tickets') {
+    // Vistas con varias categorías: cada caso usa las acciones de la suya.
+    if (!in_array($tabKey, ['mis_tickets', 'todos'], true)) {
       return $tabKey;
     }
 
@@ -762,6 +763,12 @@ final class GenericTicketsCardView
 
     if (trim((string) ($row['id_revision_preventiva'] ?? '')) !== '' || strpos($textKey, 'preventiva') !== false) {
       return 'preventiva';
+    }
+    foreach (\SCM\App\SuCasaControlServiciosInmobiliarios::configuredGenericTicketTabDefinitions() as $definitionKey => $definition) {
+      $definitionTopics = array_map(static fn($topic): string => mb_strtolower(trim((string) $topic), 'UTF-8'), (array) ($definition['temas'] ?? []));
+      if ($temaKey !== '' && in_array($temaKey, $definitionTopics, true)) {
+        return (string) $definitionKey;
+      }
     }
     if ($temaKey === 'entrega de inmuebles') {
       return 'entrega';

@@ -283,6 +283,9 @@ trait HandlesTicketCompletion
         if ((int) $repo->act($id)['ticket_pk'] !== $ticketId) {
           throw new \DomainException('El acta no pertenece al caso seleccionado.');
         }
+        if (in_array($operation, ['archive', 'delete'], true) && !$this->canUseDashboardAction('act_archive')) {
+          throw new \DomainException('Tu cargo no tiene permiso para archivar o eliminar actas.');
+        }
         if ($operation === 'resend') {
           if (!$this->canUseDashboardAction('act_resend')) throw new \DomainException('Tu cargo no tiene permiso para reenviar actas.');
           $result = $service->resend($id);
@@ -320,6 +323,9 @@ trait HandlesTicketCompletion
       $operation = (string) ($_POST['operation'] ?? '');
       $actor = $this->ticketCompletionActor();
       $canDeleteAny = $this->canDeleteAnyTicketCompletionActs();
+      if ($operation !== '' && !$this->canUseDashboardAction('act_archive')) {
+        throw new \DomainException('Tu cargo no tiene permiso para archivar o eliminar actas.');
+      }
       if ($operation === 'archive') {
         $id = (int) ($_POST['act_id'] ?? 0);
         $service->archive($id, (string) ($_POST['reason'] ?? ''), $actor);

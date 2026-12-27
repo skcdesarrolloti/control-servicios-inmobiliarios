@@ -75,14 +75,26 @@ $check(str_contains($maintenance->data['kpis_html'],'scm-mis_tickets-kpi-magnitu
 $check(!str_contains($call(['scm_my_categoria'=>'desconocida','scm_my_tema'=>'Revision preventiva'])->data['cards'],'61'),'Old topic filter links are ignored');
 $probe->allowed=true;
 // Solo se ofrecen las categorías con casos del funcionario (sin Servicio al cliente ni casos ajenos).
-$check($call([])->data['available_categories']===['mantenimiento','preventiva'],'Only categories with assigned cases are offered');
+$check($call([])->data['available_categories']===['todos','mantenimiento','preventiva'],'Only categories with assigned cases are offered');
 $counts=$probe->my_tickets_category_counts(['mantenimiento','preventiva','entrega'],'employee-a','Servicio al cliente');
 $check($counts===['mantenimiento'=>20,'preventiva'=>1,'entrega'=>0],'Category counts add open, postponed and closed cases');
 $probe->employee='employee-c';
 $db->insert('wp_jet_cct_tickets',['_ID'=>71,'id_ticket'=>'71','id_empleado'=>'employee-c','departamento'=>'Servicio al propietario','tema_ayuda'=>'Revision preventiva','estado'=>'Cerrado','estado_administrativo'=>'Finalizado','fecha'=>1071,'fecha_actualizacion'=>2000]);
 $db->insert('wp_jet_cct_tickets',['_ID'=>72,'id_ticket'=>'72','id_empleado'=>'employee-c','departamento'=>'Mantenimiento','estado'=>'Nuevo','estado_administrativo'=>'Desistido','fecha'=>1072,'fecha_actualizacion'=>2000]);
 $onlyPreventive=$call(['scm_my_categoria'=>'mantenimiento']);
-$check($onlyPreventive->data['available_categories']===['preventiva']&&$onlyPreventive->data['category']==='preventiva','Requested category without cases falls back to the first one with cases (withdrawn open cases do not count)');
+$check($onlyPreventive->data['available_categories']===['todos','preventiva']&&$onlyPreventive->data['category']==='preventiva','Requested category without cases falls back to the first one with cases (withdrawn open cases do not count)');
+// "Todos" junta las categorías y es la única que filtra por tema.
+$probe->employee='employee-a';
+$all=$call(['scm_my_categoria'=>'todos']);
+$check($all->data['category']==='todos'&&(int)$all->data['count']===16,'All tab adds every category without Servicio al cliente');
+$byTopic=$call(['scm_my_categoria'=>'todos','scm_my_tema'=>'Revision preventiva']);
+$check((int)$byTopic->data['count']===1&&json_decode($byTopic->data['cards'],true)['ids']===[61],'All tab filters by topic');
+$panelCount=static fn(array $p):int=>(int)$probe->run_query_generic([],$p+['_scmStatusBucket'=>'active','_scmMyCategory'=>'todos_panel'],[])['stats']['total'];
+$db->insert('wp_jet_cct_tickets',['_ID'=>81,'id_ticket'=>'81','departamento'=>'Servicio al cliente','tema_ayuda'=>'Revision preventiva','estado'=>'Nuevo','estado_administrativo'=>'Nuevo','fecha'=>1,'fecha_actualizacion'=>1]);
+$withTopic=$panelCount([]);
+$db->delete('wp_jet_cct_tickets',['_ID'=>81]);
+$check($withTopic===$panelCount([])+1,'Panel All tab keeps cases that already appear in a category tab');
+$check($panelCount(['fTema'=>'Revision preventiva'])===1,'Panel All tab filters by topic');
 $probe->employee='';$check($call([])->data['available_categories']===[],'Missing employee offers no categories');
 $probe->employee='employee-a';
 $html=$probe->html();

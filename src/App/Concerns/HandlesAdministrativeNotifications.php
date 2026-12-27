@@ -532,6 +532,7 @@ trait HandlesAdministrativeNotifications
   public function ajax_handler_admin_notifications_collection(): void
   {
     $this->verifyCsrf();
+    $this->requireDashboardAction('collection_action', 'Tu cargo no tiene permiso para registrar gestiones de cobro.');
     if (!$this->canAccessDashboardTab('gestiones_cobro')) {
       $this->jsonFail('No tienes permiso para registrar gestiones de cobro.');
     }

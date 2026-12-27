@@ -149,6 +149,7 @@
         quote_order_edit: "[data-scm-edit-cotizacion-order]",
         act_resend: "[data-acta-resend]",
         act_cancel: "[data-acta-cancel]",
+        act_archive: "[data-acta-archive], [data-acta-delete]",
         public_services_review_save: "[data-public-services-review-submit]",
         public_services_liquidation_generate: "[data-psl-generate]",
         rent_increase_letter_create: "[data-rent-increase-open]",
@@ -17450,8 +17451,8 @@
         ["select[name$='prioridad']", options.prioridad || [], "value", "label"],
         ["select[name$='cotizacion_estado']", options.cotizacion_estado || [], "value", "label"],
         ["select[name$='revision_estado']", options.revision_estado || [], "value", "label"],
-        ["select[name$='tema']:not(#scm_my_tema):not([data-scm-metric-topic-filter])", options.tema || [], "value", "label"],
-        ["#scm_my_tema", options.my_ticket_topics || options.tema || [], "value", "label"],
+        ["select[name$='tema']:not(#scm_my_tema):not(#scmtd_tema):not([data-scm-metric-topic-filter])", options.tema || [], "value", "label"],
+        ["#scm_my_tema, #scmtd_tema", options.my_ticket_topics || options.tema || [], "value", "label"],
       ];
       mappings.forEach(function (mapping) {
         root.querySelectorAll(mapping[0]).forEach(function (select) {
@@ -20739,6 +20740,8 @@
                 var myCategory = typeof d.category === "string" ? d.category : "";
                 var myCategoryInput = tabForm ? tabForm.querySelector('[name="scm_my_categoria"]') : null;
                 if (myCategoryInput && myCategory) myCategoryInput.value = myCategory;
+                var myTopicField = tabForm ? tabForm.querySelector('[data-my-tickets-tema]') : null;
+                if (myTopicField) myTopicField.style.display = myCategory === "todos" ? "" : "none";
                 root.querySelectorAll('[data-my-tickets-category]').forEach(function(button) {
                   var key = button.getAttribute('data-my-tickets-category');
                   var selected = key === myCategory;
@@ -20828,7 +20831,7 @@
               );
             }
             if (
-              ["contractual", "servicios_publicos", "contable", "certificaciones"].includes(tabKey)
+              ["todos", "contractual", "servicios_publicos", "contable", "certificaciones"].includes(tabKey)
             ) {
               updateGenericKPI(tabKey, "nuevo", d.kpi_nuevo || "0");
               updateGenericKPI(tabKey, "en-proceso", d.kpi_en_proceso || "0");
@@ -21127,6 +21130,7 @@
               var nextFilterCard = nextForm ? nextForm.closest(".scm-filter-card") : null;
               if (currentFilterCard && nextFilterCard) {
                 currentFilterCard.replaceWith(nextFilterCard);
+                delete caseViewPendingForms["scm-form-" + statusKey];
                 tabFetchers[statusKey] = makeStatusFetcher(statusPanel);
               }
             }
@@ -27322,6 +27326,7 @@
     });
 
     var genericTabKeys = [
+      { key: "todos", action: actions.todos || "" },
       { key: "entrega", action: actions.entrega || "" },
       { key: "preventiva", action: actions.preventiva || "" },
       { key: "recibo", action: actions.recibo || "" },
@@ -28153,6 +28158,144 @@
       openStandaloneDueSettingsModal();
     });
 
+    // ── Al recargar la página se conservan la pestaña de casos, sus filtros y la página del listado ──
+    // Vive en sessionStorage (solo esta pestaña del navegador). Entrar por un enlace o por el menú
+    // empieza limpio, para que nadie encuentre un filtro puesto que no eligió.
+    var CASE_VIEW_PANELS = ["scm-panel-abiertos", "scm-panel-mis-tickets", "scm-panel-postergados", "scm-panel-cerrados"];
+    var caseViewStateKey = "scm-case-view:" + window.location.pathname + ":" + String((config && config.calendar_current_employee_id) || "");
+    var caseViewPendingForms = {};
+
+    function caseViewForms() {
+      return CASE_VIEW_PANELS.reduce(function (list, panelId) {
+        return list.concat(Array.prototype.slice.call(root.querySelectorAll("#" + panelId + " .scm-filter-card form[id]")));
+      }, []);
+    }
+
+    function collectCaseViewState() {
+      var forms = Object.assign({}, caseViewPendingForms);
+      caseViewForms().forEach(function (item) {
+        // Un listado que aún no se abre conserva lo que traía guardado.
+        if (item.querySelector(".scm-lazy-empty")) return;
+        var values = {};
+        Array.prototype.forEach.call(item.elements, function (field) {
+          if (!field.name || field.type === "submit" || field.type === "button") return;
+          if ((field.type === "checkbox" || field.type === "radio") && !field.checked) return;
+          values[field.name] = field.value;
+        });
+        forms[item.id] = values;
+      });
+      var topic = root.querySelector("#scm-panel-abiertos .scm-open-topic-tab.active");
+      var state = { topic: topic ? topic.getAttribute("data-open-target") || "" : "", status: {}, forms: forms };
+      root.querySelectorAll(".scm-status-bucket[data-status-bucket]").forEach(function (bucketWrap) {
+        var active = bucketWrap.querySelector(".scm-status-topic-tab.active");
+        if (active) state.status[bucketWrap.getAttribute("data-status-bucket")] = active.getAttribute("data-status-target") || "";
+      });
+      return state;
+    }
+
+    function saveCaseViewState() {
+      if (runtime.iframeMode) return;
+      try { window.sessionStorage.setItem(caseViewStateKey, JSON.stringify(collectCaseViewState())); } catch (_e) {}
+    }
+
+    function restoreCaseViewForm(item, values) {
+      if (item.querySelector(".scm-lazy-empty")) {
+        // Este formulario llega con la primera carga: se envían los filtros y el servidor lo devuelve lleno.
+        caseViewPendingForms[item.id] = values;
+        Object.keys(values).forEach(function (name) {
+          var input = item.elements[name];
+          if (!input) {
+            input = document.createElement("input");
+            input.type = "hidden";
+            input.name = name;
+            item.appendChild(input);
+          }
+          input.value = values[name];
+        });
+        return;
+      }
+      Array.prototype.forEach.call(item.elements, function (field) {
+        if (!field.name || field.readOnly || !Object.prototype.hasOwnProperty.call(values, field.name)) return;
+        var value = String(values[field.name] || "");
+        if (field.tagName === "SELECT") {
+          var known = Array.prototype.some.call(field.options, function (option) { return option.value === value; });
+          if (value && !known) field.add(new Option(value, value));
+          field.value = value;
+          // Las opciones de algunos filtros se cargan después: allí se vuelve a elegir este valor.
+          runtime.initialFilters = runtime.initialFilters && !Array.isArray(runtime.initialFilters) ? runtime.initialFilters : {};
+          runtime.initialFilters[field.name] = value;
+          refreshSelectWidget(field);
+        } else {
+          field.value = value;
+        }
+      });
+      var quoteSelect = item.querySelector("[name$='cotizacion']");
+      if (quoteSelect) applyCotizacionDependentFilters(item, quoteSelect);
+    }
+
+    function restoreCaseViewState() {
+      if (runtime.iframeMode) return;
+      var navigation = window.performance && window.performance.getEntriesByType ? window.performance.getEntriesByType("navigation")[0] : null;
+      var type = navigation ? navigation.type : "";
+      var state = null;
+      try {
+        if (type === "reload" || type === "back_forward") state = JSON.parse(window.sessionStorage.getItem(caseViewStateKey) || "null");
+        window.sessionStorage.removeItem(caseViewStateKey);
+      } catch (_e) { state = null; }
+      if (!state || typeof state !== "object") return;
+
+      var forms = state.forms || {};
+      caseViewForms().forEach(function (item) {
+        if (forms[item.id]) restoreCaseViewForm(item, forms[item.id]);
+      });
+      var openTopic = state.topic ? root.querySelector('#scm-panel-abiertos .scm-open-topic-panel[data-open-topic="' + cssAttrValue(state.topic) + '"]') : null;
+      if (openTopic) {
+        runtime.initialOpenTopic = state.topic;
+        root.querySelectorAll("#scm-panel-abiertos .scm-open-topic-tab").forEach(function (tab) {
+          tab.classList.toggle("active", tab.getAttribute("data-open-target") === state.topic);
+        });
+        root.querySelectorAll("#scm-panel-abiertos .scm-open-topic-panel").forEach(function (panel) {
+          panel.classList.toggle("active", panel === openTopic);
+        });
+      }
+      root.querySelectorAll(".scm-status-bucket[data-status-bucket]").forEach(function (bucketWrap) {
+        var target = (state.status || {})[bucketWrap.getAttribute("data-status-bucket")] || "";
+        if (!target || !bucketWrap.querySelector('.scm-status-topic-panel[data-status-key="' + cssAttrValue(target) + '"]')) return;
+        bucketWrap.querySelectorAll(".scm-status-topic-tab").forEach(function (tab) {
+          tab.classList.toggle("active", tab.getAttribute("data-status-target") === target);
+        });
+        bucketWrap.querySelectorAll(".scm-status-topic-panel").forEach(function (panel) {
+          panel.classList.toggle("active", panel.getAttribute("data-status-key") === target);
+        });
+      });
+      // Mis casos guarda su categoría y su estado en campos ocultos: se reflejan en los botones.
+      var myForm = root.querySelector("#scm-form-mis_tickets");
+      if (myForm && forms["scm-form-mis_tickets"]) {
+        [["data-my-tickets-status", "scm_my_bucket"], ["data-my-tickets-category", "scm_my_categoria"]].forEach(function (pair) {
+          var input = myForm.querySelector('[name="' + pair[1] + '"]');
+          root.querySelectorAll("[" + pair[0] + "]").forEach(function (button) {
+            var selected = !!input && button.getAttribute(pair[0]) === input.value;
+            button.classList.toggle("active", selected);
+            button.setAttribute("aria-selected", selected ? "true" : "false");
+            button.tabIndex = selected ? 0 : -1;
+          });
+        });
+      }
+    }
+
+    // Un enlace directo (?tab=preventiva) no debe devolver a su tema si después se eligió otro.
+    root.querySelectorAll(".scm-open-topic-tab").forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        var url = new URL(window.location.href);
+        if (url.searchParams.get("tab") === "abiertos" && !url.searchParams.has("scm_tab")) return;
+        url.searchParams.set("tab", "abiertos");
+        url.searchParams.delete("scm_tab");
+        window.history.replaceState(window.history.state, "", url.toString());
+      });
+    });
+    window.addEventListener("pagehide", saveCaseViewState);
+
+    restoreCaseViewState();
     loadActiveLazyPanel();
     refreshDashboardDueNavBadge();
     window.setTimeout(function () {

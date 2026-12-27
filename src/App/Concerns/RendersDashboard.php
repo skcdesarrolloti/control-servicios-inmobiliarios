@@ -56,6 +56,8 @@ trait RendersDashboard
     $tabRaw = trim((string) ($_GET['scm_tab'] ?? ($_GET['tab'] ?? '')));
     $tabKey = mb_strtolower($tabRaw, 'UTF-8');
     $openTopicAliases = [
+      'todos' => 'todos',
+      'scm-panel-todos' => 'todos',
       'mant' => 'mant',
       'mantenimiento' => 'mant',
       'scm-panel-mant' => 'mant',
@@ -81,7 +83,7 @@ trait RendersDashboard
     $initialOpenTopic = $openTopicAliases[$tabKey] ?? '';
 
     $genericResults = [];
-    foreach ($genericTabDefs as $gTabKey => $gTabDef) {
+    foreach (['todos' => ['label' => 'Todos', 'temas' => [], 'prefix' => 'scmtd_']] + $genericTabDefs as $gTabKey => $gTabDef) {
       $gParams = $this->parse_params_generic($_GET, $gTabDef['prefix']);
       $genericResults[$gTabKey] = [
         'params' => $gParams,
@@ -117,6 +119,7 @@ trait RendersDashboard
       'pagination' => ['page' => 1, 'per_page' => 20, 'total' => 0, 'total_pages' => 1],
     ];
     $openTopicDefs = [
+      'todos' => ['label' => 'Todos'],
       'mant' => ['label' => 'Mantenimiento'],
       'preventiva' => ['label' => 'Preventiva'],
       'entrega' => ['label' => 'Entrega'],
@@ -616,6 +619,7 @@ trait RendersDashboard
         'repair_followup_notice' => self::AJAX_REPAIR_FOLLOWUP_NOTICE,
         'close_ticket'    => self::AJAX_CLOSE_TICKET,
         'contacts_update' => self::AJAX_CONTACTS_UPDATE,
+        'todos'           => self::AJAX_TODOS,
         'entrega'         => self::AJAX_ENTREGA,
         'preventiva'      => self::AJAX_PREVENTIVA,
         'recibo'          => self::AJAX_RECIBO,
@@ -1365,16 +1369,17 @@ trait RendersDashboard
         <div class="scm-pagination" id="scm-pagination"><?php echo $paginationHtml; ?></div>
       </div>
 
-      <?php foreach (['preventiva', 'entrega', 'recibo', 'contractual', 'servicios_publicos', 'contable', 'certificaciones'] as $gTabKey): $gTabData = $genericResults[$gTabKey];
+      <?php foreach (['todos', 'preventiva', 'entrega', 'recibo', 'contractual', 'servicios_publicos', 'contable', 'certificaciones'] as $gTabKey): $gTabData = $genericResults[$gTabKey];
         $gParams = $gTabData['params'];
         $gRows = $gTabData['result']['rows'];
         $gStats = $gTabData['result']['stats'];
         $gLoaded = !empty($gTabData['loaded']);
         $gPagination = is_array($gTabData['result']['pagination'] ?? null) ? $gTabData['result']['pagination'] : ['page' => 1, 'total_pages' => 1, 'total' => 0];
         $gCardsHtml = $gLoaded ? $this->render_generic_cards($gRows, $config, $gTabKey) : $this->render_lazy_tickets_placeholder();
-        $showTema = false;
+        // Cada pestaña ya define su tema; el filtro solo tiene sentido en "Todos" (el navegador carga las opciones).
+        $showTema = $gTabKey === 'todos';
         $gFilterOptions = $filterOptions;
-        $gFormHtml = $this->render_generic_filter_form($gTabKey, $gTabData['def']['prefix'], $gParams, $showTema, ['Procesos juridicos', 'Solicitud contractual', 'Solicitud de servicios publicos', 'No prorroga de contrato', 'Terminacion de contrato', 'Retencion de contrato', 'Otros servicios'], $gFilterOptions);
+        $gFormHtml = $this->render_generic_filter_form($gTabKey, $gTabData['def']['prefix'], $gParams, $showTema, array_filter([(string) ($gParams['fTema'] ?? '')]), $gFilterOptions);
         $gPaginationHtml = $gLoaded ? $this->get_generic_tickets_module()->render_generic_pagination($gTabKey, $gPagination) : ''; ?>
         <div class="scm-open-topic-panel<?php echo $activeOpenTopic === $gTabKey ? ' active' : ''; ?>" id="scm-panel-<?php echo esc_attr($gTabKey); ?>" data-open-topic="<?php echo esc_attr($gTabKey); ?>" data-scm-loaded="<?php echo $gLoaded ? '1' : '0'; ?>">
           <span id="scm-<?php echo esc_attr($gTabKey); ?>-count" style="display:none;"><?php echo esc_html((string)($gStats['total'] ?? 0)); ?></span>
@@ -2581,7 +2586,7 @@ trait RendersDashboard
     $put('preventivas_pendientes', ['preventive_review_manage', 'preventive_review_send']);
     $put('revisiones_ocupacion', ['delivery_review_manage']);
     $put('inventarios_entrega', ['inventory_manage', 'inventory_delete']);
-    $put('actas_satisfaccion', ['act_resend', 'act_cancel', 'quote_acta_create']);
+    $put('actas_satisfaccion', ['act_resend', 'act_cancel', 'act_archive', 'quote_acta_create']);
     $put('cotizaciones_mantenimiento', ['quote_manage', 'quote_create', 'quote_edit', 'quote_financing', 'quote_send', 'quote_fee_configure', 'quote_respond', 'quote_approve', 'quote_delete', 'quote_repair_followup', 'quote_reset_dev']);
     $put('ordenes_mantenimiento', ['quote_order_view', 'quote_order_create', 'quote_order_edit', 'quote_order_respond', 'quote_order_delete']);
     $put('@mantenimiento', ['maintenance_view_all']);
@@ -3085,7 +3090,7 @@ trait RendersDashboard
   private function my_tickets_categories(): array
   {
     // Mismo orden que las pestañas de casos abiertos.
-    $categories = ['mantenimiento' => 'Mantenimiento'];
+    $categories = ['todos' => 'Todos', 'mantenimiento' => 'Mantenimiento'];
     $labels = ['preventiva' => 'Preventiva', 'entrega' => 'Entrega', 'recibo' => 'Recibo', 'contractual' => 'Contractual', 'servicios_publicos' => 'Servicios públicos', 'contable' => 'Contable', 'certificaciones' => 'Certificaciones'];
     $definitions = $this->get_generic_tab_definitions();
     foreach ($labels as $key => $label) {
@@ -3118,14 +3123,17 @@ trait RendersDashboard
   private function resolve_my_tickets_category($value, array $available): string
   {
     $category = $this->my_tickets_category($value);
-    return $available === [] || in_array($category, $available, true) ? $category : (string) $available[0];
+    if ($available === [] || in_array($category, $available, true)) {
+      return $category;
+    }
+    return (string) (array_values(array_diff($available, ['todos']))[0] ?? $available[0]);
   }
 
   /** "Mis casos" muestra solo Total y "Magnitud del caso" en todas sus pestañas. */
   private function render_my_tickets_kpis(string $category, array $stats): string
   {
     $prefix = 'scm-mis_tickets-';
-    return '<div class="scm-kpis-accordion" data-scm-kpis-accordion>'
+    return '<div class="scm-kpis-accordion scm-kpis-single" data-scm-kpis-accordion>'
       . '<div class="scm-kpis scm-kpis-stitch scm-kpis-main" style="--scm-kpi-cols: 5">' . $this->render_kpi_card($prefix . 'kpi-total', 'Total', 'inbox', 'navy', $stats['total'] ?? 0, 'total') . '</div>'
       . '<div class="scm-kpis-more" id="' . esc_attr($prefix . 'kpis-more') . '">' . $this->render_magnitude_kpis($prefix, $stats) . '</div>'
       . $this->render_kpis_toggle($prefix . 'kpis-more')
@@ -3135,7 +3143,10 @@ trait RendersDashboard
   /** Filtros que "Mis casos" no muestra; se anulan para que un enlace viejo no filtre a escondidas. */
   private function strip_my_tickets_hidden_filters(array $params): array
   {
-    foreach (['fTema', 'fAsunto', 'fEstadoActualizacion', 'fSinActualizar', 'fTuvoSeguimiento', 'fEjecutado'] as $key) {
+    if (($params['_scmMyCategory'] ?? '') !== 'todos') {
+      $params['fTema'] = '';
+    }
+    foreach (['fAsunto', 'fEstadoActualizacion', 'fSinActualizar', 'fTuvoSeguimiento', 'fEjecutado'] as $key) {
       $params[$key] = '';
     }
     $params['fSort'] = 'created_desc';
@@ -3171,8 +3182,8 @@ trait RendersDashboard
       $tabs .= '<button type="button" class="scm-my-ticket-state-tab' . ($selected ? ' active' : '') . '" id="scm-my-state-' . $key . '" role="tab" aria-controls="scm-my-tickets-results" aria-selected="' . ($selected ? 'true' : 'false') . '" tabindex="' . ($selected ? '0' : '-1') . '" data-my-tickets-status="' . $key . '">' . $label . '</button>';
     }
     $tabs .= '</div>';
-    // La categoría ya define el tema: el filtro "Tema" no se muestra.
-    $form = $this->render_generic_filter_form('mis_tickets', 'scm_my_', $params, false, [], $filterOptions, 'mis_tickets', 'Mis casos · ' . $categories[$category] . ' · ' . $labels[$bucket]);
+    // La categoría ya define el tema: el filtro "Tema" solo se muestra en "Todos".
+    $form = $this->render_generic_filter_form('mis_tickets', 'scm_my_', $params, true, array_filter([(string) ($params['fTema'] ?? '')]), $filterOptions, 'mis_tickets', 'Mis casos · ' . $categories[$category] . ' · ' . $labels[$bucket]);
     return '<span id="scm-mis_tickets-count" style="display:none;">' . esc_html((string) ($stats['total'] ?? 0)) . '</span>'
       . '<div class="scm-status-topic-head"><div><h3>Mis casos</h3><p>Casos asignados a tu funcionario, excepto los de Servicio al cliente.</p></div><span class="scm-status-count"><strong data-my-tickets-total>' . esc_html((string) ($stats['total'] ?? 0)) . '</strong> casos</span></div>'
       . $categoryTabs
@@ -4346,7 +4357,7 @@ trait RendersDashboard
             <div class="scm-gc-import-actions">
               <label class="scm-gc-file"><span>Archivo .xls o .xlsx</span><input type="file" name="file" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label>
               <button type="submit" class="scm-gc-btn is-primary"><?php echo $this->collection_gc_icon('sync'); ?>Procesar cartera</button>
-              <button type="button" class="scm-gc-btn is-danger-ghost" data-scm-portfolio-reset><?php echo $this->collection_gc_icon('delete_sweep'); ?>Limpiar pruebas 1380</button>
+              <?php if ($this->canManageDashboardPermissions()): ?><button type="button" class="scm-gc-btn is-danger-ghost" data-scm-portfolio-reset><?php echo $this->collection_gc_icon('delete_sweep'); ?>Limpiar pruebas 1380</button><?php endif; ?>
               <p data-scm-portfolio-import-result class="scm-gc-result" aria-live="polite"></p>
             </div>
           </form>
@@ -7020,7 +7031,7 @@ trait RendersDashboard
       $cards[] = ['sin-rev-entrega', 'Sin revisión de entrega', 'visibility_off', 'slate', 'sin_revision_entrega'];
       $cards[] = ['con-inventario', 'Con inventario', 'inventory_2', 'green', 'con_inventario'];
       $cards[] = ['sin-inventario', 'Sin inventario', 'inventory', 'orange', 'sin_inventario'];
-    } elseif (in_array($tabKey, ['contractual', 'servicios_publicos', 'contable', 'certificaciones', 'otros'], true)) {
+    } elseif (in_array($tabKey, ['todos', 'contractual', 'servicios_publicos', 'contable', 'certificaciones', 'otros'], true)) {
       $cards[] = ['nuevo', 'Nuevo', 'fiber_new', 'blue', 'estado_nuevo'];
       $cards[] = ['en-proceso', 'En proceso', 'pending', 'orange', 'estado_en_proceso'];
     } elseif ($tabKey === 'recibo') {

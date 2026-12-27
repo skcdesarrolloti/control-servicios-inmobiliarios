@@ -80,7 +80,7 @@ const slice=(start,end,offset=0)=>{const a=source.indexOf(start,offset),b=source
     assert.equal(await page.locator('#scm-mis_tickets-kpi-con-cotz').count()+await page.locator('#scm-mis_tickets-kpi-ejecuta-propietario').count(),0,'My cases keeps only Total and magnitude KPIs');
     assert.equal(await page.locator('#scm-mis_tickets-kpi-magnitud-critico').count(),1);
     assert.equal(await page.locator('[aria-selected=true][data-my-tickets-category]').textContent(),'Preventiva');
-    assert.equal(await page.locator('#scm_my_tema').count(),0,'topic filter removed');
+    assert.equal(await page.locator('#scm_my_tema').isVisible(),false,'topic filter only appears in All');
     assert.equal(await tabs.count(),3);
     // Solo se ven las categorías con casos; la nota lo explica y las flechas saltan las ocultas.
     assert.equal(await page.locator('[data-my-tickets-category-note]').textContent(),'Solo aparecen las categorías en las que tienes casos asignados.');

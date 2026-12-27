@@ -332,6 +332,7 @@ final class AuthenticatedActionRouter
     ];
 
     foreach ([
+      SuCasaControlServiciosInmobiliarios::AJAX_TODOS,
       SuCasaControlServiciosInmobiliarios::AJAX_ENTREGA,
       SuCasaControlServiciosInmobiliarios::AJAX_PREVENTIVA,
       SuCasaControlServiciosInmobiliarios::AJAX_RECIBO,

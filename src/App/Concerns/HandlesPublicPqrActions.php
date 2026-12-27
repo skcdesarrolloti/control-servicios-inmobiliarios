@@ -11,6 +11,7 @@ trait HandlesPublicPqrActions
   public function ajax_handler_asignar_pqr_publico(): void
   {
     $this->verifyCsrf();
+    $this->requireDashboardAction('case_transfer', 'Tu cargo no tiene permiso para trasladar solicitudes.');
     $result = [];
 
     try {

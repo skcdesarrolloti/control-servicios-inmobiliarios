@@ -43,6 +43,9 @@ trait HandlesCollectionManagement
     try {
       $service = $this->get_collection_portfolio_service();
       if ($operation === 'reset_imports') {
+        if (!$this->canManageDashboardPermissions()) {
+          $this->jsonFail('Solo un administrador de permisos puede limpiar las pruebas de la 1380.');
+        }
         $confirm = strtoupper(trim(sanitize_text_field(wp_unslash((string) ($_POST['confirm'] ?? '')))));
         if ($confirm !== 'RESET') {
           $this->jsonFail('Confirma el reinicio de pruebas de cartera.');
@@ -233,7 +236,7 @@ trait HandlesCollectionManagement
         }
         $message = $deliveryParts !== []
           ? 'Aviso previo de siniestro registrado en gestión e historial, y encolado por ' . implode(' + ', $deliveryParts) . '.'
-          : 'Aviso previo de siniestro registrado en gestión e historial, pero no se encontró un correo o celular válido para encolar la notificación.';
+          : 'El aviso de siniestro no se pudo enviar. La gestión quedó registrada, pero el contrato no se marcó como notificado; inténtalo de nuevo.';
         if ($whatsappFailed > 0) {
           $message .= ' No se pudieron encolar ' . $whatsappFailed . ' WhatsApp.';
         }
@@ -777,6 +780,7 @@ trait HandlesCollectionManagement
   public function ajax_handler_collection_portfolio_pdf(): void
   {
     $this->verifyCsrf();
+    $this->requireDashboardAction('collection_action', 'Tu cargo no tiene permiso para generar cartas de cartera.');
     if (!$this->canAccessDashboardTab('gestiones_cobro')) {
       $this->jsonFail('No tienes permiso para generar cartas de cartera.');
     }

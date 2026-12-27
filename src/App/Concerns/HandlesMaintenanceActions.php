@@ -103,6 +103,7 @@ trait HandlesMaintenanceActions
 
     $defs = $this->get_generic_tab_definitions();
     $tabMap = [
+      self::AJAX_TODOS           => ['tab' => 'todos',           'temas' => [],                                'prefix' => 'scmtd_'],
       self::AJAX_ENTREGA         => ['tab' => 'entrega',         'temas' => $defs['entrega']['temas'],         'prefix' => 'scmeg_'],
       self::AJAX_PREVENTIVA      => ['tab' => 'preventiva',      'temas' => $defs['preventiva']['temas'],      'prefix' => 'scmpv_'],
       self::AJAX_RECIBO          => ['tab' => 'recibo',          'temas' => $defs['recibo']['temas'],          'prefix' => 'scmrc_'],
@@ -130,6 +131,9 @@ trait HandlesMaintenanceActions
     ];
 
     $p = $this->parse_params_generic($_POST, $prefix);
+    if ($tabKey === 'todos') {
+      $p['_scmMyCategory'] = 'todos_panel';
+    }
 
     $result = $this->run_query_generic($temas, $p, $config);
 
@@ -198,7 +202,7 @@ trait HandlesMaintenanceActions
     $employeeId = $this->current_employee_id();
     $params['fEmpleado'] = $employeeId !== '' ? $employeeId : '__sin_funcionario__';
     $params['_scmStatusBucket'] = $this->myTicketsStatusBucket($_POST['scm_my_bucket'] ?? 'active');
-    // La pestaña (Mantenimiento, Preventiva…) define el tema; el filtro "Tema" ya no se usa aquí.
+    // La pestaña (Mantenimiento, Preventiva…) define el tema; el filtro "Tema" solo aplica en "Todos".
     // Si la categoría pedida ya no tiene casos (p. ej. se reasignaron), se abre la primera que sí tenga.
     $availableCategories = $this->my_tickets_available_categories($employeeId);
     $params['_scmMyCategory'] = $this->resolve_my_tickets_category($_POST['scm_my_categoria'] ?? 'mantenimiento', $availableCategories);

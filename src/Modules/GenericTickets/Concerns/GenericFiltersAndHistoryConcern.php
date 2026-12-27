@@ -18,7 +18,10 @@ trait GenericFiltersAndHistoryConcern
   public function get_generic_filter_options(array $temas): array
   {
     $tabla = $this->db->table('jet_cct_tickets');
-    if (!$this->table_exists($tabla) || empty($temas)) {
+    if ($this->table_exists($tabla) && empty($temas)) {
+      return ['estado_admin' => [], 'cotizacion_estado' => $this->get_cotizacion_estado_options(), 'funcionarios' => \SCM\Support\FuncionarioOptions::panelFuncionarios($this->db), 'barrios' => $this->get_barrios_filter_options()];
+    }
+    if (!$this->table_exists($tabla)) {
       return ['estado_admin' => [], 'cotizacion_estado' => $this->get_cotizacion_estado_options(), 'funcionarios' => [], 'barrios' => $this->get_barrios_filter_options()];
     }
 

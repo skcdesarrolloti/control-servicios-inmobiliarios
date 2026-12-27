@@ -738,8 +738,25 @@ trait GenericQueryConcern
     };
     $defs = \SCM\App\SuCasaControlServiciosInmobiliarios::configuredGenericTicketTabDefinitions();
 
+    if ($category === 'todos') {
+      return '1 = 1';
+    }
     if ($category === 'mantenimiento') {
       return $maintenanceSql($args);
+    }
+    // "Todos" del panel: los casos de cualquier pestaña más los que no caen en ninguna, sin sumar
+    // los propios de Servicio al cliente (se atienden en otro panel).
+    if ($category === 'todos_panel') {
+      if (!$this->column_exists($tabla, 'departamento')) {
+        return '1 = 1';
+      }
+      $parts = ["LOWER(TRIM(COALESCE(`departamento`, ''))) <> ?"];
+      $args[] = 'servicio al cliente';
+      $parts[] = $maintenanceSql($args);
+      foreach ($defs as $def) {
+        $parts[] = $this->generic_topic_where_sql((array) ($def['temas'] ?? []), $args);
+      }
+      return '(' . implode(' OR ', $parts) . ')';
     }
     if (isset($defs[$category])) {
       return $this->generic_topic_where_sql((array) ($defs[$category]['temas'] ?? []), $args);

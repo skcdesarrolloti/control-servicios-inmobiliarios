@@ -1582,6 +1582,8 @@ final class OwnerCreditService
     $credit = $this->find($id);
     if ($credit === null) throw new \DomainException('El crédito ya no existe.');
     if (!in_array($credit['status'], $allowed[$status], true)) throw new \DomainException('No se puede marcar como ' . strtolower(self::STATUSES[$status]) . ' un crédito ' . strtolower(self::STATUSES[$credit['status']] ?? $credit['status']) . '.');
+    $unsigned = $status === 'pagado' ? $this->unsignedPromissoryNames($credit) : [];
+    if ($unsigned !== []) throw new \DomainException('No se puede marcar como pagado: falta el pagaré firmado de ' . implode(', ', $unsigned) . '. Si el crédito no se va a hacer, anúlalo.');
     $previous = (string) $credit['status'];
     $this->setStatus($id, $status, ['closed_at' => time(), 'decision_note' => trim((string) $credit['decision_note'] . "\n" . self::STATUSES[$status] . ': ' . $note)]);
     $this->event($id, $status, $actor, ['nota' => $note, 'estado_anterior' => $credit['status']]);
@@ -1589,6 +1591,17 @@ final class OwnerCreditService
     $this->recordHistories($credit, 'Crédito ' . strtolower(self::STATUSES[$status]), 'Crédito #' . $id . ' marcado como ' . strtolower(self::STATUSES[$status]) . '. ' . $note, $actor);
     if ($status === 'anulado' && $previous === 'aprobado') $this->notifyAnnulled($credit, $note, $actor);
     return $credit;
+  }
+
+  /**
+   * Quiénes faltan por firmar el pagaré de un crédito que todavía no se ha entregado. Vacío si ya se le envió la
+   * respuesta, si la configuración no exige el pagaré o si es un crédito decidido con la regla anterior.
+   * @return list<string>
+   */
+  private function unsignedPromissoryNames(array $credit): array
+  {
+    if ((int) ($credit['response_sent_at'] ?? 0) > 0 || self::mode($credit) === 'historico' || empty($this->config()['require_promissory'])) return [];
+    return array_values($this->promissoryState($credit)['missing']);
   }
 
   /**
@@ -1909,6 +1922,8 @@ final class OwnerCreditService
     foreach ($rows as $credit) {
       $last = self::installmentTs((int) $credit['first_payment_ts'], (int) $credit['approved_term']);
       if ($last <= 0 || $last > time()) continue;
+      // Sin el pagaré firmado nunca se entregó: no puede quedar pagado solo por la fecha.
+      if ($this->unsignedPromissoryNames($credit) !== []) continue;
       $note = 'Pagado automáticamente: la cuota ' . (int) $credit['approved_term'] . ' de ' . (int) $credit['approved_term'] . ' venció el ' . date('d/m/Y', $last) . '.';
       // Solo uno cierra el crédito aunque dos peticiones lleguen a la vez.
       $changed = $this->db->update($this->table(), ['status' => 'pagado', 'closed_at' => $last, 'updated_at' => time(), 'decision_note' => trim((string) $credit['decision_note'] . "\n" . $note)], ['id' => (int) $credit['id'], 'status' => 'aprobado']);

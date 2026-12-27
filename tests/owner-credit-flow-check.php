@@ -549,6 +549,16 @@ try {
 } catch (DomainException $error) {
   $check(str_contains($error->getMessage(), 'Falta el pagaré firmado de Segunda Dueña'), 'the response is not sent before the signature');
 }
+try {
+  $pagareService->changeStatus($pagareCredit, 'pagado', 'Prueba sin firma.', $actor);
+  $check(false, 'an unsigned credit cannot be marked as paid');
+} catch (DomainException $error) {
+  $check(str_contains($error->getMessage(), 'falta el pagaré firmado de Segunda Dueña'), 'an unsigned credit cannot be marked as paid');
+}
+$unsignedFirst = $db->getVar('SELECT first_payment_ts FROM wp_scm_owner_credits WHERE id = ?', [$pagareCredit]);
+$db->update('wp_scm_owner_credits', ['first_payment_ts' => strtotime('-3 years')], ['id' => $pagareCredit]);
+$check($pagareService->settleFinished($pagareCredit) === 0 && $pagareService->find($pagareCredit)['status'] === 'aprobado', 'an unsigned credit is not closed as paid when its dates pass');
+$db->update('wp_scm_owner_credits', ['first_payment_ts' => $unsignedFirst], ['id' => $pagareCredit]);
 // El propietario está en otro país: se cambia su correo y celular para este crédito y se le reenvía el enlace solo a él.
 try {
   $pagareService->setPromissoryContact($pagareCredit, 'mandato_2', 'no-es-correo', '', ['email'], $actor);

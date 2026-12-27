@@ -1162,9 +1162,14 @@ final class CollectionPortfolioService
     if ($tenantId <= 0 || $contractId <= 0) {
       throw new \RuntimeException('Este registro no tiene arrendatario y contrato vinculados para registrar el cobro prejurídico.');
     }
-    $managementObservation = $sendEmail
+    $recipients = $sendEmail && filter_var(trim((string) ($item['tenant_email'] ?? '')), FILTER_VALIDATE_EMAIL) !== false
+      ? [trim((string) $item['tenant_email'])]
+      : [];
+    $managementObservation = $recipients !== []
       ? 'Carta de cobro prejurídico generada y enviada por correo al arrendatario.'
-      : 'Carta de cobro prejurídico generada desde gestión de cartera.';
+      : ($sendEmail
+        ? 'Carta de cobro prejurídico generada. No se envió: el arrendatario no tiene un correo válido.'
+        : 'Carta de cobro prejurídico generada desde gestión de cartera.');
     $management = $adminService->registerCollectionManagement([$tenantId], [
       'tipo_gestion_cobro' => 'Canon',
       'observacion' => $managementObservation,
@@ -1186,15 +1191,13 @@ final class CollectionPortfolioService
       'collection_stage' => $stage,
       'stage_changed_at' => $now,
       'stage_changed_by' => mb_substr(Auth::user(), 0, 190, 'UTF-8'),
-      'last_action_type' => $sendEmail ? 'carta_' . $letterType . '_enviada' : 'carta_' . $letterType . '_generada',
+      // Pasa a «enviada» solo si el correo queda en la cola.
+      'last_action_type' => 'carta_' . $letterType . '_generada',
       'last_action_at' => $now,
       'updated_at' => $now,
     ], ['id' => $portfolioId]);
     $queued = 0;
-    $recipients = [];
     if ($sendEmail) {
-      $recipients[] = trim((string) ($item['tenant_email'] ?? ''));
-      $recipients = array_values(array_unique(array_filter($recipients, static fn(string $email): bool => filter_var($email, FILTER_VALIDATE_EMAIL) !== false)));
       if ($recipients !== []) {
         $subject = 'Gestión prejurídica de cobro - contrato de arrendamiento';
         $content = '<p>Cordial saludo.</p><p>Adjuntamos mediante enlace seguro la carta relacionada con el contrato <strong>'
@@ -1229,13 +1232,18 @@ final class CollectionPortfolioService
       }
     }
     $eventNotes = 'Carta generada';
-    if ($sendEmail) {
+    if ($queued > 0) {
       $eventNotes = 'Correos encolados: ' . $queued;
+      $this->db->update($this->portfolioTable(), ['last_action_type' => 'carta_' . $letterType . '_enviada'], ['id' => $portfolioId]);
+    } elseif ($sendEmail) {
+      $eventNotes = $recipients === []
+        ? 'Carta generada, sin enviar: el arrendatario no tiene un correo válido.'
+        : 'Carta generada, sin enviar: el correo no entró a la cola.';
     }
     $this->addEvent(
       $portfolioId,
       null,
-      $sendEmail ? 'letter_sent_' . $letterType : 'letter_generated_' . $letterType,
+      $queued > 0 ? 'letter_sent_' . $letterType : 'letter_generated_' . $letterType,
       $item['balance'] ?? null,
       $item['balance'] ?? null,
       $eventNotes,
@@ -1272,6 +1280,10 @@ final class CollectionPortfolioService
       throw new \RuntimeException('Este registro no tiene arrendatario vinculado para registrar la gestión de siniestro.');
     }
 
+    if (!$this->hasSiniestroContact($item)) {
+      throw new \RuntimeException('El aviso no se envió ni se registró: ni el arrendatario ni sus codeudores tienen un correo o celular válido. Actualiza el contacto e inténtalo de nuevo.');
+    }
+
     $adminService = new AdministrativeNotificationsService($this->db);
     $sender = $adminService->senderProfile();
     $observation = 'Aviso previo de posible siniestro enviado por WhatsApp y email. Se informó al arrendatario que el incumplimiento puede dar lugar al reporte ante la aseguradora.';
@@ -1296,7 +1308,8 @@ final class CollectionPortfolioService
     if ($whatsapp['failed'] > 0) {
       $notes .= '. WhatsApp fallidos: ' . $whatsapp['failed'];
     }
-    $this->recordManagement($portfolioId, $created, $notes, 'siniestro_notificado');
+    $notified = $emailQueued + $whatsapp['queued'] > 0;
+    $this->recordManagement($portfolioId, $created, $notified ? $notes : 'Aviso de siniestro sin enviar: ningún mensaje entró a la cola. ' . $notes, $notified ? 'siniestro_notificado' : 'gestion_cobro');
 
     return [
       'stage' => (string) ($item['collection_stage'] ?? 'normal'),
@@ -1313,6 +1326,25 @@ final class CollectionPortfolioService
       'management_id' => (int) ($managementIds[0] ?? 0),
       'managements' => (array) ($management['managements'] ?? []),
     ];
+  }
+
+  /** Si hay a quién escribirle: un correo o un celular válido del arrendatario o de un codeudor. @param array<string,mixed> $item */
+  private function hasSiniestroContact(array $item): bool
+  {
+    $emails = [(string) ($item['tenant_email'] ?? '')];
+    $phones = [(string) ($item['tenant_phone'] ?? '')];
+    foreach ((array) ($item['codeudores'] ?? []) as $codeudor) {
+      if (!is_array($codeudor)) continue;
+      $emails[] = (string) ($codeudor['correo'] ?? '');
+      $phones[] = (string) ($codeudor['celular'] ?? '');
+    }
+    foreach ($emails as $email) {
+      if (filter_var(trim($email), FILTER_VALIDATE_EMAIL) !== false) return true;
+    }
+    foreach ($phones as $phone) {
+      if (strlen((string) preg_replace('/\D+/', '', $phone)) >= 7) return true;
+    }
+    return false;
   }
 
   /** @param array<string,mixed> $result @return int[] */

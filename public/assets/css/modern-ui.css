@@ -6655,7 +6655,8 @@ body,
 
 /* KPIs de Mantenimiento en acordeón.
    Celular: solo Total; "Ver más indicadores" (.is-open) despliega el resto.
-   PC: todo visible; "Ocultar indicadores" (.is-collapsed) deja solo Total. */
+   PC: la primera fila siempre se ve; "Ocultar indicadores" (.is-collapsed) la deja compacta y esconde el resto.
+   Si no hay más indicadores que la primera fila, no se muestra el botón. */
 #scm-app .scm-kpis-toggle {
   display: flex;
   align-items: center;
@@ -6676,8 +6677,9 @@ body,
 #scm-app .scm-kpis-toggle[aria-expanded="true"] .material-symbols-outlined { transform: rotate(180deg); }
 
 @media (min-width: 641px) {
-  #scm-app .scm-kpis-accordion.is-collapsed .scm-kpis-main .scm-kpi:not([data-kpi="total"]),
-  #scm-app .scm-kpis-accordion.is-collapsed .scm-kpis-more { display: none !important; }
+  #scm-app .scm-kpis-accordion.is-collapsed .scm-kpis-more,
+  #scm-app .scm-kpis-more:empty + .scm-kpis-toggle { display: none !important; }
+  #scm-app .scm-kpis-accordion.is-collapsed .scm-kpis-main .scm-kpi { padding-block: 0.5rem !important; min-height: 0 !important; }
   #scm-app .scm-kpis-accordion.is-collapsed .scm-kpis.scm-kpis-stitch.scm-kpis-main { margin-bottom: 0.75rem !important; }
   #scm-app .scm-kpis-accordion.is-collapsed .scm-kpis-toggle { margin-top: 0; }
 }
@@ -6839,4 +6841,37 @@ body,
   #scm-app .scm-start-stat { flex: 1 1 calc(50% - 10px); min-width: 0; }
   #scm-app .scm-start-agenda-row { grid-template-columns: 64px minmax(0, 1fr); }
   #scm-app .scm-start-agenda-state { grid-column: 2; justify-self: start; }
+}
+
+/* Mismo ancho y mismo tamaño de título en todas las pestañas (PC). Los paneles de casos, "Mis casos" y
+   Actividades administrativas quedaban 12-16 px más angostos que los demás. */
+@media (min-width: 641px) {
+  #scm-app .scm-status-bucket[data-status-bucket],
+  #scm-app .scm-open-bucket,
+  #scm-app #scm-panel-mis-tickets,
+  #scm-app #scm-panel-actividades-administrativas { padding-left: 0 !important; padding-right: 0 !important; }
+  #scm-app .scm-ending-workspace .scm-ending-title h3,
+  #scm-app #scm-panel-admin-notificaciones .scm-an-hero h3,
+  #scm-app .scm-cia-hero h2,
+  #scm-app .scm-psl h1 { font-size: 1.5rem !important; line-height: 2rem !important; }
+  #scm-app .scm-ending-workspace,
+  #scm-app .scm-contract-workspace { padding-left: 0 !important; padding-right: 0 !important; }
+}
+
+/* "Mis casos" solo tiene Total y Magnitud: en PC van juntos en una fila, sin botón y sin un Total suelto. */
+@media (min-width: 1024px) {
+  #scm-app .scm-kpis-single { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 4fr); gap: 0.625rem; align-items: end; margin-bottom: 1.25rem; }
+  #scm-app .scm-kpis-single.is-collapsed .scm-kpis-more { display: block !important; }
+  #scm-app .scm-kpis-single .scm-kpis.scm-kpis-stitch.scm-kpis-main,
+  #scm-app .scm-kpis-single.is-collapsed .scm-kpis.scm-kpis-stitch.scm-kpis-main { margin-bottom: 0 !important; grid-template-columns: minmax(0, 1fr) !important; }
+  #scm-app .scm-kpis-single .scm-kpis-more .scm-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+  #scm-app .scm-kpis-single .scm-kpis-toggle { display: none !important; }
+  #scm-app .scm-kpis-single .scm-kpis-group { margin: 0 !important; }
+  /* Sin casos revisados la magnitud se oculta: el Total ocupa toda la fila. */
+  #scm-app .scm-kpis-single:has(.scm-kpis-group[hidden]) { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+
+/* El rango de fecha necesita dos columnas para que las fechas se lean completas y no pisen el campo de al lado. */
+@media (min-width: 1280px) {
+  #scm-app #scm-filter-grid > .scm-date-range-field { grid-column: span 2; }
 }
