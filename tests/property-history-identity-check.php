@@ -19,6 +19,9 @@ $pdo->exec('CREATE TABLE wp_jet_cct_inmuebles (_ID INTEGER PRIMARY KEY, codigo T
 $pdo->exec('CREATE TABLE wp_jet_cct_contratos_arrendamiento (_ID INTEGER PRIMARY KEY, contrato TEXT, id_inmueble TEXT, id_inmueble_data TEXT, inmueble TEXT, arrendatario TEXT, estado TEXT, fecha TEXT)');
 $pdo->exec("INSERT INTO wp_jet_cct_inmuebles VALUES (12237, '74273', 'Zona Norte'), (20280, '12237', 'Crespo'), (10936, '35188', 'Manga'), (11065, '40129', 'Bosque')");
 $pdo->exec("INSERT INTO wp_jet_cct_contratos_arrendamiento VALUES (612, '715', '12237', '20280', '10240', 'A', 'Entregado', '1700000612'), (756, '827', '35188', '10936', '20280', 'B', 'Entregado', '1700000756'), (715, '792', '40129', '11065', '', 'C', 'Entregado', '1700000715'), (800, '900', '35188', '20280', '', 'D', 'Entregado', '1700000800')");
+$pdo->exec('CREATE TABLE wp_jet_cct_tickets (_ID INTEGER PRIMARY KEY, id_inmueble TEXT, contrato TEXT, id_contrato TEXT, asunto TEXT, fecha TEXT)');
+// El 3 tiene el número interno 715: es del contrato 792, no del 715.
+$pdo->exec("INSERT INTO wp_jet_cct_tickets VALUES (1, '12237', '715', '612', 'Suyo', '1700000001'), (2, '', '715', '', 'Sin inmueble', '1700000002'), (3, '40129', '792', '715', 'De otro', '1700000003'), (4, '35188', '715', '', 'Número repetido', '1700000004')");
 
 $panel = new class(new Database($pdo)) {
   use HandlesPropertyHistoryActions;
@@ -42,6 +45,7 @@ $byContract = $payload->invoke($panel, '715', '');
 $check($byContract['property']['codigo'] === '12237', 'El contrato 715 es del 12237.');
 $check($numbers($byContract) === ['715'], 'Buscar el contrato 715 no trae el que tiene ese número interno: ' . implode(', ', $numbers($byContract)));
 
+$check($byContract['counts']['tickets'] === 2, 'Buscar por contrato no trae casos de otros inmuebles: ' . $byContract['counts']['tickets']);
 $check($payload->invoke($panel, '715', '12237')['property']['codigo'] === '12237', 'Contrato y código que sí corresponden.');
 try {
   $payload->invoke($panel, '715', '35188');

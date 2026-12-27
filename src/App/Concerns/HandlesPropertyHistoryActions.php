@@ -278,7 +278,7 @@ trait HandlesPropertyHistoryActions
         $where = [];
         $args = [];
         $ticketFilters = $contractNumber !== ''
-          ? ['contrato', 'id_contrato']
+          ? ['contrato']
           : ['id_inmueble'];
         $lookupValue = $contractNumber !== '' ? $contractNumber : $propertyCode;
         foreach ($ticketFilters as $column) {
@@ -331,18 +331,18 @@ trait HandlesPropertyHistoryActions
     return [
       'historial' => ['table' => 'jet_cct_historial_del_inmueble', 'label' => 'Historial del inmueble', 'description' => 'Linea de tiempo general registrada para el inmueble.', 'order' => ['fecha', 'cct_created', '_ID']],
       'gestiones_cobro' => ['table' => 'jet_cct_gestiones_cobro', 'label' => 'Gestiones de cobro', 'description' => 'Mensajes, recordatorios y acciones de cartera.', 'order' => ['fecha', 'cct_created', '_ID']],
-      'tickets' => ['table' => 'jet_cct_tickets', 'label' => 'Casos', 'description' => 'Casos administrativos y solicitudes relacionadas.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
-      'contratos_arrendamiento' => ['table' => 'jet_cct_contratos_arrendamiento', 'label' => 'Contratos de arrendamiento', 'description' => 'Contratos vinculados al inmueble.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
-      'contratos_mandato' => ['table' => 'jet_cct_contrato_mandato', 'label' => 'Contratos de administracion', 'description' => 'Mandatos o administracion del inmueble.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
-      'cierres' => ['table' => 'jet_cct_cierres', 'label' => 'Cierres', 'description' => 'Cierres comerciales o documentales.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
-      'revisiones_servicios' => ['table' => 'jet_cct_revisiones_servicios', 'label' => 'Servicios publicos', 'description' => 'Revisiones de servicios publicos registradas.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
-      'revision_preventiva' => ['table' => 'jet_cct_revision_preventiva', 'label' => 'Revisiones preventivas', 'description' => 'Inspecciones preventivas y hallazgos.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'fecha_revision', 'cct_created', '_ID']],
-      'revision_correctiva' => ['table' => 'jet_cct_revision_correctiva', 'label' => 'Revisiones correctivas', 'description' => 'Revisiones por danos o reparaciones.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
-      'cotizaciones_mantenimiento' => ['table' => 'jet_cct_cotizacion_mantenimiento', 'label' => 'Cotizaciones de mantenimiento', 'description' => 'Cotizaciones y presupuestos de reparacion.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'fecha_envio', 'cct_created', '_ID']],
-      'estudios_aseguradoras' => ['table' => 'jet_cct_estudios_aseguradoras', 'label' => 'Estudios de aseguradora', 'description' => 'Solicitudes y respuestas de aseguradoras.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
-      'actualizaciones' => ['table' => 'jet_cct_actualizaciones', 'label' => 'Actualizaciones', 'description' => 'Cambios de informacion del inmueble.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
+      'tickets' => ['table' => 'jet_cct_tickets', 'label' => 'Casos', 'description' => 'Casos administrativos y solicitudes relacionadas.', 'contract_columns' => ['contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
+      'contratos_arrendamiento' => ['table' => 'jet_cct_contratos_arrendamiento', 'label' => 'Contratos de arrendamiento', 'description' => 'Contratos vinculados al inmueble.', 'contract_columns' => ['contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
+      'contratos_mandato' => ['table' => 'jet_cct_contrato_mandato', 'label' => 'Contratos de administracion', 'description' => 'Mandatos o administracion del inmueble.', 'contract_columns' => ['contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
+      'cierres' => ['table' => 'jet_cct_cierres', 'label' => 'Cierres', 'description' => 'Cierres comerciales o documentales.', 'contract_columns' => ['contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
+      'revisiones_servicios' => ['table' => 'jet_cct_revisiones_servicios', 'label' => 'Servicios publicos', 'description' => 'Revisiones de servicios publicos registradas.', 'contract_columns' => ['contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
+      'revision_preventiva' => ['table' => 'jet_cct_revision_preventiva', 'label' => 'Revisiones preventivas', 'description' => 'Inspecciones preventivas y hallazgos.', 'contract_columns' => ['contrato'], 'order' => ['fecha', 'fecha_revision', 'cct_created', '_ID']],
+      'revision_correctiva' => ['table' => 'jet_cct_revision_correctiva', 'label' => 'Revisiones correctivas', 'description' => 'Revisiones por danos o reparaciones.', 'contract_columns' => ['contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
+      'cotizaciones_mantenimiento' => ['table' => 'jet_cct_cotizacion_mantenimiento', 'label' => 'Cotizaciones de mantenimiento', 'description' => 'Cotizaciones y presupuestos de reparacion.', 'contract_columns' => ['contrato'], 'order' => ['fecha', 'fecha_envio', 'cct_created', '_ID']],
+      'estudios_aseguradoras' => ['table' => 'jet_cct_estudios_aseguradoras', 'label' => 'Estudios de aseguradora', 'description' => 'Solicitudes y respuestas de aseguradoras.', 'contract_columns' => ['contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
+      'actualizaciones' => ['table' => 'jet_cct_actualizaciones', 'label' => 'Actualizaciones', 'description' => 'Cambios de informacion del inmueble.', 'contract_columns' => ['contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
       'llamadas' => ['table' => 'jet_cct_cct_llamadas', 'label' => 'Llamadas o interesados', 'description' => 'Contactos e interesados relacionados.', 'order' => ['fecha', 'cct_created', '_ID']],
-      'recaptaciones' => ['table' => 'jet_cct_recaptaciones', 'label' => 'Recaptaciones', 'description' => 'Recaptacion o reactivacion comercial.', 'contract_columns' => ['contrato', 'id_contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
+      'recaptaciones' => ['table' => 'jet_cct_recaptaciones', 'label' => 'Recaptaciones', 'description' => 'Recaptacion o reactivacion comercial.', 'contract_columns' => ['contrato'], 'order' => ['fecha', 'cct_created', '_ID']],
     ];
   }
 
@@ -366,8 +366,14 @@ trait HandlesPropertyHistoryActions
       if ($contractTokens === [] || $column === '' || !$this->column_exists($table, $column)) {
         continue;
       }
-      $where[] = "CAST(TRIM(COALESCE(`{$column}`, '')) AS CHAR) IN (" . implode(',', array_fill(0, count($contractTokens), '?')) . ")";
+      // id_contrato es el número interno del contrato, no el que se busca: unirlos trae casos de otros inmuebles. Y lo que dice
+      // ser de otro inmueble no entra aunque repita el número del contrato.
+      $contractWhere = "CAST(TRIM(COALESCE(`{$column}`, '')) AS CHAR) IN (" . implode(',', array_fill(0, count($contractTokens), '?')) . ")";
       array_push($args, ...$contractTokens);
+      if ($own !== null && $this->column_exists($table, 'id_inmueble')) {
+        $contractWhere .= " AND CAST(TRIM(COALESCE(`id_inmueble`, '')) AS CHAR) IN ('', '0')";
+      }
+      $where[] = "({$contractWhere})";
     }
     if ($where === []) {
       return [];
