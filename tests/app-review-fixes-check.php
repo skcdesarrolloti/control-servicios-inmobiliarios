@@ -76,6 +76,28 @@ $check(!$session(8) && $_SESSION === ['otra' => 1], 'un funcionario desactivado 
 $pdo->exec('DROP TABLE wp_jet_cct_funcionarios');
 $check($session(8), 'una falla de la base de datos no saca a nadie');
 
+// Carta de aumento: exige fecha fin y probabilidad registrada para esa misma fecha.
+$pdo->sqliteCreateFunction('DATABASE', static fn(): string => 'main');
+$rentDb = new SCM\Core\Database($pdo);
+$pdo->exec('CREATE TABLE wp_scm_contract_renewal (contract_id INTEGER, end_ts INTEGER, probability REAL)');
+$pdo->exec('INSERT INTO wp_scm_contract_renewal VALUES (1, 1800000000, 0), (2, 1700000000, 80), (3, 1800000000, NULL)');
+$pdo->exec("CREATE TABLE wp_jet_cct_contratos_arrendamiento (_ID INTEGER, estado TEXT, fin_contrato TEXT)");
+$pdo->exec("INSERT INTO wp_jet_cct_contratos_arrendamiento VALUES (1,'Entregado','1800000000'),(2,'Entregado','1800000000'),(3,'Entregado','1800000000'),(4,'Entregado','')");
+$rent = new SCM\Modules\RentIncrease\RentIncreaseService($rentDb);
+$pdo->exec("ATTACH ':memory:' AS information_schema");
+$pdo->exec('CREATE TABLE information_schema.TABLES (TABLE_SCHEMA TEXT, TABLE_NAME TEXT)');
+$pdo->exec("INSERT INTO information_schema.TABLES VALUES ('main', 'wp_scm_contract_renewal'), ('main', 'wp_jet_cct_contratos_arrendamiento')");
+$contracts = $rentDb->getResults('SELECT * FROM wp_jet_cct_contratos_arrendamiento');
+$probability = ['la probabilidad de renovación'];
+$check($rent->missingRenewalData($contracts) === [1 => [], 2 => $probability, 3 => $probability, 4 => ['la fecha fin', ...$probability]], 'la carta pide fecha fin y probabilidad de esa fecha; 0 % es válido');
+foreach ([3 => 'falta la probabilidad de renovación', 4 => 'falta la fecha fin y la probabilidad'] as $id => $expected) {
+  $error = '';
+  try { $rent->createLetter(['type' => 'canon', 'contract_id' => $id, 'fecha' => date('Y-m-d'), 'canon' => '1000000']); } catch (DomainException $exception) { $error = $exception->getMessage(); }
+  $check(str_contains($error, $expected), 'el servidor bloquea la carta: ' . $expected);
+}
+$table = (new SCM\Modules\RentIncrease\RentIncreaseView())->renderTable([['_ID' => 3, 'contrato' => 'C3', 'fin_contrato' => '1800000000', '_missing_renewal' => $probability], ['_ID' => 1, 'contrato' => 'C1', '_missing_renewal' => []]], 'contracts');
+$check(substr_count($table, 'data-missing="la probabilidad de renovación"') === 2 && str_contains($table, 'data-end-month="2027-01"') && substr_count($table, 'Falta la probabilidad') === 1, 'la lista muestra qué falta y solo bloquea ese contrato');
+
 $source = static fn(string $file): string => (string) file_get_contents(dirname(__DIR__) . '/src/App/Concerns/' . $file);
 $check(preg_match("/reset_imports'\\) \\{\\s+if \\(!\\\$this->canManageDashboardPermissions/", $source('HandlesCollectionManagement.php')) === 1, 'solo un administrador limpia las pruebas de la 1380');
 foreach (['HandlesCollectionManagement.php' => ['ajax_handler_collection_portfolio_pdf', 'collection_action'], 'HandlesAdministrativeNotifications.php' => ['ajax_handler_admin_notifications_collection', 'collection_action'], 'HandlesPublicPqrActions.php' => ['ajax_handler_asignar_pqr_publico', 'case_transfer']] as $file => [$handler, $action]) {

@@ -119,6 +119,9 @@ final class RentIncreaseView
       $html .= '<td class="' . $td . '"><div class="!sp-flex !sp-flex-wrap !sp-gap-2">';
       if ($scope === 'contracts') {
         $html .= $this->actionButton('canon', $row) . $this->actionButton('administracion', $row);
+        if (!empty($row['_missing_renewal'])) {
+          $html .= '<span class="!sp-block !sp-w-full !sp-text-[9px] !sp-font-semibold !sp-text-amber-900">Falta ' . esc_html(implode(' y ', (array) $row['_missing_renewal'])) . '</span>';
+        }
       } else {
         $field = $scope === 'canon' ? 'carta_aumento_canon' : 'carta_aumento_admin';
         $url = trim((string) ($row[$field] ?? ''));
@@ -146,6 +149,13 @@ final class RentIncreaseView
       'canon' => (string) ($row['valor_canon'] ?? ''),
       'administration' => (string) ($row['valor_administracion'] ?? ''),
     ];
+    $missing = (array) ($row['_missing_renewal'] ?? []);
+    if ($missing !== []) {
+      $end = $row['fin_contrato'] ?? '';
+      $endTs = is_numeric($end) ? (int) ((float) $end > 9999999999 ? (float) $end / 1000 : $end) : (int) strtotime((string) $end);
+      $attrs['missing'] = implode(' y ', $missing);
+      $attrs['end-month'] = $endTs > 0 ? date('Y-m', $endTs) : '';
+    }
     $htmlAttrs = '';
     foreach ($attrs as $key => $value) {
       $htmlAttrs .= ' data-' . $key . '="' . esc_attr($value) . '"';

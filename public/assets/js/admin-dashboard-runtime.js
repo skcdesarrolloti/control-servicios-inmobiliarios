@@ -18878,10 +18878,18 @@
       var now = new Date();
       var currentYear = now.getFullYear();
       var currentMonth = now.getMonth() + 1;
+      // Un enlace (p. ej. desde Cartas de aumento) puede abrir otro año y mes.
+      var requested = new URL(window.location.href).searchParams;
+      var firstYear = currentYear - 1;
+      var requestedYear = Number(requested.get('ending_year')), requestedMonth = Number(requested.get('ending_month'));
+      if (requestedYear >= 2000 && requestedYear <= currentYear + 5 && requestedMonth >= 1 && requestedMonth <= 12) {
+        firstYear = Math.min(firstYear, requestedYear);
+        currentMonth = requestedMonth;
+      } else requestedYear = currentYear;
       if (yearSelect && !yearSelect.options.length) {
         var years = [];
-        for (var year = currentYear - 1; year <= currentYear + 5; year += 1) {
-          years.push('<option value="' + escHtml(year) + '"' + (year === currentYear ? " selected" : "") + '>' + escHtml(year) + "</option>");
+        for (var year = firstYear; year <= currentYear + 5; year += 1) {
+          years.push('<option value="' + escHtml(year) + '"' + (year === requestedYear ? " selected" : "") + '>' + escHtml(year) + "</option>");
         }
         yearSelect.innerHTML = years.join("");
       }
@@ -22326,7 +22334,30 @@
         syncCanon();
       }
 
+      // Sin fecha fin o probabilidad de renovación no hay carta: se dice qué falta y dónde diligenciarlo.
+      function showRentIncreaseMissing(button) {
+        var missing = button.getAttribute("data-missing") || "";
+        var month = button.getAttribute("data-end-month") || "";
+        var message = "Falta " + missing + " del contrato #" + (button.getAttribute("data-contract-code") || "") + ".";
+        if (!window.Swal) { showToast("error", message); return; }
+        var url = new URL(window.location.href.split("#")[0]);
+        url.search = month
+          ? "?tab=contracts_ending&ending_year=" + Number(month.slice(0, 4)) + "&ending_month=" + Number(month.slice(5, 7))
+          : "?tab=herramienta_fechas_fin";
+        Swal.fire({
+          icon: "warning",
+          title: "Carta de aumento bloqueada",
+          html: "<p>" + escHtml(message) + "</p><p>" + (month
+            ? "Regístrala en <b>Contratos por terminar</b>, en " + escHtml(contractsEndingMonthName(Number(month.slice(5, 7)))) + " de " + escHtml(month.slice(0, 4)) + ", y vuelve a generar la carta."
+            : "Primero pon la fecha fin en <b>Herramientas › Actualizar fechas fin</b> y luego la probabilidad en <b>Contratos por terminar</b>.") + "</p>",
+          showCancelButton: true,
+          confirmButtonText: month ? "Ir a Contratos por terminar" : "Ir a Actualizar fechas fin",
+          cancelButtonText: "Cerrar",
+        }).then(function (result) { if (result.isConfirmed) window.location.assign(url.toString()); });
+      }
+
       function openRentIncreaseModal(button) {
+        if (button && button.getAttribute("data-missing")) { showRentIncreaseMissing(button); return; }
         var modal = wrap.querySelector("[data-rent-increase-modal]");
         var body = wrap.querySelector("[data-rent-increase-form-wrap]");
         var title = wrap.querySelector("[data-rent-increase-modal-title]");

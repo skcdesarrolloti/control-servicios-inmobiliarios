@@ -6,6 +6,7 @@ namespace SCM\Modules\RentIncrease;
 
 use SCM\Core\Auth;
 use SCM\Core\Database;
+use SCM\Modules\Contracts\ContractRenewalService;
 use SCM\Support\EmailQueue;
 use SCM\Support\EmailTemplate;
 use SCM\Support\InternalNotificationRecipients;
@@ -27,7 +28,44 @@ final class RentIncreaseService
   /** @param array<string,mixed> $filters @return array{rows:array<int,array<string,mixed>>,total:int,page:int,per_page:int,total_pages:int} */
   public function activeContracts(array $filters): array
   {
-    return $this->contracts($filters, 'contracts');
+    $payload = $this->contracts($filters, 'contracts');
+    $missing = $this->missingRenewalData($payload['rows']);
+    foreach ($payload['rows'] as &$row) {
+      $row['_missing_renewal'] = $missing[(int) ($row['_ID'] ?? 0)] ?? [];
+    }
+    unset($row);
+    return $payload;
+  }
+
+  /**
+   * Qué falta en Contratos por terminar para poder generar la carta: la fecha fin y la probabilidad de renovación
+   * registrada para esa misma fecha fin (si la fecha cambia, la probabilidad se vuelve a registrar; 0 % es válido).
+   * @param array<int,array<string,mixed>> $contracts
+   * @return array<int,list<string>> por _ID; lista vacía si está completo
+   */
+  public function missingRenewalData(array $contracts): array
+  {
+    $ends = [];
+    foreach ($contracts as $contract) {
+      $value = trim((string) ($contract['fin_contrato'] ?? ''));
+      $end = is_numeric($value) ? (int) ((float) $value > 9999999999 ? (float) $value / 1000 : $value) : (int) strtotime($value);
+      $ends[(int) ($contract['_ID'] ?? 0)] = max(0, $end);
+    }
+    $registered = [];
+    $table = (new ContractRenewalService($this->db))->table();
+    if ($ends !== [] && $this->schema->tableExists($table)) {
+      $marks = implode(',', array_fill(0, count($ends), '?'));
+      foreach ($this->db->getResults("SELECT contract_id, end_ts FROM `{$table}` WHERE probability IS NOT NULL AND contract_id IN ({$marks})", array_keys($ends)) as $row) {
+        $registered[(int) $row['contract_id']] = (int) $row['end_ts'];
+      }
+    }
+    $missing = [];
+    foreach ($ends as $id => $end) {
+      $missing[$id] = $end <= 0
+        ? ['la fecha fin', 'la probabilidad de renovación']
+        : (($registered[$id] ?? 0) === $end ? [] : ['la probabilidad de renovación']);
+    }
+    return $missing;
   }
 
   /** @param array<string,mixed> $filters @return array{rows:array<int,array<string,mixed>>,total:int,page:int,per_page:int,total_pages:int} */
@@ -51,6 +89,10 @@ final class RentIncreaseService
     }
     if (strtolower(trim((string) ($contract['estado'] ?? ''))) !== 'entregado') {
       throw new \RuntimeException('Solo se pueden crear cartas para contratos activos/entregados.');
+    }
+    $missing = $this->missingRenewalData([$contract])[$contractId] ?? [];
+    if ($missing !== []) {
+      throw new \DomainException('No se puede crear la carta de aumento: falta ' . implode(' y ', $missing) . ' en Contratos por terminar. Diligencia esa información e inténtalo de nuevo.');
     }
 
     $fechaTs = $this->parseDate((string) ($input['fecha'] ?? date('Y-m-d')));
