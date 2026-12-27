@@ -1,0 +1,8 @@
+# Solo la carpeta public/ se sirve por web. Lo demás (código, storage, registros, configuración) queda cerrado,
+# también cuando el proyecto vive dentro de public_html y no apunta a public/ como raíz del sitio.
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(?!public(?:/|$)). - [F,L]
+</IfModule>

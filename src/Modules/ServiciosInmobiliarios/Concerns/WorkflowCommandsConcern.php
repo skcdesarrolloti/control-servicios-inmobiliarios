@@ -38,6 +38,13 @@ trait WorkflowCommandsConcern
     if (!is_array($ticket)) {
       return ['ok' => '0', 'message' => 'Caso no encontrado.'];
     }
+    // La respuesta de la cotización se revisa antes de guardar y avisar: si no procede, no queda el seguimiento a medias.
+    if ($this->shouldSaveCotizacionResponse($estadoCotizacion)) {
+      $quotes = $this->cotizacionesForResponse($ticketPk, $estadoCotizacion, $financiacionCotizacion, 0, $financingTerm);
+      if ($quotes['ok'] !== '1') {
+        return ['ok' => '0', 'message' => $quotes['message']];
+      }
+    }
 
     $nowTs    = time();
     $nowMysql = date('Y-m-d H:i:s', $nowTs);
@@ -174,6 +181,12 @@ trait WorkflowCommandsConcern
     $ticket = $this->db->getRow("SELECT * FROM `{$ticketsTable}` WHERE `_ID` = ? LIMIT 1", [$ticketPk]);
     if (!is_array($ticket)) {
       return ['ok' => '0', 'message' => 'Caso no encontrado.'];
+    }
+    if ($this->shouldSaveCotizacionResponse($estadoCotizacion)) {
+      $quotes = $this->cotizacionesForResponse($ticketPk, $estadoCotizacion, $financiacionCotizacion, $targetCotizacionId, $financingTerm);
+      if ($quotes['ok'] !== '1') {
+        return ['ok' => '0', 'message' => $quotes['message']];
+      }
     }
 
     $nowTs = time();
@@ -1108,6 +1121,62 @@ trait WorkflowCommandsConcern
     return $this->db->insert($seguimientoTable, $payload);
   }
 
+  /**
+   * Cotizaciones del caso que se pueden responder ahora, o el motivo por el que no.
+   * @return array{ok:string,message:string,ticket:array<string,mixed>,ids:list<string>}
+   */
+  private function cotizacionesForResponse(int $ticketPk, string $estado, string $financiacion, int $targetCotizacionId, int $financingTerm): array
+  {
+    $fail = static fn(string $message): array => ['ok' => '0', 'message' => $message, 'ticket' => [], 'ids' => []];
+    $ticketsTable = $this->db->table('jet_cct_tickets');
+    $cotTable = $this->db->table('jet_cct_cotizacion_mantenimiento');
+    if ($ticketPk <= 0 || !$this->schema->tableExists($ticketsTable) || !$this->schema->tableExists($cotTable)) {
+      return $fail('No se pudo preparar la respuesta de cotizacion.');
+    }
+    $ticket = $this->db->getRow("SELECT * FROM `{$ticketsTable}` WHERE `_ID` = ? LIMIT 1", [$ticketPk]);
+    if (!is_array($ticket)) {
+      return $fail('Caso no encontrado.');
+    }
+    $cotIds = $this->splitIds((string)($ticket['id_cotizacion_mantenimiento'] ?? ''));
+    if (empty($cotIds)) {
+      return $fail('Este caso no tiene cotizacion asociada.');
+    }
+    if ($targetCotizacionId > 0) {
+      $target = (string) $targetCotizacionId;
+      if (!in_array($target, $cotIds, true)) {
+        $targetCotizacion = $this->fetchCotizacion($cotTable, $target);
+        if (!is_array($targetCotizacion) || !$this->cotizacionBelongsToTicket($ticket, $targetCotizacion, $ticketPk, $targetCotizacionId)) {
+          return $fail('La cotizacion seleccionada no pertenece a este caso.');
+        }
+      }
+      $cotIds = [$target];
+    }
+    $pendingCotIds = [];
+    foreach ($cotIds as $cotId) {
+      $cotizacionActual = $this->fetchCotizacion($cotTable, (string) $cotId);
+      if (!is_array($cotizacionActual)) {
+        continue;
+      }
+      $estadoActual = strtolower(trim((string) ($cotizacionActual['estado'] ?? $cotizacionActual['estado_respuesta_cotizacion_mantenimiento'] ?? '')));
+      if (in_array($estadoActual, ['', 'esperando respuesta'], true)) {
+        $pendingCotIds[] = (string) $cotId;
+      }
+    }
+    if (empty($pendingCotIds)) {
+      return $fail('Solo se puede cambiar una cotizacion sin estado o en Esperando respuesta.');
+    }
+    $cotIds = $pendingCotIds;
+    // Con financiación "Sí" se elige a cuántos meses (hasta el máximo del propietario).
+    if ($estado === 'Aprobada' && strtolower(trim($financiacion)) === 'si') {
+      try {
+        (new \SCM\Modules\OwnerCredits\OwnerCreditService($this->db, null, $this->schema))->assertQuoteTerm((int) $cotIds[0], $financingTerm);
+      } catch (\DomainException $error) {
+        return $fail($error->getMessage());
+      }
+    }
+    return ['ok' => '1', 'message' => '', 'ticket' => $ticket, 'ids' => $cotIds];
+  }
+
   private function shouldSaveCotizacionResponse(string $estadoCotizacion): bool
   {
     return in_array(trim($estadoCotizacion), ['Aprobada', 'Desaprobada'], true);
@@ -1160,52 +1229,14 @@ trait WorkflowCommandsConcern
    */
   public function saveCotizacionResponse(int $ticketPk, string $estado, string $observacion, string $motivo, string $financiacion, array $notifyTargets = [], int $targetCotizacionId = 0, bool $writeTicketHistory = true, int $financingTerm = 0): array
   {
+    $quotes = $this->cotizacionesForResponse($ticketPk, $estado, $financiacion, $targetCotizacionId, $financingTerm);
+    if ($quotes['ok'] !== '1') {
+      return ['ok' => '0', 'message' => $quotes['message']];
+    }
     $ticketsTable = $this->db->table('jet_cct_tickets');
     $cotTable = $this->db->table('jet_cct_cotizacion_mantenimiento');
-    if ($ticketPk <= 0 || !$this->schema->tableExists($ticketsTable) || !$this->schema->tableExists($cotTable)) {
-      return ['ok' => '0', 'message' => 'No se pudo preparar la respuesta de cotizacion.'];
-    }
-    $ticket = $this->db->getRow("SELECT * FROM `{$ticketsTable}` WHERE `_ID` = ? LIMIT 1", [$ticketPk]);
-    if (!is_array($ticket)) {
-      return ['ok' => '0', 'message' => 'Caso no encontrado.'];
-    }
-    $cotIds = $this->splitIds((string)($ticket['id_cotizacion_mantenimiento'] ?? ''));
-    if (empty($cotIds)) {
-      return ['ok' => '0', 'message' => 'Este caso no tiene cotizacion asociada.'];
-    }
-    if ($targetCotizacionId > 0) {
-      $target = (string) $targetCotizacionId;
-      if (!in_array($target, $cotIds, true)) {
-        $targetCotizacion = $this->fetchCotizacion($cotTable, $target);
-        if (!is_array($targetCotizacion) || !$this->cotizacionBelongsToTicket($ticket, $targetCotizacion, $ticketPk, $targetCotizacionId)) {
-          return ['ok' => '0', 'message' => 'La cotizacion seleccionada no pertenece a este caso.'];
-        }
-      }
-      $cotIds = [$target];
-    }
-    $pendingCotIds = [];
-    foreach ($cotIds as $cotId) {
-      $cotizacionActual = $this->fetchCotizacion($cotTable, (string) $cotId);
-      if (!is_array($cotizacionActual)) {
-        continue;
-      }
-      $estadoActual = strtolower(trim((string) ($cotizacionActual['estado'] ?? $cotizacionActual['estado_respuesta_cotizacion_mantenimiento'] ?? '')));
-      if (in_array($estadoActual, ['', 'esperando respuesta'], true)) {
-        $pendingCotIds[] = (string) $cotId;
-      }
-    }
-    if (empty($pendingCotIds)) {
-      return ['ok' => '0', 'message' => 'Solo se puede cambiar una cotizacion sin estado o en Esperando respuesta.'];
-    }
-    $cotIds = $pendingCotIds;
-    // Con financiación "Sí" se elige a cuántos meses (hasta el máximo del propietario).
-    if ($estado === 'Aprobada' && strtolower(trim($financiacion)) === 'si') {
-      try {
-        (new \SCM\Modules\OwnerCredits\OwnerCreditService($this->db, null, $this->schema))->assertQuoteTerm((int) $cotIds[0], $financingTerm);
-      } catch (\DomainException $error) {
-        return ['ok' => '0', 'message' => $error->getMessage()];
-      }
-    }
+    $ticket = $quotes['ticket'];
+    $cotIds = $quotes['ids'];
 
     $nowTs = time();
     $nowMysql = date('Y-m-d H:i:s', $nowTs);

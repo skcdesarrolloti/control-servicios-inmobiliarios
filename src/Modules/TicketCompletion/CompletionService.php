@@ -1437,6 +1437,7 @@ final class CompletionService
           ? 'Solo un cargo administrativo puede eliminar actas pendientes. También puedes archivarla para sacarla de pendientes sin borrarla.'
           : 'Solo se pueden eliminar actas archivadas o anuladas. Las actas firmadas se conservan como soporte de cierre y cobro.');
       }
+      $payload = [];
       try {
         $payload = $this->payload($act);
         foreach ($payload['items'] ?? [] as $item) {
@@ -1480,6 +1481,10 @@ final class CompletionService
           'estado_acta_cotizacion_mantenimiento' => $previousActIds !== '' ? ($ticket['estado_acta_cotizacion_mantenimiento'] ?? 'Si') : 'No',
           'final_trabajo' => '',
         ] + $this->previousExecutorUpdate($payload);
+        // Contenido ilegible: no se sabe el estado anterior, así que el administrativo se deja como está.
+        if ($payload === []) {
+          unset($ticketUpdate['estado_administrativo']);
+        }
         $this->repo->updateTicket((int) $ticket['_ID'], $ticketUpdate);
         $this->repo->audit((int) $ticket['_ID'], 'Acta #' . $id . ' eliminada permanentemente por cargo administrativo. El caso volvió al estado anterior; se retiraron los soportes internos asociados y no queda cobro de esta acta.', $actor['name'], $actor['employee_id']);
       } else {

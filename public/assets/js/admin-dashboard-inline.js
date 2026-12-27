@@ -20,6 +20,13 @@
             busyTarget.setAttribute('aria-busy', isLoading ? 'true' : 'false');
           }
 
+          function notifyInlineLoadError(err) {
+            console.error('SCM error:', err);
+            var core = window.SCMAdminCore || {};
+            if (typeof core.scmNotify !== 'function') return;
+            core.scmNotify('error', err && err.name === 'Error' && err.message ? err.message : 'No se pudo cargar la información. Revisa la conexión e intenta de nuevo.');
+          }
+
           function setup(prefix, action, tableId, kpisId) {
             var form = document.getElementById(prefix + 'form');
             if (!form) return;
@@ -49,7 +56,7 @@
                   return r.json();
                 })
                 .then(function(json) {
-                  if (!json || !json.success) return;
+                  if (!json || !json.success) throw new Error((json && json.data && json.data.message) || 'No se pudo cargar la información.');
                   var d = json.data || {};
                   var t = document.getElementById(tableId);
                   var k = document.getElementById(kpisId);
@@ -80,6 +87,7 @@
                   }
                   if (pendingPanel) pendingPanel.setAttribute('data-scm-loaded', '1');
                 })
+                .catch(notifyInlineLoadError)
                 .finally(function() {
                   if (spinner) spinner.classList.remove('active');
                   if (pendingPanel) pendingPanel.setAttribute('data-scm-loading', '0');
@@ -345,7 +353,7 @@
                   return r.json();
                 })
                 .then(function(json) {
-                  if (!json || !json.success) return;
+                  if (!json || !json.success) throw new Error((json && json.data && json.data.message) || 'No se pudieron cargar los reportes.');
                   var data = json.data || {};
                   var table = document.getElementById('sra_table');
                   var count = document.getElementById('sra-kpi-count');
@@ -354,6 +362,7 @@
                   var activityPanel = sraPanel.closest('.scm-admin-activity-panel');
                   if (activityPanel) activityPanel.setAttribute('data-scm-loaded', '1');
                 })
+                .catch(notifyInlineLoadError)
                 .finally(function() {
                   if (sraSpinner) sraSpinner.classList.remove('active');
                   setInlineListLoading(sraPanel, false);

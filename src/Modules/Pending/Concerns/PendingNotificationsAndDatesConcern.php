@@ -39,7 +39,7 @@ trait PendingNotificationsAndDatesConcern
     $descripcion = trim(html_entity_decode(strip_tags((string) ($ticketPayload['descripcion'] ?? '')), ENT_QUOTES, 'UTF-8'));
     if ($descripcion !== '') {
       $content .= '<div style="margin:14px 0 0;padding:14px 16px;border:1px solid #334155;background:#1f2937;border-radius:10px;">';
-      $content .= '<p style="margin:0 0 6px;color:#f8fafc;font-weight:700;">Descripcion</p>';
+      $content .= '<p style="margin:0 0 6px;color:#f8fafc;font-weight:700;">Descripción</p>';
       $content .= '<p style="margin:0;color:#cbd5e1;line-height:1.55;">' . nl2br(EmailTemplate::e($descripcion)) . '</p>';
       $content .= '</div>';
     }

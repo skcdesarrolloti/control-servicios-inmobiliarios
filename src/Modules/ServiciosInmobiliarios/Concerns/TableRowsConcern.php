@@ -158,7 +158,7 @@ trait TableRowsConcern
 
       $caseSource = '';
       if ($descripcionRaw !== '') {
-        $caseSource .= '<div class="scm-case-description"><strong>Descripci&oacute;n del caso:</strong><div class="scm-case-description-content">' . $descripcionRaw . '</div></div>';
+        $caseSource .= '<div class="scm-case-description"><strong>Descripci&oacute;n del caso:</strong><div class="scm-case-description-content">' . wp_kses_post($descripcionRaw) . '</div></div>';
       }
       if ($isPreventivaTicket && !$tienePrev) {
         $caseSource .= $this->renderPreventivaNoAccessSummary($preventivaNoAccessCount);

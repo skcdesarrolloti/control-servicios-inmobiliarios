@@ -75,7 +75,7 @@ final class PublicTicketPortalView
         <section class="hero">
           <div class="hero-copy">
             <span class="hero-logo">
-              <img src="<?php echo \esc_url(\system_image('portal_logo_url', SCM_DEFAULT_PORTAL_LOGO_URL)); ?>" alt="Su Casa Inmobiliaria">
+              <img src="<?php echo \esc_url(\system_image('portal_logo_url', SCM_DEFAULT_PORTAL_LOGO_URL)); ?>" alt="SKC SuCasa Inmobiliaria">
             </span>
             <h1><?php echo esc_html($title); ?></h1>
             <p><?php echo esc_html($subtitle); ?></p>

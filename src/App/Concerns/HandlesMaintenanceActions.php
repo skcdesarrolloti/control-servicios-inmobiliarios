@@ -4391,7 +4391,7 @@ trait HandlesMaintenanceActions
     $ticketRef = trim((string) ($order['id_ticket'] ?? ''));
     $category = trim((string) ($order['categoria'] ?? 'mantenimiento'));
     $propertyRef = $this->maintenance_order_first([$order['id_inmueble'] ?? '', $order['inmueble'] ?? '']);
-    $detail = 'Se ha ' . ($estado === 'Aprobada' ? 'aprobado' : 'desaprobado') . ' la orden de ' . strtolower($category) . ($orderId !== '' ? ' #' . $orderId : '') . '.';
+    $detail = 'Se ha ' . match ($estado) { 'Aprobada' => 'aprobado', 'Esperando respuesta' => 'editado', default => 'desaprobado' } . ' la orden de ' . strtolower($category) . ($orderId !== '' ? ' #' . $orderId : '') . '.';
     if ($observacion !== '') {
       $detail .= ' Observacion: ' . $observacion;
     }

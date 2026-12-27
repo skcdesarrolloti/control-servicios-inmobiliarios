@@ -352,12 +352,12 @@ final class ClosingSheetWorkflow
         }
         if ($service['status'] !== 'Al dia') {
           // En mora el valor es lo adeudado, en pesos.
-          $digits = preg_replace('/\D+/', '', $service['value']) ?? '';
-          if ($digits === '' || (int) $digits <= 0) {
+          $owed = \SCM\Modules\ContractMovements\ContractMovementsReport::parseMoney(str_replace('-', '', $service['value']));
+          if ($owed <= 0) {
             $errors[] = $label . ': escribe el valor adeudado (mayor que 0) porque el resultado es "' . $service['status'] . '".';
             continue;
           }
-          $service['value'] = ltrim($digits, '0');
+          $service['value'] = (string) $owed;
         }
         $services[$key] = $service;
       }
@@ -459,7 +459,7 @@ final class ClosingSheetWorkflow
         'estado' => $state, 'fecha_repuesta' => (string) $now, 'id_aprobador' => $actor['employee_id'], 'aprobador' => $actor['name'],
         'observacion_respuesta' => $note, 'cct_modified' => $nowSql,
       ]);
-      $this->update('jet_cct_contrato_mandato', (int) ($closing['id_contrato'] ?? 0), ['estado_hoja_cierre' => $state, 'cct_modified' => $nowSql]);
+      $this->mirrorMandateState($closing, $state, $nowSql);
       $this->insert('jet_cct_historial_del_inmueble', $actor, $nowSql, [
         'id_inmueble' => (string) ($closing['id_inmueble'] ?? ''), 'id_inmueble_data' => (string) ($closing['id_inmueble_data'] ?? ''),
         'id_empleado' => $actor['employee_id'], 'funcionario' => $actor['name'], 'fecha' => (string) $now, 'tipo_reporte' => 'En cierre',
@@ -487,8 +487,22 @@ final class ClosingSheetWorkflow
       return '';
     }
     $this->update('jet_cct_cierres', (int) $closing['_ID'], ['estado' => self::STATUS_REVIEWED, 'cct_modified' => $nowSql]);
-    $this->update('jet_cct_contrato_mandato', (int) ($closing['id_contrato'] ?? 0), ['estado_hoja_cierre' => self::STATUS_REVIEWED, 'cct_modified' => $nowSql]);
+    $this->mirrorMandateState($closing, self::STATUS_REVIEWED, $nowSql);
     return $state;
+  }
+
+  /** El mandato refleja la hoja solo si es su hoja actual, o si no tiene ninguna (igual que al desistir). @param array<string,mixed> $closing */
+  private function mirrorMandateState(array $closing, string $state, string $nowSql): void
+  {
+    $mandateId = (int) ($closing['id_contrato'] ?? 0);
+    if ($mandateId <= 0) {
+      return;
+    }
+    $mandate = $this->db->getRow('SELECT * FROM `' . $this->db->table('jet_cct_contrato_mandato') . '` WHERE `_ID` = ? LIMIT 1', [$mandateId]);
+    $current = trim((string) ($mandate['id_hoja_cierre'] ?? ''));
+    if ($current === '' || $current === '0' || $current === (string) (int) $closing['_ID']) {
+      $this->update('jet_cct_contrato_mandato', $mandateId, ['estado_hoja_cierre' => $state, 'cct_modified' => $nowSql]);
+    }
   }
 
   // ---------------------------------------------------------------- avisos

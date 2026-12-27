@@ -112,6 +112,7 @@ trait HandlesLeaseContracts
     if (!LeaseContractCreationService::isUnassigned($contract)) {
       throw new \DomainException('Este contrato ya tiene número asignado.');
     }
+    LeaseContractCreationService::assertNotWithdrawn($contract);
     $service = new LeaseContractCreationService($this->db);
     return ['Crear contrato de arrendamiento', (new LeaseContractCreateView())->render($contract, $service->prefill($contract), $service->options())];
   }

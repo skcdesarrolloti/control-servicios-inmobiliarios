@@ -164,6 +164,11 @@ final class GuideApiController
         WHERE " . implode(' AND ', $where) . " ORDER BY `categoria` ASC, `_ID` ASC",
       $params
     );
+    // El artículo puede traer formato: se muestra limpio y se edita tal como está guardado.
+    foreach ($rows as &$row) {
+      $row['codigo_civil_html'] = wp_kses_post((string) ($row['codigo_civil'] ?? ''));
+    }
+    unset($row);
     JsonResponse::success(['rows' => $rows]);
   }
 

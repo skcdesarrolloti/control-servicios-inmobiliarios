@@ -183,7 +183,8 @@ trait TicketPersistenceConcern
       $this->db->insert($ticketsTable, $insertData);
       $ticketId = (int) $this->db->lastInsertId();
     } catch (\Throwable $e) {
-      return ['ok' => false, 'message' => 'Error insertando caso: ' . $e->getMessage()];
+      error_log('[public-ticket-create] ' . $e->getMessage());
+      return ['ok' => false, 'message' => 'No se pudo crear el caso. Intenta nuevamente en unos minutos.'];
     }
 
     if ($ticketId <= 0) {

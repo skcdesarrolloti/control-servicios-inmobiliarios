@@ -399,7 +399,7 @@ final class MetricsApiDocsView
           </dl>
           <p class="scm-apidoc-note"><?= $icon('lock') ?>El token lo entrega Desarrollo TI por un canal privado. No va en la URL ni en páginas públicas; cada aplicación tiene el suyo y se puede desactivar por separado.</p>
           <?php if ($activeTokens === 0): ?>
-            <p class="scm-apidoc-note is-warn"><?= $icon('warning') ?>Mientras no haya un token en <code>METRICS_API_TOKENS</code> (archivo <code>.env</code> del servidor), la API responde 503.</p>
+            <p class="scm-apidoc-note is-warn"><?= $icon('warning') ?><span>Mientras no haya un token en <code>METRICS_API_TOKENS</code> (archivo <code>.env</code> del servidor), la API responde 503.</span></p>
           <?php endif; ?>
         </article>
 

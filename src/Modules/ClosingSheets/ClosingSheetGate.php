@@ -46,11 +46,12 @@ final class ClosingSheetGate
       $out['can']['edit'] = $app->canUseClosingSheetAction('closing_sheet_edit');
       // Desistir solo con sesión del panel (los enlaces firmados son para revisar o responder).
       $out['can']['desist'] = $app->canUseClosingSheetAction('closing_sheet_desist');
-      if ($out['actor'] === null) {
-        try {
-          $out['actor'] = $workflow->actorByUser(Auth::userId());
-          $out['error'] = '';
-        } catch (\DomainException $error) {
+      // Con sesión, quien actúa es el funcionario de la sesión, aunque el enlace se lo haya reenviado otro.
+      try {
+        $out['actor'] = $workflow->actorByUser(Auth::userId());
+        $out['error'] = '';
+      } catch (\DomainException $error) {
+        if ($out['actor'] === null) {
           $out['error'] = $error->getMessage();
         }
       }

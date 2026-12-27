@@ -153,7 +153,66 @@ if (!function_exists('wp_kses_post')) {
     // Lista corta de etiquetas HTML permitidas en contenido tipo "post".
     $allowed = '<a><abbr><b><blockquote><br><code><dd><del><div><dl><dt><em><h1><h2><h3><h4><h5><h6><hr><i><img><li><ol><p><pre><q><s><span><strong><sub><sup><table><tbody><td><th><thead><tr><u><ul>';
     $content = preg_replace('@<(script|style)[^>]*?>.*?</\\1>@si', '', $content) ?? '';
-    return strip_tags($content, $allowed);
+    return scm_clean_html_attributes(strip_tags($content, $allowed));
+  }
+}
+
+if (!function_exists('scm_clean_html_attributes')) {
+  /**
+   * strip_tags deja pasar los atributos (onerror, javascript:…). Aquí cada etiqueta se escribe de nuevo solo con los
+   * atributos permitidos, y una etiqueta sin cerrar queda como texto.
+   */
+  function scm_clean_html_attributes(string $html): string
+  {
+    if (!str_contains($html, '<')) {
+      return $html;
+    }
+    $plain = ['class', 'title', 'alt', 'target', 'width', 'height', 'colspan', 'rowspan', 'align', 'valign', 'border', 'cellpadding', 'cellspacing', 'start', 'role', 'aria-hidden', 'aria-label'];
+    $clean = preg_replace_callback(
+      '~<(?:(/?)([a-z][a-z0-9]*+)((?:"[^"]*+"|\'[^\']*+\'|[^\'"<>])*+)>|(?=[a-z/!?]))~i',
+      static function (array $tag) use ($plain): string {
+        if (!isset($tag[2])) {
+          return '&lt;';
+        }
+        $name = strtolower($tag[2]);
+        if ($tag[1] === '/') {
+          return '</' . $name . '>';
+        }
+        $out = '';
+        $seen = [];
+        preg_match_all('~([a-z][a-z0-9_:-]*)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\']+))~i', $tag[3], $attributes, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
+        foreach ($attributes as $attribute) {
+          $key = strtolower((string) $attribute[1]);
+          $value = html_entity_decode((string) ($attribute[2] ?? $attribute[3] ?? $attribute[4] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+          if (isset($seen[$key])) {
+            continue;
+          }
+          if ($key === 'href' || $key === 'src') {
+            $value = trim(preg_replace('/[\x00-\x20\x7F]+/', $key === 'href' ? '' : ' ', $value) ?? '');
+            $scheme = strtolower((string) (preg_match('~^([^/?#]*?):~', preg_replace('/\s+/', '', $value) ?? '', $match) ? $match[1] : ''));
+            $allowed = $scheme === '' || in_array($scheme, $key === 'href' ? ['http', 'https', 'mailto', 'tel'] : ['http', 'https'], true)
+              || ($key === 'src' && preg_match('~^data:image/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$~i', $value) === 1);
+            if (!$allowed) {
+              continue;
+            }
+          } elseif ($key === 'style') {
+            if (preg_match('~url\s*\(|expression|javascript|@import|behavior|position|[\\\\<>]|/\*~i', $value) === 1) {
+              continue;
+            }
+          } elseif (!in_array($key, $plain, true)) {
+            continue;
+          }
+          $seen[$key] = true;
+          $out .= ' ' . $key . '="' . htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"';
+        }
+        if ($name === 'a' && isset($seen['target'])) {
+          $out .= ' rel="noopener noreferrer"';
+        }
+        return '<' . $name . $out . '>';
+      },
+      $html
+    );
+    return $clean ?? htmlspecialchars($html, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
   }
 }
 

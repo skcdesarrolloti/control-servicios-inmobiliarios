@@ -9633,8 +9633,10 @@
   display: none;
 }
 
+/* El valor en pesos ocupa dos columnas para verse completo */
 #scm-app .scm-cotizaciones-kpis .scm-kpi-money {
-  min-width: 190px;
+  grid-column: span 2;
+  min-width: 0;
 }
 
 #scm-app .scm-cotizaciones-list {

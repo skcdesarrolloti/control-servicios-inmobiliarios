@@ -45,6 +45,14 @@ final class PublicTicketsApiController
       JsonResponse::error('Verificación de seguridad fallida.', 403);
     }
 
+    // El portal público solo atiende estos perfiles, y siempre con el documento o NIT consultado.
+    if (!in_array(sanitize_key((string) ($input['actor'] ?? '')), ['propietario', 'arrendatario', 'copropiedad'], true)) {
+      JsonResponse::error('Tipo de perfil no disponible.', 400);
+    }
+    if (preg_match('/[\p{L}\p{N}]/u', sanitize_text_field((string) ($input['lookup_value'] ?? ''))) !== 1) {
+      JsonResponse::error('Escribe el documento o NIT para continuar.');
+    }
+
     try {
       if ($action === 'public_ticket_lookup') {
         $this->lookup($input);
@@ -103,7 +111,7 @@ final class PublicTicketsApiController
       'indicativo' => sanitize_text_field((string) ($input['indicativo'] ?? '+57')),
       'asunto' => sanitize_text_field((string) ($input['asunto'] ?? '')),
       'tema_ayuda' => sanitize_text_field((string) ($input['tema_ayuda'] ?? $input['tipo_pqrs'] ?? '')),
-      'descripcion' => sanitize_textarea_field((string) ($input['descripcion'] ?? '')),
+      'descripcion' => trim(strip_tags(sanitize_textarea_field((string) ($input['descripcion'] ?? '')))),
     ];
 
     $result = $this->service->createTicket(

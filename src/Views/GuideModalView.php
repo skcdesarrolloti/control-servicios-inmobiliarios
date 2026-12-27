@@ -289,16 +289,16 @@ final class GuideModalView
             </div>
             <div class="scm-go-field">
               <label>Estado</label>
-              <input type="text" id="scm-grt-est" class="scm-go-input">
+              <input type="text" id="scm-grt-est-m" class="scm-go-input">
             </div>
           </div>
           <div class="scm-go-field">
             <label>Situación</label>
-            <input type="text" id="scm-grt-sit" class="scm-go-input">
+            <input type="text" id="scm-grt-sit-m" class="scm-go-input">
           </div>
           <div class="scm-go-field">
             <label>Respuesta</label>
-            <textarea id="scm-grt-res" class="scm-go-textarea" rows="6"></textarea>
+            <textarea id="scm-grt-res-m" class="scm-go-textarea" rows="6"></textarea>
           </div>
         </div>
         <div class="scm-go-edit-footer">

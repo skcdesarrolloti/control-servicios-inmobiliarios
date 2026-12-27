@@ -2430,7 +2430,7 @@ final class SuCasaControlServiciosInmobiliarios
   public function render_seguimiento_form($ticketPk, bool $canSeguimiento, bool $hasCotizacion = false): string
   {
     $view = new \SCM\Views\SeguimientoFormView();
-    return $view->render((int) $ticketPk, $canSeguimiento, $hasCotizacion);
+    return $view->render((int) $ticketPk, $canSeguimiento, $hasCotizacion && $this->canUseDashboardAction('quote_respond'));
   }
 
   private function parse_params_generic(array $input, string $prefix): array

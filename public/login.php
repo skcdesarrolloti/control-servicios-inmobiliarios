@@ -45,6 +45,14 @@ $safeNext = static function (string $raw): string {
   if (in_array($path, ['hoja-cierre-ver.php', 'revision-servicios-cierre.php'], true)) {
     return isset($query['numero']) && $digits($query['numero']) ? $path . '?numero=' . (string) $query['numero'] : '';
   }
+  if ($path === 'documentos-contrato.php') {
+    $out = [];
+    foreach (['contrato', 'cierre'] as $key) {
+      if (isset($query[$key]) && $digits($query[$key])) { $out[$key] = (string) $query[$key]; }
+    }
+    if ($out !== [] && ($query['embed'] ?? '') === '1') { $out['embed'] = '1'; }
+    return $out !== [] ? 'documentos-contrato.php?' . http_build_query($out, '', '&', PHP_QUERY_RFC3986) : '';
+  }
   if ($path === 'hojas-cierre.php') {
     $state = (string) ($query['estado'] ?? '');
     return 'hojas-cierre.php' . (in_array($state, \SCM\Modules\ClosingSheets\ClosingSheetWorkflow::LIST_STATES, true) ? '?estado=' . rawurlencode($state) : '');

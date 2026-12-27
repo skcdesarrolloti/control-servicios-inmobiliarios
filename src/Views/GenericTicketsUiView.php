@@ -886,7 +886,7 @@ final class GenericTicketsUiView
           <div class="scm-field"><label for="<?php echo esc_attr($prefix); ?>barrio">Barrio</label><select class="select select-bordered select-sm scm-select" id="<?php echo esc_attr($prefix); ?>barrio" name="<?php echo esc_attr($prefix); ?>barrio">
               <option value="">Todos</option><?php foreach (($filterOptions['barrios'] ?? []) as $barrioOpt): ?><option value="<?php echo esc_attr((string) $barrioOpt); ?>" <?php selected((string) ($p['fBarrio'] ?? ''), (string) $barrioOpt); ?>><?php echo esc_html((string) $barrioOpt); ?></option><?php endforeach; ?>
             </select></div>
-          <?php if ($baseTabKey === 'entrega'): ?><div class="scm-field"><label for="<?php echo esc_attr($prefix); ?>aseguradora">Numero aseguradora</label><input class="input input-bordered input-sm scm-input" id="<?php echo esc_attr($prefix); ?>aseguradora" name="<?php echo esc_attr($prefix); ?>aseguradora" type="text" value="<?php echo esc_attr((string) ($p['fAseguradora'] ?? '')); ?>"></div><?php endif; ?>
+          <?php if ($baseTabKey === 'entrega'): ?><div class="scm-field"><label for="<?php echo esc_attr($prefix); ?>aseguradora">N&uacute;mero aseguradora</label><input class="input input-bordered input-sm scm-input" id="<?php echo esc_attr($prefix); ?>aseguradora" name="<?php echo esc_attr($prefix); ?>aseguradora" type="text" value="<?php echo esc_attr((string) ($p['fAseguradora'] ?? '')); ?>"></div><?php endif; ?>
           <?php if ($baseTabKey === 'entrega'): ?><div class="scm-field"><label for="<?php echo esc_attr($prefix); ?>consultor_entrega">Consultor de entrega</label><input class="input input-bordered input-sm scm-input" id="<?php echo esc_attr($prefix); ?>consultor_entrega" name="<?php echo esc_attr($prefix); ?>consultor_entrega" type="text" value="<?php echo esc_attr((string) ($p['fConsultorEntrega'] ?? '')); ?>"></div><?php endif; ?>
           <?php if (!$myCasesForm): ?><div class="scm-field"><label for="<?php echo esc_attr($prefix); ?>sort">Ordenar por</label><select class="select select-bordered select-sm scm-select scm-sort-select" id="<?php echo esc_attr($prefix); ?>sort" name="<?php echo esc_attr($prefix); ?>sort">
               <option value="created_desc" <?php selected((string) ($p['fSort'] ?? 'created_desc'), 'created_desc'); ?>>Fecha de creaci&oacute;n reciente</option>
@@ -914,7 +914,7 @@ final class GenericTicketsUiView
                 <option value="has" <?php selected(strtolower((string) ($p['fPerturbacion'] ?? '')), 'has'); ?>>Con perturbacion</option>
                 <option value="none" <?php selected(strtolower((string) ($p['fPerturbacion'] ?? '')), 'none'); ?>>Sin perturbacion</option>
               </select></div>
-            <div class="scm-field"><label for="<?php echo esc_attr($prefix); ?>cotizacion">Cotizacion</label><select class="select select-bordered select-sm scm-select" id="<?php echo esc_attr($prefix); ?>cotizacion" name="<?php echo esc_attr($prefix); ?>cotizacion">
+            <div class="scm-field"><label for="<?php echo esc_attr($prefix); ?>cotizacion">Cotizaci&oacute;n</label><select class="select select-bordered select-sm scm-select" id="<?php echo esc_attr($prefix); ?>cotizacion" name="<?php echo esc_attr($prefix); ?>cotizacion">
                 <option value="">Todas</option>
                 <option value="has" <?php selected((string) ($p['fCotizacion'] ?? ''), 'has'); ?>>Con cotizacion</option>
                 <option value="none" <?php selected((string) ($p['fCotizacion'] ?? ''), 'none'); ?>>Sin cotizacion</option>

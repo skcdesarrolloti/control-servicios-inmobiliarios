@@ -695,6 +695,9 @@ trait HandlesTicketWorkflowActions
     if ($observacion === '') {
       $this->jsonFail('La observacion es obligatoria.');
     }
+    if (in_array($estadoCotizacion, ['Aprobada', 'Desaprobada'], true) && !$this->canUseDashboardAction('quote_respond')) {
+      $this->jsonFail('No tienes permiso para responder cotizaciones.');
+    }
 
     $executorChange = $this->caseExecutorFromRequest($ticketPk);
 

@@ -371,7 +371,7 @@ final class GenericTicketsCardView
         . '<div class="flex items-center justify-between mb-2 pb-2 border-b border-slate-100">'
         . '<strong class="text-sm font-semibold text-slate-900 flex items-center gap-1.5"><span class="material-symbols-outlined text-slate-400 text-[18px]">subject</span><span>Descripción del Requerimiento</span></strong>'
         . '</div>'
-        . '<div class="scm-case-description-content p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-800 text-sm leading-relaxed font-normal">' . $descripcionRaw . '</div>'
+        . '<div class="scm-case-description-content p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-800 text-sm leading-relaxed font-normal">' . wp_kses_post($descripcionRaw) . '</div>'
         . '</div>';
     }
     if ($isPreventivaTicket && $idPrev === '') {

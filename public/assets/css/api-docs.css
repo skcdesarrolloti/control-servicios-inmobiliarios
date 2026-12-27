@@ -97,6 +97,7 @@
   color: #475569;
 }
 #scm-app .scm-apidoc-note .material-symbols-outlined { font-size: 18px; color: var(--cm-muted); }
+#scm-app .scm-apidoc-note code { white-space: nowrap; }
 #scm-app .scm-apidoc-note.is-warn { background: #fff7ed; color: #9a3412; }
 #scm-app .scm-apidoc-note.is-warn .material-symbols-outlined { color: #c2410c; }
 

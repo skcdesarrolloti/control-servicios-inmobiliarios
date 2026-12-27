@@ -30,6 +30,7 @@
   }
 
   function showCalendarNotificationResult(result) {
+    var showToast = scmNotify;
     result = result || {};
     var queued = Number(result.queued || 0);
     var skipped = Number(result.skipped || 0);
@@ -7545,6 +7546,13 @@
 
     function showToast(type, message, title) {
       return scmNotify(type, message, title);
+    }
+
+    // Sin red o con una respuesta dañada, el navegador da un texto técnico en inglés.
+    function loadErrorMessage(err) {
+      return err && err.name === "Error" && err.message
+        ? err.message
+        : "No se pudo cargar la información. Revisa la conexión e intenta de nuevo.";
     }
 
     var adminNotificationsPanelPromise = null;
@@ -19862,14 +19870,21 @@
       }
     }
 
+    var mantRequestSequence = 0;
+    var mantRequestKey = "";
+
     function doFetch(fd) {
       if (!form || !tbody || !ajaxUrl || !actionMant) {
         return Promise.resolve();
       }
       var mantPanel = root.querySelector("#scm-panel-mant");
-      if (mantPanel && mantPanel.getAttribute("data-scm-loading") === "1") {
+      // La misma búsqueda en curso no se repite; una distinta la reemplaza (solo se pinta la última).
+      var requestKey = new URLSearchParams(fd).toString();
+      if (mantPanel && mantPanel.getAttribute("data-scm-loading") === "1" && requestKey === mantRequestKey) {
         return Promise.resolve();
       }
+      mantRequestKey = requestKey;
+      var request = ++mantRequestSequence;
 
       fd.append("action", actionMant);
       fd.append("nonce", nonce);
@@ -19893,8 +19908,9 @@
           return r.json();
         })
         .then(function (json) {
+          if (request !== mantRequestSequence) return;
           if (!json || !json.success) {
-            return;
+            throw new Error((json && json.data && json.data.message) || "No se pudieron cargar los casos.");
           }
           var d = json.data || {};
           tbody.innerHTML = d.tbody || "";
@@ -19941,8 +19957,10 @@
         })
         .catch(function (err) {
           console.error("SCM error:", err);
+          if (request === mantRequestSequence) showToast("error", loadErrorMessage(err));
         })
         .finally(function () {
+          if (request !== mantRequestSequence) return;
           if (spinner) {
             spinner.classList.remove("active");
           }
@@ -20671,6 +20689,7 @@
       }
 
       function fetchTab(fd) {
+        var request = (tabCards.scmRequest = (tabCards.scmRequest || 0) + 1);
         var myTicketsRequest = tabKey === "mis_tickets" ? ++myTicketsRequestSequence : 0;
         fd.append("action", action);
         fd.append("nonce", nonce);
@@ -20691,9 +20710,10 @@
             return r.json();
           })
           .then(function (json) {
+            if (request !== tabCards.scmRequest) return;
             if (myTicketsRequest && myTicketsRequest !== myTicketsRequestSequence) return;
             if (!json || !json.success) {
-              return;
+              throw new Error((json && json.data && json.data.message) || "No se pudieron cargar los casos.");
             }
             var d = json.data || {};
             tabCards.innerHTML = d.cards || "";
@@ -20858,8 +20878,10 @@
           })
           .catch(function (err) {
             console.error("SCM " + tabKey + " error:", err);
+            if (request === tabCards.scmRequest) showToast("error", loadErrorMessage(err));
           })
           .finally(function () {
+            if (request !== tabCards.scmRequest) return;
             if (myTicketsRequest && myTicketsRequest !== myTicketsRequestSequence) return;
             if (tabSpinner) {
               tabSpinner.classList.remove("active");
@@ -21066,6 +21088,7 @@
       }
 
       function fetchTab(fd) {
+        var request = (tabCards.scmRequest = (tabCards.scmRequest || 0) + 1);
         fd.append("action", actionStatusTickets);
         fd.append("nonce", nonce);
         fd.append("config", JSON.stringify(config));
@@ -21087,6 +21110,7 @@
             return r.json();
           })
           .then(function (json) {
+            if (request !== tabCards.scmRequest) return;
             if (!json || !json.success) {
               throw new Error(
                 (json && json.data && json.data.message) ||
@@ -21118,9 +21142,10 @@
           })
           .catch(function (err) {
             console.error("SCM status casos error:", err);
-            showToast("error", err.message || "No se pudo cargar la vista.");
+            if (request === tabCards.scmRequest) showToast("error", loadErrorMessage(err));
           })
           .finally(function () {
+            if (request !== tabCards.scmRequest) return;
             if (tabSpinner) {
               tabSpinner.classList.remove("active");
             }
@@ -21197,21 +21222,28 @@
       });
 
       if (tabPagination) {
-        tabPagination.addEventListener("click", function (e) {
-          var pageBtn =
-            e.target && e.target.closest
-              ? e.target.closest(".scm-page-btn")
-              : null;
-          if (!pageBtn || pageBtn.disabled) {
-            return;
-          }
-          e.preventDefault();
-          e.stopPropagation();
+        // La paginación sobrevive al cambio del formulario: se escucha una sola vez y siempre usa el formulario vigente.
+        var paginationBound = typeof tabPagination.scmGoToPage === "function";
+        tabPagination.scmGoToPage = function (page) {
           if (pageInput) {
-            pageInput.value = String(pageBtn.getAttribute("data-page") || "1");
+            pageInput.value = page;
           }
           fetchTab(new FormData(tabForm));
-        });
+        };
+        if (!paginationBound) {
+          tabPagination.addEventListener("click", function (e) {
+            var pageBtn =
+              e.target && e.target.closest
+                ? e.target.closest(".scm-page-btn")
+                : null;
+            if (!pageBtn || pageBtn.disabled) {
+              return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            tabPagination.scmGoToPage(String(pageBtn.getAttribute("data-page") || "1"));
+          });
+        }
       }
 
       return { fetchTab: fetchTab, form: tabForm };
@@ -21312,6 +21344,7 @@
           });
         }
 
+        var request = (panel.scmRequest = (panel.scmRequest || 0) + 1);
         if (spinner) spinner.classList.add("active");
         form.classList.add("scm-loading");
         var primaryAction =
@@ -21340,6 +21373,7 @@
             return json;
           })
           .then(function (json) {
+            if (request !== panel.scmRequest) return;
             if (!json || !json.success) {
               throw new Error(
                 (json && json.data && json.data.message) ||
@@ -21359,14 +21393,10 @@
             if (panel.classList.contains("active")) syncHeaderCount();
           })
           .catch(function (err) {
-            showToast(
-              "error",
-              err && err.message
-                ? err.message
-                : "No se pudieron cargar los contratos.",
-            );
+            if (request === panel.scmRequest) showToast("error", loadErrorMessage(err));
           })
           .finally(function () {
+            if (request !== panel.scmRequest) return;
             if (spinner) spinner.classList.remove("active");
             form.classList.remove("scm-loading");
           });
@@ -22310,7 +22340,7 @@
           subtitle.textContent =
             "Contrato #" + contract + " · " + (button.getAttribute("data-tenant") || "Sin arrendatario");
         }
-        var today = new Date().toISOString().slice(0, 10);
+        var today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
         body.innerHTML =
           '<form class="scm-rent-increase-create-form" data-rent-increase-create-form autocomplete="off">' +
           '<input type="hidden" name="type" value="' + escHtml(type) + '">' +
@@ -23009,11 +23039,19 @@
       return String(Math.round(parseCotizacionOrderMoney(raw)));
     }
 
-    function formatMaintenanceQuoteNumericInput(input) {
+    // Mientras se escribe, el punto es solo separador de miles: al borrar un dígito de «250.000» queda «25.000», no «250».
+    // Un valor pegado con centavos («250.000,50») sí se lee completo.
+    function moneyTextWhileTyping(value, event) {
+      var text = String(value == null ? "" : value);
+      return event && event.inputType === "insertFromPaste" ? text : text.replace(/\D+/g, "");
+    }
+
+    function formatMaintenanceQuoteNumericInput(input, event) {
       if (!input) return;
-      var raw = String(input.value || "");
-      var formatted = formatMaintenanceQuotePlainNumber(raw);
-      input.value = formatted;
+      input.value = formatMaintenanceQuotePlainNumber(moneyTextWhileTyping(input.value, event));
+      if (event && (event.data === "," || event.data === ".") && input.getAttribute("data-quote-format") === "number") {
+        showToast("warning", "La cantidad va en números enteros, sin coma ni punto.");
+      }
     }
 
     function renderCotizacionRepeaterRows(type, items, unitOptions) {
@@ -24225,7 +24263,7 @@
       form.addEventListener("input", function (event) {
         var target = event.target || null;
         if (target && target.hasAttribute && target.hasAttribute("data-quote-format")) {
-          formatMaintenanceQuoteNumericInput(target);
+          formatMaintenanceQuoteNumericInput(target, event);
         }
         syncMaintenanceQuoteTotals(form);
         syncMaintenanceQuotePerturbation(form, context || {});
@@ -24916,7 +24954,8 @@
       });
       if (category) category.addEventListener("change", updateBalance);
       if (valueField) {
-        valueField.addEventListener("input", function () {
+        valueField.addEventListener("input", function (event) {
+          valueField.value = moneyTextWhileTyping(valueField.value, event);
           formatCotizacionOrderMoneyField(valueField);
           validateOrderAmount(false);
         });

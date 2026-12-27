@@ -906,6 +906,9 @@ final class ClosingSheetService
     $table = $this->db->table('jet_cct_propietarios');
     foreach ($owners as &$owner) {
       $owner['percent'] = $percents[(int) $owner['index']] ?? '';
+      if ((int) $owner['index'] > 1 && $this->isAnotherOwner($owner)) {
+        $owner['owner_id'] = '';
+      }
       if ($owner['owner_id'] !== '' || $owner['document'] === '' || !$this->schema->tableExists($table)) {
         continue;
       }
@@ -925,6 +928,24 @@ final class ClosingSheetService
     }
     unset($owner);
     return $owners;
+  }
+
+  /**
+   * El copropietario se cambió por otra persona (otro nombre y otro documento): la ficha anterior ya no es la suya.
+   * Corregir solo el nombre o solo el documento conserva la ficha.
+   * @param array<string,mixed> $owner
+   */
+  private function isAnotherOwner(array $owner): bool
+  {
+    $table = $this->db->table('jet_cct_propietarios');
+    if ($owner['owner_id'] === '' || $owner['document'] === '' || !$this->schema->tableExists($table)) {
+      return false;
+    }
+    $file = $this->db->getRow("SELECT * FROM `{$table}` WHERE `_ID` = ? LIMIT 1", [$owner['owner_id']]);
+    $document = trim((string) ($file['documento'] ?? ''));
+    $plain = static fn(string $name): string => mb_strtolower(trim(preg_replace('/\s+/u', ' ', $name) ?? ''), 'UTF-8');
+    return $document !== '' && !ContractCoOwners::sameDocument($document, (string) $owner['document'])
+      && $plain((string) ($file['nombre'] ?? '')) !== $plain((string) $owner['name']);
   }
 
   /** @param array<string,mixed> $values @param list<array<string,mixed>> $owners @return array<string,string> */

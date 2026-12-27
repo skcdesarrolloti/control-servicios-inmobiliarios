@@ -187,7 +187,7 @@ session_write_close();
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title><?= $escape($title) ?> · SuCasa</title>
+  <title><?= $escape($title) ?> · SKC SuCasa Inmobiliaria</title>
   <link rel="icon" href="<?= $escape(system_image('portal_favicon_url', SCM_DEFAULT_PORTAL_FAVICON_URL)) ?>" sizes="32x32">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
@@ -196,7 +196,7 @@ session_write_close();
 <body class="scm-order-public-page">
   <main class="scm-order-public-shell">
     <header class="scm-order-public-head">
-      <span class="scm-order-public-logo"><img src="<?= $escape(system_image('portal_logo_url', SCM_DEFAULT_PORTAL_LOGO_URL)) ?>" alt="SuCasa Inmobiliaria"></span>
+      <span class="scm-order-public-logo"><img src="<?= $escape(system_image('portal_logo_url', SCM_DEFAULT_PORTAL_LOGO_URL)) ?>" alt="SKC SuCasa Inmobiliaria"></span>
       <div>
         <p>Control Servicios Inmobiliarios</p>
         <strong>Respuesta de orden de mantenimiento</strong>

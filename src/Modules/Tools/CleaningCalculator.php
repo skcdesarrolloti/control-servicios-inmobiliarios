@@ -37,7 +37,10 @@ final class CleaningCalculator
    */
   public static function calculate(array $config, array $input): array
   {
-    $m2 = (float) str_replace(',', '.', (string) ($input['m2'] ?? '0'));
+    $area = trim((string) ($input['m2'] ?? '0'));
+    // «1.200» o «1.200,5»: el punto separa miles.
+    if (preg_match('/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/', $area) === 1) $area = str_replace('.', '', $area);
+    $m2 = (float) str_replace(',', '.', $area);
     if ($m2 <= 0) throw new \InvalidArgumentException('Ingresa los metros cuadrados del inmueble.');
     $jornada = (string) ($input['jornada'] ?? 'Jornada Diurna');
     if (!array_key_exists($jornada, self::JORNADAS)) throw new \InvalidArgumentException('Selecciona una jornada válida.');

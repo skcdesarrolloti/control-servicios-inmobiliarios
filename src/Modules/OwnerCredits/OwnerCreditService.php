@@ -1154,7 +1154,7 @@ final class OwnerCreditService
     // (0 a 5 %, sobre la tasa base). Un crédito decidido conserva la base y el descuento con que se aprobó.
     $decidedAnalyst = (array) $stored;
     $discount = array_key_exists('rate_discount', $input) ? self::rateDiscount($input['rate_discount']) : (float) ($decidedAnalyst['rate_discount'] ?? 0);
-    $baseRate = array_key_exists('rate', $input) ? self::rate($input['rate']) : ($decided ? (float) ($decidedAnalyst['base_rate'] ?? $credit['approved_rate']) : round((float) $suggested['rate'], 6));
+    $baseRate = array_key_exists('rate', $input) ? self::rate($input['rate']) : ($decided ? (float) ($decidedAnalyst['base_rate'] ?? $credit['approved_rate']) : floor((float) $suggested['rate'] * 1000000 + 0.000001) / 1000000);
     $rate = round($baseRate * (1 - $discount), 6);
     // Plan a centavos: la última cuota se ajusta para dejar el saldo en cero.
     $amortization = OwnerCreditCoverage::plan($amount, $rate, $term);
@@ -1451,6 +1451,10 @@ final class OwnerCreditService
       }
     } catch (\Throwable $error) {
       error_log('[owner-credit-response] ' . $error->getMessage());
+      // Si falló antes de encolar algo al propietario, el crédito sigue sin respuesta y se puede reintentar.
+      if ($queued['email'] + $queued['whatsapp'] === 0) {
+        throw new \DomainException('No se pudo enviar la respuesta del crédito #' . $id . ' al propietario. Intenta nuevamente.');
+      }
     }
     $resent = (int) ($credit['response_sent_at'] ?? 0) > 0;
     $this->markResponse($id, ['at' => $now, 'by' => (string) ($actor['name'] ?? ''), 'decision' => 'aprobado', 'queued' => array_diff_key($queued, ['documents' => 1]), 'documents' => $queued['documents']]);
@@ -1545,8 +1549,10 @@ final class OwnerCreditService
       $this->ensureSchema();
       $rows = $this->db->getResults("SELECT * FROM `{$this->table()}` WHERE `status` = 'aprobado' AND (`response_sent_at` IS NULL OR `response_sent_at` = 0) ORDER BY `id`");
       foreach ($rows as $credit) {
-        if ((int) $credit['id'] !== (int) ($promissory['credit_id'] ?? 0) && OwnerCreditPromissoryService::normalizeDocument((string) ($credit['owner_document'] ?? '')) !== $document) continue;
         $state = $this->promissoryState($credit);
+        // También cuenta si es uno de los copropietarios que deben firmar, aunque su pagaré haya salido por otro crédito.
+        $mustSign = array_filter($state['owners'], static fn(array $owner): bool => $owner['required'] && OwnerCreditPromissoryService::normalizeDocument((string) $owner['document']) === $document) !== [];
+        if (!$mustSign && (int) $credit['id'] !== (int) ($promissory['credit_id'] ?? 0) && OwnerCreditPromissoryService::normalizeDocument((string) ($credit['owner_document'] ?? '')) !== $document) continue;
         $settings = $this->config();
         $carries = ($settings['notify_owner_email'] || $settings['notify_owner_whatsapp']) && array_filter($state['owners'], static fn(array $owner): bool => $owner['required'] && OwnerCreditPromissoryService::normalizeDocument((string) $owner['document']) === $document) !== [];
         if ($state['missing'] !== []) {

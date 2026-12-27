@@ -808,7 +808,7 @@ trait RendersPublicPqr
         'Barrio' => $barrioActual,
         'Direccion' => $direccionActual,
       ], 'scm-sec-public-inmueble');
-      $caseSource .= '<section class="scm-case-history" id="scm-sec-public-descripcion"><h4>Descripcion</h4><article class="scm-case-history-item"><div class="scm-case-history-detail"><p>' . ($descripcionActual !== '' ? nl2br(self::h($descripcionActual)) : 'Sin descripcion registrada.') . '</p></div></article></section>';
+      $caseSource .= '<section class="scm-case-history" id="scm-sec-public-descripcion"><h4>Descripci&oacute;n</h4><article class="scm-case-history-item"><div class="scm-case-history-detail"><p>' . ($descripcionActual !== '' ? nl2br(self::h($descripcionActual)) : 'Sin descripcion registrada.') . '</p></div></article></section>';
       $caseSource .= '</div>';
 
       $html .= '<article class="scm-ticket-card card scm-public-pqr-card" data-pqr-row="' . self::h((string) $ticketPk) . '" data-pk="' . self::h((string) $ticketPk) . '">';
@@ -967,7 +967,7 @@ trait RendersPublicPqr
       <main class="scm-public-shell">
         <header class="scm-public-header">
           <span class="scm-public-brand-logo">
-            <img src="<?php echo \esc_url(\system_image('portal_logo_url', SCM_DEFAULT_PORTAL_LOGO_URL)); ?>" alt="Su Casa Inmobiliaria">
+            <img src="<?php echo \esc_url(\system_image('portal_logo_url', SCM_DEFAULT_PORTAL_LOGO_URL)); ?>" alt="SKC SuCasa Inmobiliaria">
           </span>
           <span class="scm-public-kicker">Acceso publico</span>
           <h1>Solicitudes Web</h1>
@@ -1045,7 +1045,7 @@ trait RendersPublicPqr
       <main class="scm-public-shell">
         <header class="scm-public-header">
           <span class="scm-public-brand-logo">
-            <img src="<?php echo \esc_url(\system_image('portal_logo_url', SCM_DEFAULT_PORTAL_LOGO_URL)); ?>" alt="Su Casa Inmobiliaria">
+            <img src="<?php echo \esc_url(\system_image('portal_logo_url', SCM_DEFAULT_PORTAL_LOGO_URL)); ?>" alt="SKC SuCasa Inmobiliaria">
           </span>
           <span class="scm-public-kicker">Acceso corporativo</span>
           <h1>Solicitudes Web</h1>

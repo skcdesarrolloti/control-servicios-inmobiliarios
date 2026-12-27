@@ -41,7 +41,7 @@
               }
               el.style.display = 'block';
               el.classList.add(kind === 'ok' ? 'ok' : 'error');
-              el.innerHTML = message;
+              el.textContent = message;
             }
 
             function esc(value) {
@@ -368,6 +368,9 @@
                 descripcion: descripcion
               };
 
+              var submitButton = createForm.querySelector('[type="submit"]');
+              if (submitButton && submitButton.disabled) return;
+              if (submitButton) submitButton.disabled = true;
               setStatus(createStatus, 'ok', 'Creando PQR...');
               post('public_ticket_create', payload)
                 .then(function(json) {
@@ -384,7 +387,8 @@
                   window.location.href = redirectUrl.toString();
                 })
                 .catch(function(err) {
-                  setStatus(createStatus, 'error', 'No pudimos radicar tu solicitud. Por favor revisa los campos obligatorios e intenta nuevamente.');
+                  if (submitButton) submitButton.disabled = false;
+                  setStatus(createStatus, 'error', err && err.name === 'Error' && err.message ? err.message : 'No pudimos radicar tu solicitud. Revisa la conexión e intenta nuevamente.');
                 });
             });
 

@@ -819,7 +819,7 @@ trait RequesterLookupConcern
     if ($actor === 'propietario') {
       $docKey = $this->normalizeAlphaNum($lookupValue);
       if ($docKey === '') {
-        return true;
+        return false;
       }
       $contractDoc = $this->normalizeAlphaNum((string) ($contract['documento_propietario'] ?? ''));
       if ($contractDoc !== '' && $contractDoc === $docKey) {
@@ -836,7 +836,7 @@ trait RequesterLookupConcern
     if ($actor === 'arrendatario') {
       $docKey = $this->normalizeAlphaNum($lookupValue);
       if ($docKey === '') {
-        return true;
+        return false;
       }
       $contractDoc = $this->normalizeAlphaNum((string) ($contract['documento_arrendatario'] ?? ''));
       if ($contractDoc !== '' && $contractDoc === $docKey) {

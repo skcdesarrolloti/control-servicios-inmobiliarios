@@ -1107,7 +1107,8 @@
     }
 
     function findKey(keys, aliases) {
-      var normalizedAliases = aliases.map(normalizeKey);
+      // «%» normaliza a vacío y coincidiría con cualquier columna.
+      var normalizedAliases = aliases.map(normalizeKey).filter(Boolean);
       for (var i = 0; i < keys.length; i += 1) {
         var normalized = normalizeKey(keys[i]);
         if (normalizedAliases.some(function (a) { return normalized.indexOf(a) !== -1; })) {
@@ -1550,7 +1551,7 @@
     }
 
     function bootstrap() {
-      globalPaymentInput.value = new Date().toISOString().slice(0, 10);
+      globalPaymentInput.value = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
       addRow();
       bindEvents();
       setReadonlyRateFields();

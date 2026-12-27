@@ -291,7 +291,8 @@ final class PublicServicesLiquidatorService
   /** @param array<string,mixed> $contract @param array<string,mixed> $input @param array<string,mixed> $employee @return array<string,mixed> */
   private function documentContext(array $contract, array $input, array $employee): array
   {
-    return $contract + [
+    // Lo escrito en el formulario manda sobre las columnas del contrato que se llaman igual (fecha, ciudad, cuenta…).
+    $document = [
       'fecha' => time(),
       'ciudad' => trim((string) ($input['ciudad'] ?? 'Cartagena de Indias')),
       'periodo' => trim((string) ($input['periodo'] ?? '')),
@@ -304,6 +305,7 @@ final class PublicServicesLiquidatorService
       'realizado_por_telefono' => trim((string) (($employee['celular'] ?? '') ?: ($employee['telefono'] ?? ''))),
       'realizado_por_correo' => trim((string) ($employee['correo'] ?? '')),
     ];
+    return array_filter($document, static fn($value): bool => $value !== '') + $contract + $document;
   }
 
   /** @param array<string,mixed> $contract @param array<string,mixed> $employee @param array<string,mixed> $calculation @param array<string,array<string,mixed>> $documents */

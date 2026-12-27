@@ -50,6 +50,14 @@ final class LeaseContractCreationService
     return strtolower(trim((string) ($contract['contrato'] ?? ''))) === 'no asignado';
   }
 
+  /** Un negocio desistido conserva «No asignado», pero ya no se convierte en contrato. @param array<string,mixed> $contract */
+  public static function assertNotWithdrawn(array $contract): void
+  {
+    if (strtolower(trim((string) ($contract['estado'] ?? ''))) === 'desistido') {
+      throw new \DomainException('Este negocio está desistido; no se puede crear el contrato.');
+    }
+  }
+
   /** @return array<string,string[]> */
   public function options(): array
   {
@@ -296,6 +304,7 @@ final class LeaseContractCreationService
     if (!self::isUnassigned($contract)) {
       throw new \DomainException('Este contrato ya tiene número asignado; no se puede crear de nuevo.');
     }
+    self::assertNotWithdrawn($contract);
     $closing = $this->closing($contract);
     $data = $this->validate($input, $contractId);
     // Copropietarios y su %: de solo lectura, salen del mandato o de la hoja de cierre (no del formulario).
@@ -344,10 +353,11 @@ final class LeaseContractCreationService
       $pdo = $this->db->pdo();
       $pdo->beginTransaction();
       try {
-        $locked = $this->db->getRow('SELECT `contrato` FROM `' . $this->db->table('jet_cct_contratos_arrendamiento') . '` WHERE `_ID` = ? FOR UPDATE', [$contractId]);
+        $locked = $this->db->getRow('SELECT `contrato`, `estado` FROM `' . $this->db->table('jet_cct_contratos_arrendamiento') . '` WHERE `_ID` = ? FOR UPDATE', [$contractId]);
         if (!is_array($locked) || !self::isUnassigned($locked)) {
           throw new \DomainException('El contrato cambió mientras lo creabas. Actualiza el listado.');
         }
+        self::assertNotWithdrawn($locked);
         $serialize = static fn(array $items): string => $items !== [] ? serialize(array_values($items)) : '';
         $contractData = [
           'contrato' => $data['contrato'], 'inmueble' => $data['inmueble'], 'direccion' => $data['direccion'], 'registro_fotografico' => $data['registro_fotografico'],

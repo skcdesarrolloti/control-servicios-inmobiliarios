@@ -654,3 +654,6 @@
 .swal2-popup.scm-cm-simi-swal .scm-cm-end-preview .is-simi-bad { background: #fee2e2; color: #991b1b; }
 .swal2-popup.scm-cm-simi-swal .scm-cm-end-preview .scm-cm-source { display: block; margin-top: 3px; color: #64748b; }
 .swal2-popup .scm-cm-end-errors { margin: 0; padding-left: 18px; text-align: left; font-size: 13px; }
+
+/* La vista previa no crece con sus tablas: en celular la tabla se desliza dentro del informe */
+#scm-app .scm-vr-grid > * { min-width: 0; }

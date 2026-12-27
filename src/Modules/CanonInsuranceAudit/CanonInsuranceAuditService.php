@@ -2001,7 +2001,11 @@ final class CanonInsuranceAuditService
     if (preg_match('/^\d{1,3}(?:\.\d{3})+$/', $text) === 1) {
       return (float) str_replace('.', '', $text);
     }
-    if (preg_match('/^(\d{3,})\.(\d{1,2})$/', $text, $match) === 1) {
+    // Columna DECIMAL («1500000.00»): son pesos con centavos. El cero perdido solo ocurre en miles cortos («850.5»).
+    if (preg_match('/^\d{5,}\.\d{1,2}$/', $text) === 1) {
+      return (float) $text;
+    }
+    if (preg_match('/^(\d{3,4})\.(\d{1,2})$/', $text, $match) === 1) {
       return (float) ($match[1] . str_pad($match[2], 3, '0'));
     }
     return AuditValueNormalizer::money($text);

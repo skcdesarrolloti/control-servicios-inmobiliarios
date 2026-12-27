@@ -346,7 +346,7 @@ final class DeliverySignature
       // Contrato, inmueble SIMI y registro fotográfico en «No asignado»: no se firma sin ellos.
       if (($missing = self::missingAssignment($record)) !== []) throw new \DomainException(self::missingAssignmentMessage($doc, $recordId, $missing));
       if ($current !== null) {
-        $this->db->update($this->table(), ['status' => 'anulado', 'voided_at' => $now, 'void_note' => 'Reenviado: se envió una versión nueva.', 'voided_by_name' => mb_substr((string) ($actor['name'] ?? ''), 0, 190), 'otp_json' => null, 'updated_at' => $now], ['id' => (int) $current['id']]);
+        $this->voidUnlessSigned((int) $current['id'], 'Reenviado: se envió una versión nueva.', $actor, $now, self::label($doc, $recordId) . ' acaba de ser firmado; no se puede reenviar.');
       }
       $payload = [
         'version' => self::VERSION, 'doc' => $doc, 'record_id' => $recordId, 'number' => self::label($doc, $recordId), 'created_at' => $now,
@@ -582,10 +582,17 @@ final class DeliverySignature
     if ($current['status'] === 'firmado') throw new \DomainException(self::label($doc, $recordId) . ' ya fue firmado; no se puede anular el envío.');
     return $this->locked((int) $current['id'], function () use ($current, $doc, $recordId, $note, $actor): array {
       $now = time();
-      $this->db->update($this->table(), ['status' => 'anulado', 'voided_at' => $now, 'void_note' => mb_substr($note, 0, 1000), 'voided_by_name' => mb_substr((string) ($actor['name'] ?? ''), 0, 190), 'otp_json' => null, 'updated_at' => $now], ['id' => (int) $current['id']]);
+      $this->voidUnlessSigned((int) $current['id'], $note, $actor, $now, self::label($doc, $recordId) . ' acaba de ser firmado; no se puede anular el envío.');
       $this->syncRecord($doc, $recordId, ['estado_firma' => self::WITHDRAWN]);
       return $this->find((int) $current['id']);
     });
+  }
+
+  /** La condición de estado va en el UPDATE: si el cliente firmó mientras tanto, la firma manda y no se anula. */
+  private function voidUnlessSigned(int $id, string $note, array $actor, int $now, string $signedMessage): void
+  {
+    $this->db->update($this->table(), ['status' => 'anulado', 'voided_at' => $now, 'void_note' => mb_substr($note, 0, 1000), 'voided_by_name' => mb_substr((string) ($actor['name'] ?? ''), 0, 190), 'otp_json' => null, 'updated_at' => $now], ['id' => $id, 'status' => 'pendiente']);
+    if ((string) ($this->find($id)['status'] ?? '') === 'firmado') throw new \DomainException($signedMessage);
   }
 
   /**

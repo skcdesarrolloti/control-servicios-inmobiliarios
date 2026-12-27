@@ -55,7 +55,8 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function msIcon(name, extraClass) {
@@ -208,6 +209,7 @@
         return;
       }
       var rows = (res.data && res.data.rows) || [];
+      guideRows[prefix] = rows;
       if (!rows.length) {
         container.innerHTML =
           '<p class="scm-go-empty-table">Sin resultados.</p>';
@@ -238,6 +240,21 @@
     scmGoLoad(prefix);
   };
 
+  // Las filas quedan en memoria: los botones solo llevan el ID, sin meter el texto del registro en el HTML.
+  var guideRows = {};
+  function guideRow(prefix, id) {
+    return (guideRows[prefix] || []).find(function (row) {
+      return Number(row._ID) === Number(id);
+    });
+  }
+  window.scmGoEdit = function (prefix, id) {
+    var row = guideRow(prefix, id);
+    if (row) scmGoModal(prefix, row);
+  };
+  window.scmGoCopyRow = function (id) {
+    scmGoCopy(String((guideRow("grt", id) || {}).respuesta || ""));
+  };
+
   // ── Open edit modal ───────────────────────────────────────────────
 
   window.scmGoModal = function (prefix, row) {
@@ -265,9 +282,9 @@
       } else if (prefix === "grt") {
         document.getElementById("scm-grt-id").value = "";
         setSelectVal("scm-grt-cat-m", "Administrativo");
-        document.getElementById("scm-grt-est").value = "";
-        document.getElementById("scm-grt-sit").value = "";
-        document.getElementById("scm-grt-res").value = "";
+        document.getElementById("scm-grt-est-m").value = "";
+        document.getElementById("scm-grt-sit-m").value = "";
+        document.getElementById("scm-grt-res-m").value = "";
       } else if (prefix === "gac") {
         document.getElementById("scm-gac-id").value = "";
         document.getElementById("scm-gac-cat-m").value = "";
@@ -297,9 +314,9 @@
       } else if (prefix === "grt") {
         document.getElementById("scm-grt-id").value = row._ID || "";
         setSelectVal("scm-grt-cat-m", row.categoria);
-        document.getElementById("scm-grt-est").value = row.estado || "";
-        document.getElementById("scm-grt-sit").value = row.situacion || "";
-        document.getElementById("scm-grt-res").value = row.respuesta || "";
+        document.getElementById("scm-grt-est-m").value = row.estado || "";
+        document.getElementById("scm-grt-sit-m").value = row.situacion || "";
+        document.getElementById("scm-grt-res-m").value = row.respuesta || "";
       } else if (prefix === "gac") {
         document.getElementById("scm-gac-id").value = row._ID || "";
         document.getElementById("scm-gac-cat-m").value = row.categoria || "";
@@ -357,9 +374,9 @@
     } else if (prefix === "grt") {
       data.id = document.getElementById("scm-grt-id").value;
       data.categoria = "Administrativo";
-      data.estado = document.getElementById("scm-grt-est").value;
-      data.situacion = document.getElementById("scm-grt-sit").value;
-      data.respuesta = document.getElementById("scm-grt-res").value.trim();
+      data.estado = document.getElementById("scm-grt-est-m").value;
+      data.situacion = document.getElementById("scm-grt-sit-m").value;
+      data.respuesta = document.getElementById("scm-grt-res-m").value.trim();
 
       if (!data.respuesta) {
         scmGoToast("El campo Respuesta es requerido.", "err");
@@ -397,7 +414,26 @@
   // ── Delete ────────────────────────────────────────────────────────
 
   window.scmGoDel = function (prefix, id) {
-    if (!confirm("¿Eliminar este registro?")) return;
+    var row = guideRow(prefix, id) || {};
+    var name = String(row.descripcion || row.situacion || row.categoria || "").slice(0, 120);
+    if (!window.Swal) {
+      if (confirm("¿Eliminar el registro #" + id + "? No se puede deshacer.")) guideDelete(prefix, id);
+      return;
+    }
+    window.Swal.fire({
+      icon: "warning",
+      title: "¿Eliminar el registro #" + id + "?",
+      text: (name ? name + ". " : "") + "No se puede deshacer.",
+      showCancelButton: true,
+      confirmButtonText: "Eliminar",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#b91c1c",
+    }).then(function (answer) {
+      if (answer.isConfirmed) guideDelete(prefix, id);
+    });
+  };
+
+  function guideDelete(prefix, id) {
     var rt = guideRuntime();
     var actions = rt.actions || {};
     var action = actions["guide_" + prefix + "_del"] || "";
@@ -415,7 +451,7 @@
         );
       }
     });
-  };
+  }
 
   // ── Copy respuesta ────────────────────────────────────────────────
 
@@ -476,9 +512,9 @@
         esc(r.fundamento_legal || "—") +
         "</small></td>" +
         '<td><div class="scm-go-table-actions">' +
-        '<button class="scm-go-btn scm-go-btn--secondary" style="padding:4px 8px" onclick=\'scmGoModal("gcd",' +
-        JSON.stringify(r) +
-        ")'>" +
+        '<button class="scm-go-btn scm-go-btn--secondary" style="padding:4px 8px" onclick="scmGoEdit(\'gcd\',' +
+        Number(r._ID) +
+        ')">' +
         msIcon("edit") +
         " Editar</button>" +
         '<button class="scm-go-btn scm-go-btn--danger" style="padding:4px 8px" onclick="scmGoDel(\'gcd\',' +
@@ -519,14 +555,14 @@
         esc(respText).replace(/\n/g, "<br>") +
         "</div></td>" +
         '<td><div class="scm-go-table-actions">' +
-        '<button class="scm-go-copy-btn" onclick=\'scmGoCopy(' +
-        JSON.stringify(respText) +
-        ")'>" +
+        '<button class="scm-go-copy-btn" onclick="scmGoCopyRow(' +
+        Number(r._ID) +
+        ')">' +
         msIcon("content_copy") +
         " Copiar</button>" +
-        '<button class="scm-go-btn scm-go-btn--secondary" style="padding:4px 8px" onclick=\'scmGoModal("grt",' +
-        JSON.stringify(r) +
-        ")'>" +
+        '<button class="scm-go-btn scm-go-btn--secondary" style="padding:4px 8px" onclick="scmGoEdit(\'grt\',' +
+        Number(r._ID) +
+        ')">' +
         msIcon("edit") +
         " Editar</button>" +
         '<button class="scm-go-btn scm-go-btn--danger" style="padding:4px 8px" onclick="scmGoDel(\'grt\',' +
@@ -559,12 +595,12 @@
         esc(r.categoria) +
         "</span></td>" +
         '<td><div style="max-height:80px;overflow-y:auto;font-size:.8rem">' +
-        (r.codigo_civil || "") +
+        (r.codigo_civil_html || esc(r.codigo_civil)) +
         "</div></td>" +
         '<td><div class="scm-go-table-actions">' +
-        '<button class="scm-go-btn scm-go-btn--secondary" style="padding:4px 8px" onclick=\'scmGoModal("gac",' +
-        JSON.stringify(r) +
-        ")'>" +
+        '<button class="scm-go-btn scm-go-btn--secondary" style="padding:4px 8px" onclick="scmGoEdit(\'gac\',' +
+        Number(r._ID) +
+        ')">' +
         msIcon("edit") +
         " Editar</button>" +
         '<button class="scm-go-btn scm-go-btn--danger" style="padding:4px 8px" onclick="scmGoDel(\'gac\',' +

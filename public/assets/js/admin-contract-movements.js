@@ -432,8 +432,9 @@
 
     function applySnapshot(snapshot) {
       state.data = parseSnapshot(snapshot);
-      if (!validYear(state.filters.year) && viewYears().length) {
-        state.filters.year = String(viewYears()[0]);
+      if (!validYear(state.filters.year)) {
+        // Sin datos en ningún año queda «Todos los años», para que el filtro no se vea en blanco.
+        state.filters.year = String(viewYears()[0] || "");
       }
       fillSelects();
       setStatus("");
