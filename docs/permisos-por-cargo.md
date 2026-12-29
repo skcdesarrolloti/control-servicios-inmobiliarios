@@ -39,7 +39,9 @@ En **Acciones › Cotizaciones, órdenes, actas y preventivas: qué registros ve
 - **Sin el permiso** el funcionario solo ve **Mi portafolio**: cotizaciones y órdenes que realizó, creó o coordina (`id_empleado`, `cct_author_id`, `id_coordinador`), actas que hizo o de casos a su cargo, y preventivas de casos asignados a él. El filtro **Ver** sale fijo en *Mi portafolio*.
 - **Con el permiso** (y los administradores de permisos) ve todo y el filtro **Ver** permite elegir *Todos los funcionarios* o *Mi portafolio* (`scm_portafolio=mio`, resuelto en `maintenanceOwnRecordsEmployeeId()`).
 
-El servidor impone la regla aunque se manipule el formulario. Es un permiso sensible: los cargos nuevos nacen sin él.
+**Dentro de un caso no aplica**: quien puede abrir el caso ve sus cotizaciones, órdenes y acta aunque sean de otro funcionario (`canViewCaseQuotes()`, la misma regla con la que el panel abre casos). Los botones de cada acción siguen con su propio permiso. Al abrir una cotización puntual se busca por número exacto (`scmqt_cotizacion_exact`), y las listas vacías avisan que el cargo solo ve su portafolio.
+
+El servidor impone la regla en las listas aunque se manipule el formulario. Es un permiso sensible: los cargos nuevos nacen sin él.
 
 ## Reportes administrativos: crear, editar y ver
 

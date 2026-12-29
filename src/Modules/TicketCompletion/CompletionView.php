@@ -298,11 +298,11 @@ final class CompletionView
   }
 
   /** @param array<int,array<string,mixed>> $items @param array<string,int> $pagination */
-  public function dashboardTable(array $items, CompletionService $service, array $pagination = [], bool $canDeleteAny = false): string
+  public function dashboardTable(array $items, CompletionService $service, array $pagination = [], bool $canDeleteAny = false, string $emptyNote = ''): string
   {
     $ui = \SCM\Modules\Pending\PublicServicesUi::class;
     if (!$items) {
-      return '<div class="!sp-p-10 !sp-text-center !sp-font-sans !sp-text-service-navy"><span class="!sp-inline-flex !sp-p-3 !sp-rounded-full !sp-bg-slate-100 !sp-text-service-muted">' . $ui::icon('document', '!sp-w-5 !sp-h-5') . '</span><p class="!sp-m-0 !sp-mt-3 !sp-text-xs !sp-font-semibold">No hay actas en esta pestaña</p><p class="!sp-m-0 !sp-mt-1 !sp-text-[10px] !sp-text-service-muted">Ajusta los filtros o revisa otra pestaña.</p></div>';
+      return '<div class="!sp-p-10 !sp-text-center !sp-font-sans !sp-text-service-navy"><span class="!sp-inline-flex !sp-p-3 !sp-rounded-full !sp-bg-slate-100 !sp-text-service-muted">' . $ui::icon('document', '!sp-w-5 !sp-h-5') . '</span><p class="!sp-m-0 !sp-mt-3 !sp-text-xs !sp-font-semibold">No hay actas en esta pestaña</p><p class="!sp-m-0 !sp-mt-1 !sp-text-[10px] !sp-text-service-muted">Ajusta los filtros o revisa otra pestaña.' . ($emptyNote !== '' ? ' ' . self::e($emptyNote) : '') . '</p></div>';
     }
     $labels = ['pending' => 'Sin firmar', 'signed' => 'Firmada', 'archived' => 'Archivada', 'cancelled' => 'Anulada', 'superseded' => 'Versión anterior'];
     $badges = [

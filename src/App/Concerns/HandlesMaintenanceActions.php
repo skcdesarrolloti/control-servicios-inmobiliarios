@@ -428,16 +428,59 @@ trait HandlesMaintenanceActions
     ]);
   }
 
+  /**
+   * Quien puede abrir el caso ve sus cotizaciones, órdenes y acta aunque no las haya hecho ni las coordine
+   * (`maintenance_view_all` solo limita las listas generales). Misma regla con la que el panel abre un caso.
+   */
+  private function canViewCaseQuotes(string $ticketRef, string $quoteId): bool
+  {
+    if (!Auth::isLoggedIn()) {
+      return false;
+    }
+    if ($quoteId !== '') {
+      $quoteTicket = ctype_digit($quoteId) ? trim((string) $this->db->getVar(
+        'SELECT `id_ticket` FROM `' . $this->db->table('jet_cct_cotizacion_mantenimiento') . '` WHERE `_ID` = ? LIMIT 1',
+        [(int) $quoteId]
+      )) : '';
+      if ($ticketRef !== '' && $ticketRef !== $quoteTicket) {
+        return false;
+      }
+      $ticketRef = $quoteTicket;
+    }
+    if (!ctype_digit($ticketRef) || (int) $ticketRef <= 0) {
+      return false;
+    }
+    $tickets = $this->db->table('jet_cct_tickets');
+    // El número interno manda si coincide con el número visible de otro caso.
+    $ticket = $this->db->getRow("SELECT `_ID`, `id_empleado` FROM `{$tickets}` WHERE `_ID` = ? LIMIT 1", [(int) $ticketRef])
+      ?: $this->db->getRow("SELECT `_ID`, `id_empleado` FROM `{$tickets}` WHERE TRIM(COALESCE(`id_ticket`, '')) = ? LIMIT 1", [$ticketRef]);
+    if (!$ticket) {
+      return false;
+    }
+    if ($this->canAccessDashboardTab('abiertos') || $this->canOpenAdminDueCase()) {
+      return true;
+    }
+    $employeeId = trim(Auth::employeeId());
+    return $this->canAccessDashboardTab('mis_tickets') && $employeeId !== '' && trim((string) $ticket['id_empleado']) === $employeeId;
+  }
+
   public function ajax_handler_cotizaciones_mantenimiento(): void
   {
     $this->verifyCsrf();
-    if (!$this->canAccessDashboardTab('cotizaciones_mantenimiento')) {
-      $this->jsonFail('No tienes permiso para ver esta pestaña.');
+    $params = $this->parse_cotizaciones_mantenimiento_params($_POST, 'scmqt_');
+    // Desde un caso (o al abrir una cotización puntual) manda el acceso al caso, no la pestaña ni Mi portafolio.
+    $single = $params['fTicketExact'] !== '' || $params['fCotizacionExact'] !== '';
+    $fromCase = $single && $this->canViewCaseQuotes($params['fTicketExact'], $params['fCotizacionExact']);
+    if (!$fromCase && !$this->canAccessDashboardTab('cotizaciones_mantenimiento')) {
+      $this->jsonFail($single ? 'No tienes permiso para ver las cotizaciones de este caso.' : 'No tienes permiso para ver esta pestaña.');
     }
 
-    $params = $this->parse_cotizaciones_mantenimiento_params($_POST, 'scmqt_');
-    $result = $this->query_cotizaciones_mantenimiento($params);
+    $result = $this->query_cotizaciones_mantenimiento($params, $fromCase);
     $rows = is_array($result['rows'] ?? null) ? $result['rows'] : [];
+    // Existe, pero es de otro funcionario: se dice que falta el permiso, no que no hay cotización.
+    if ($single && !$fromCase && $rows === [] && ($this->query_cotizaciones_mantenimiento($params, true)['rows'] ?? []) !== []) {
+      $this->jsonFail('No tienes permiso para ver esta cotización: es de otro funcionario.');
+    }
     $stats = is_array($result['stats'] ?? null) ? $result['stats'] : [];
     $tabStats = is_array($result['tab_stats'] ?? null) ? $result['tab_stats'] : $stats;
     $pagination = is_array($result['pagination'] ?? null) ? $result['pagination'] : [];

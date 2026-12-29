@@ -88,11 +88,11 @@ final class MaintenanceOrdersView
   }
 
   /** @param array<int,array<string,mixed>> $rows */
-  public function renderTable(array $rows, string $scope, bool $canRespond, bool $canDelete): string
+  public function renderTable(array $rows, string $scope, bool $canRespond, bool $canDelete, string $emptyNote = ''): string
   {
     $ui = UI::class;
     if ($rows === []) {
-      return '<div class="!sp-p-10 !sp-text-center"><span class="!sp-inline-flex !sp-p-3 !sp-rounded-full !sp-bg-slate-100 !sp-text-service-muted">' . $ui::icon('document', '!sp-w-5 !sp-h-5') . '</span><p class="!sp-m-0 !sp-mt-3 !sp-text-xs !sp-font-semibold">No hay órdenes en esta pestaña</p><p class="!sp-m-0 !sp-mt-1 !sp-text-[10px] !sp-text-service-muted">Ajusta los filtros o revisa otra pestaña.</p></div>';
+      return '<div class="!sp-p-10 !sp-text-center"><span class="!sp-inline-flex !sp-p-3 !sp-rounded-full !sp-bg-slate-100 !sp-text-service-muted">' . $ui::icon('document', '!sp-w-5 !sp-h-5') . '</span><p class="!sp-m-0 !sp-mt-3 !sp-text-xs !sp-font-semibold">No hay órdenes en esta pestaña</p><p class="!sp-m-0 !sp-mt-1 !sp-text-[10px] !sp-text-service-muted">Ajusta los filtros o revisa otra pestaña.' . ($emptyNote !== '' ? ' ' . htmlspecialchars($emptyNote, ENT_QUOTES, 'UTF-8') : '') . '</p></div>';
     }
     $th = '!sp-text-left !sp-text-[9px] !sp-uppercase !sp-tracking-wide !sp-font-bold !sp-text-service-muted !sp-px-3 !sp-py-4 !sp-border-x-0 !sp-border-y !sp-border-solid !sp-border-slate-200';
     $td = '!sp-border-x-0 !sp-border-y-0 !sp-px-3 !sp-py-4 !sp-align-top';

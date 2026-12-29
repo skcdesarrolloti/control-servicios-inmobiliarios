@@ -25259,7 +25259,7 @@
       fd.append("action", actionCotizacionesMantenimiento);
       fd.append("nonce", nonce);
       fd.append("config", JSON.stringify(config));
-      fd.append("scmqt_cotizacion", cotizacionId);
+      fd.append("scmqt_cotizacion_exact", cotizacionId);
       fd.append("scmqt_per_page", "10");
       return fetch(ajaxUrl, {
         method: "POST",
@@ -25278,7 +25278,7 @@
           }
           var holder = document.createElement("div");
           holder.innerHTML = (json.data && json.data.cards) || "";
-          var card = findCotizacionCardById(holder, cotizacionId) || holder.querySelector(".scm-cotizacion-card");
+          var card = findCotizacionCardById(holder, cotizacionId);
           if (!card) {
             throw new Error("No se encontró la cotización.");
           }
@@ -26407,7 +26407,7 @@
         })
         .then(function (cards) {
           if (!cards.length) {
-            throw new Error("Este caso no tiene cotizaciones registradas por id_ticket.");
+            throw new Error("Este caso no tiene cotizaciones registradas.");
           }
           var cardHtml = cards.map(function (card) {
             var clone = card.cloneNode(true);

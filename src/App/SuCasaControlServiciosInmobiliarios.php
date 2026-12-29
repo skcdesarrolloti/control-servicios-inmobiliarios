@@ -1815,6 +1815,14 @@ final class SuCasaControlServiciosInmobiliarios
     return ['(' . implode(' OR ', $parts) . ')', array_fill(0, count($columns), $employeeId)];
   }
 
+  /** Aviso de las listas vacías cuando el cargo solo ve Mi portafolio; '' si puede ver todo. */
+  private function maintenancePortfolioEmptyNote(): string
+  {
+    return $this->canViewAllMaintenanceRecords()
+      ? ''
+      : 'Tu cargo no tiene permiso para ver los registros de otros funcionarios: aquí solo salen los de tu portafolio.';
+  }
+
   /** Corta la petición si el cargo no tiene la acción del catálogo de permisos. */
   private function requireDashboardAction(string $action, string $message = 'Tu cargo no tiene permiso para esta acción.'): void
   {

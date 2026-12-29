@@ -341,7 +341,7 @@ trait HandlesTicketCompletion
         ? 'Acta archivada. Salió de pendientes, el caso sigue abierto y no se generó cobro.'
         : ($operation === 'delete' ? 'Acta eliminada permanentemente. No se cerró el caso ni se generó cobro.' : '');
       $this->jsonOk([
-        'table_html' => $view->dashboardTable($data['items'], $service, $data['pagination'], $canDeleteAny),
+        'table_html' => $view->dashboardTable($data['items'], $service, $data['pagination'], $canDeleteAny, $this->maintenancePortfolioEmptyNote()),
         'kpis_html' => $view->dashboardKpis($data['stats'], (string) ($data['filters']['estado'] ?? 'pending')),
         'count' => (string) $data['count'],
         'message' => $message,

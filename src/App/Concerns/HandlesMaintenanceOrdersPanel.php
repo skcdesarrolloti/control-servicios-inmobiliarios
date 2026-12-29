@@ -130,7 +130,7 @@ trait HandlesMaintenanceOrdersPanel
       'counts' => $counts,
       'total' => $total,
       'total_value' => $this->format_cop_currency($sumValue),
-      'table_html' => $view->renderTable($prepared, $scope, $canRespond, $canDelete),
+      'table_html' => $view->renderTable($prepared, $scope, $canRespond, $canDelete, $this->maintenancePortfolioEmptyNote()),
       'pagination_html' => $view->renderPagination(['page' => $page, 'total_pages' => $totalPages, 'total' => $total]),
     ]);
   }

@@ -2656,6 +2656,7 @@ trait RendersDashboard
       'fPage' => (string) $page,
       'fPerPage' => (string) $perPage,
       'fCotizacion' => $clean($input[$prefix . 'cotizacion'] ?? ''),
+      'fCotizacionExact' => $clean($input[$prefix . 'cotizacion_exact'] ?? ''),
       'fTicket' => $clean($input[$prefix . 'caso'] ?? $input[$prefix . 'ticket'] ?? $input[$prefix . 'id_ticket'] ?? ''),
       'fTicketExact' => $clean($input[$prefix . 'caso_exact'] ?? $input[$prefix . 'ticket_exact'] ?? $input[$prefix . 'id_ticket_exact'] ?? ''),
       'fFecha' => $singleDate,
@@ -2672,8 +2673,11 @@ trait RendersDashboard
     ];
   }
 
-  /** @return array<string,mixed> */
-  private function query_cotizaciones_mantenimiento(array $p): array
+  /**
+   * @param bool $fromCase Se abre desde un caso que el funcionario puede ver (canViewCaseQuotes): no aplica Mi portafolio.
+   * @return array<string,mixed>
+   */
+  private function query_cotizaciones_mantenimiento(array $p, bool $fromCase = false): array
   {
     $table = $this->db->table('jet_cct_cotizacion_mantenimiento');
     $ordersTable = $this->db->table('jet_cct_ordenes');
@@ -2684,7 +2688,7 @@ trait RendersDashboard
     $where = ['1=1'];
     $args = [];
     // Sin permiso de ver todo, el funcionario solo ve las cotizaciones que realizó o coordina.
-    $ownScope = $this->maintenanceOwnRecordsCondition(['c.`id_empleado`', 'c.`cct_author_id`', 'c.`id_coordinador`']);
+    $ownScope = $fromCase ? null : $this->maintenanceOwnRecordsCondition(['c.`id_empleado`', 'c.`cct_author_id`', 'c.`id_coordinador`']);
     if ($ownScope !== null) {
       $where[] = $ownScope[0];
       $args = array_merge($args, $ownScope[1]);
@@ -2697,7 +2701,10 @@ trait RendersDashboard
       $args[] = '%' . $this->db->escapeLike($value) . '%';
     };
 
-    if (($p['fCotizacion'] ?? '') !== '') {
+    if (($p['fCotizacionExact'] ?? '') !== '') {
+      $where[] = 'c.`_ID` = ?';
+      $args[] = (int) $p['fCotizacionExact'];
+    } elseif (($p['fCotizacion'] ?? '') !== '') {
       $where[] = 'CAST(c.`_ID` AS CHAR) LIKE ?';
       $args[] = '%' . $this->db->escapeLike((string) $p['fCotizacion']) . '%';
     }
@@ -5419,7 +5426,8 @@ trait RendersDashboard
   private function render_cotizaciones_mantenimiento_cards(array $rows): string
   {
     if (empty($rows)) {
-      return '<div class="scm-empty scm-empty-cards">No hay cotizaciones con los filtros actuales.</div>';
+      $note = $this->maintenancePortfolioEmptyNote();
+      return '<div class="scm-empty scm-empty-cards">No hay cotizaciones con los filtros actuales.' . ($note !== '' ? ' ' . esc_html($note) : '') . '</div>';
     }
     $linkedTicketCards = $this->cotizacion_linked_ticket_cards_by_rows($rows);
     $changes = (new \SCM\Modules\QuoteFee\QuoteChangeLog($this->db))->forQuotes(array_map(static fn(array $row): string => (string) ($row['_ID'] ?? ''), $rows));
