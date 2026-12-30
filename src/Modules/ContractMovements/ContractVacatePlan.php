@@ -438,6 +438,8 @@ final class ContractVacatePlan
       if ($report[$list] === []) continue;
       $groups[] = [
         'key' => $key, 'label' => $label, 'hint' => $hint, 'icon' => $icon, 'count' => count($report[$list]),
+        // Lo ya recibido se muestra pero no suma como pendiente.
+        'done' => $list === 'realizadas', 'tone' => $list === 'realizadas' ? 'info' : ($list === 'siguientes' ? 'warn' : 'danger'),
         'popup' => 'Contratos por desocupar', 'popup_note' => $note, 'show_all' => true,
         'popup_action' => $canOpenView ? ['label' => 'Ver contratos por terminar', 'tab' => 'metricas_por_terminar'] : null,
         'rows' => array_map(static fn(array $item): array => [

@@ -1012,11 +1012,35 @@
 
     // Popup en el sistema visual de servicios (Tailwind sp-); se monta dentro de #scm-app para que apliquen las utilidades.
     var DUE_POPUP_UI = {
-      card: "!sp-bg-white !sp-rounded-xl !sp-border !sp-border-solid !sp-border-slate-200 !sp-shadow-card",
-      primary: "!sp-inline-flex !sp-items-center !sp-justify-center !sp-gap-2 !sp-px-4 !sp-py-2.5 !sp-rounded-lg !sp-bg-service-yellow !sp-text-service-navy !sp-border !sp-border-solid !sp-border-service-yellow !sp-text-xs !sp-font-semibold !sp-font-sans !sp-cursor-pointer hover:!sp-bg-amber-300 focus-visible:!sp-ring-2 focus-visible:!sp-ring-service-blue",
+      card: "!sp-bg-white !sp-rounded-2xl !sp-border !sp-border-solid !sp-border-slate-200 !sp-shadow-card",
+      primary: "!sp-inline-flex !sp-items-center !sp-justify-center !sp-gap-2 !sp-px-4 !sp-py-2.5 !sp-rounded-xl !sp-bg-service-yellow !sp-text-service-navy !sp-border !sp-border-solid !sp-border-service-yellow !sp-text-xs !sp-font-semibold !sp-font-sans !sp-cursor-pointer hover:!sp-bg-amber-300 focus-visible:!sp-ring-2 focus-visible:!sp-ring-service-blue",
       secondary: "!sp-inline-flex !sp-items-center !sp-justify-center !sp-gap-1 !sp-px-3 !sp-py-2 !sp-rounded-lg !sp-bg-white !sp-text-service-navy !sp-border !sp-border-solid !sp-border-slate-300 !sp-text-[11px] !sp-font-semibold !sp-font-sans !sp-cursor-pointer !sp-whitespace-nowrap hover:!sp-bg-slate-50 focus-visible:!sp-ring-2 focus-visible:!sp-ring-service-yellow disabled:!sp-opacity-50 disabled:!sp-cursor-not-allowed",
       label: "!sp-block !sp-text-[10px] !sp-font-bold !sp-uppercase !sp-tracking-wide",
+      ghost: "!sp-inline-flex !sp-items-center !sp-justify-center !sp-gap-1.5 !sp-px-4 !sp-py-2.5 !sp-rounded-xl !sp-bg-transparent !sp-text-service-muted !sp-border-0 !sp-text-xs !sp-font-semibold !sp-font-sans !sp-cursor-pointer hover:!sp-bg-slate-200/60 focus-visible:!sp-ring-2 focus-visible:!sp-ring-service-blue",
+      body: "!sp-bg-service-background !sp-p-4 sm:!sp-px-7 sm:!sp-py-5 !sp-space-y-4 !sp-overflow-y-auto !sp-max-h-[calc(100vh-300px)] sm:!sp-max-h-[calc(100vh-240px)]",
+      footer: "!sp-bg-white !sp-px-4 !sp-py-3 sm:!sp-px-7 !sp-flex !sp-flex-wrap !sp-items-center !sp-justify-end !sp-gap-2 !sp-border-0 !sp-border-t !sp-border-solid !sp-border-slate-200",
     };
+    var DUE_POPUP_TONES = {
+      danger: { icon: "!sp-bg-rose-50 !sp-text-rose-600", pill: "!sp-bg-rose-100 !sp-text-rose-700", text: "!sp-text-rose-600" },
+      warn: { icon: "!sp-bg-amber-50 !sp-text-amber-600", pill: "!sp-bg-amber-100 !sp-text-amber-800", text: "!sp-text-amber-700" },
+      info: { icon: "!sp-bg-blue-50 !sp-text-service-blue", pill: "!sp-bg-blue-100 !sp-text-service-blue", text: "!sp-text-service-navy" },
+    };
+
+    function dashboardPopupTone(tone) {
+      return DUE_POPUP_TONES[tone] || DUE_POPUP_TONES.danger;
+    }
+
+    // Encabezado de todos los popups de pendientes: ícono, contexto, título con su total y la X.
+    function dashboardPopupHeaderHtml(options) {
+      var tone = dashboardPopupTone(options.tone);
+      return '<header class="!sp-bg-white !sp-px-4 !sp-py-4 sm:!sp-px-7 sm:!sp-py-5 !sp-flex !sp-items-start !sp-gap-3.5 !sp-border-0 !sp-border-b !sp-border-solid !sp-border-slate-200">' +
+        '<span class="material-symbols-outlined !sp-shrink-0 !sp-p-3 !sp-rounded-2xl ' + tone.icon + '" aria-hidden="true">' + escHtml(options.icon || "notifications_active") + "</span>" +
+        '<div class="!sp-min-w-0" style="flex:1 1 0;"><span class="!sp-block !sp-text-[10px] !sp-font-bold !sp-uppercase !sp-tracking-wide !sp-text-service-muted">' + escHtml(options.kicker || "SKC SuCasa Inmobiliaria") + "</span>" +
+        '<h3 class="!sp-m-0 !sp-mt-0.5 !sp-flex !sp-flex-wrap !sp-items-center !sp-gap-2 !sp-text-lg sm:!sp-text-xl !sp-font-bold !sp-leading-snug !sp-text-service-navy">' + escHtml(options.title) +
+        (options.count ? ' <span class="!sp-inline-flex !sp-rounded-full !sp-px-2.5 !sp-py-0.5 !sp-text-xs !sp-font-bold ' + tone.pill + '">' + escHtml(String(options.count)) + "</span>" : "") + "</h3>" +
+        '<p class="!sp-m-0 !sp-mt-1 !sp-text-xs !sp-leading-relaxed !sp-text-service-muted">' + escHtml(options.note || "") + "</p></div>" +
+        '<button type="button" class="!sp-inline-flex !sp-items-center !sp-justify-center !sp-w-9 !sp-h-9 !sp-shrink-0 !sp-rounded-xl !sp-border-0 !sp-bg-slate-100 !sp-text-slate-600 !sp-text-xl !sp-cursor-pointer hover:!sp-bg-slate-200 focus-visible:!sp-ring-2 focus-visible:!sp-ring-service-blue" ' + options.closeAttr + ' aria-label="' + escHtml(options.closeLabel || "Cerrar") + '">&times;</button></header>';
+    }
 
     // Tipos que abren su pestaña o sub-pestaña desde openAdministrativeActivityTab.
     var DUE_POPUP_TAB_TYPES = ["servicios_publicos_critico", "ticket_preventiva_sin_cita", "preventiva_cita_sin_realizar", "preventiva_sin_enviar", "cotizacion_sin_enviar", "cotizacion_enviada_sin_respuesta", "orden_mantenimiento_sin_respuesta", "contrato_anexos_sin_enviar"];
@@ -1137,13 +1161,7 @@
           '<span class="material-symbols-outlined !sp-p-2 !sp-rounded-lg ' + tone.icon + '" aria-hidden="true">' + icon + "</span></div>";
       };
       return '<div class="!sp-font-sans !sp-text-service-navy !sp-text-left">' +
-        '<header class="!sp-bg-service-navy !sp-text-white !sp-px-5 !sp-py-5 sm:!sp-px-6 !sp-flex !sp-items-start !sp-justify-between !sp-gap-3">' +
-        '<div class="!sp-flex !sp-items-start !sp-gap-3"><span class="material-symbols-outlined !sp-p-2.5 !sp-rounded-xl !sp-bg-service-yellow/20 !sp-text-service-yellow" aria-hidden="true">schedule</span>' +
-        '<div><span class="!sp-inline-flex !sp-rounded-full !sp-bg-service-yellow/20 !sp-text-service-yellow !sp-px-3 !sp-py-1 !sp-text-[10px] !sp-font-semibold !sp-uppercase !sp-tracking-wide">Control preventivo · SKC SuCasa Inmobiliaria</span>' +
-        '<h3 class="!sp-m-0 !sp-mt-2 !sp-text-xl sm:!sp-text-2xl !sp-font-bold !sp-text-white">Vencimientos administrativos</h3>' +
-        '<p class="!sp-m-0 !sp-mt-1 !sp-text-xs !sp-text-blue-100">Tareas operativas fuera de plazo y revisiones pendientes del periodo.</p></div></div>' +
-        '<button type="button" class="!sp-w-9 !sp-h-9 !sp-shrink-0 !sp-rounded-lg !sp-border-0 !sp-bg-white/10 !sp-text-white !sp-text-xl !sp-cursor-pointer hover:!sp-bg-white/20 focus-visible:!sp-ring-2 focus-visible:!sp-ring-service-yellow" data-scm-dashboard-due-close aria-label="Cerrar">&times;</button>' +
-        "</header>" +
+        dashboardPopupHeaderHtml({ icon: "schedule", tone: "danger", kicker: "Control preventivo · SKC SuCasa Inmobiliaria", title: "Vencimientos administrativos", count: stats.vencidos, note: "Tareas operativas fuera de plazo y revisiones pendientes del periodo.", closeAttr: "data-scm-dashboard-due-close" }) +
         '<div class="!sp-bg-service-background !sp-p-4 sm:!sp-p-6 !sp-space-y-5 !sp-overflow-y-auto !sp-max-h-[calc(100vh-300px)] sm:!sp-max-h-[calc(100vh-220px)]">' +
         '<div class="!sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-3 !sp-gap-3">' +
         kpi("Total en control", stats.vencidos, "Vencidos y revisiones pendientes", "assignment_late", { text: "!sp-text-rose-600", icon: "!sp-bg-rose-50 !sp-text-rose-600" }) +
@@ -1309,44 +1327,98 @@
       if (action.type === "case") return '<button type="button" class="' + ui.secondary + '" data-scm-dashboard-due-open-case data-due-type="calendar_ticket" data-ticket-pk="' + id + '">' + label + '</button><div class="scm-case-source" aria-hidden="true" style="display:none;"></div>';
       if (action.type === "owner_credit_open") return '<button type="button" class="' + ui.secondary + '" data-owner-credit-open data-owner-credit-go-tab data-credit-id="' + id + '">' + label + "</button>";
       if (action.type === "owner_credit_detail") return '<button type="button" class="' + ui.secondary + '" data-owner-credit-detail data-owner-credit-go-tab data-credit-id="' + id + '">' + label + "</button>";
+      // Abre la pantalla con el mes o el contrato ya filtrado.
+      if (action.type === "url") return '<a class="' + ui.secondary + ' !sp-no-underline" data-scm-dashboard-alert-url href="' + id + '">' + label + "</a>";
       return "";
     }
 
-    function dashboardAlertsPopupHtml(alertPopup, position, count) {
+    function dashboardAlertTotal(alertPopup) {
+      return alertPopup.groups.reduce(function (sum, group) { return sum + (group.done ? 0 : Number(group.count || 0)); }, 0);
+    }
+
+    function dashboardAlertTone(alertPopup) {
+      return alertPopup.groups.some(function (group) { return (group.tone || "danger") === "danger"; }) ? "danger" : (alertPopup.groups[0] || {}).tone;
+    }
+
+    function dashboardAlertGoHtml(group) {
       var ui = DUE_POPUP_UI;
+      if (group.open_type) return '<button type="button" class="' + ui.secondary + '" data-scm-dashboard-alert-type="' + escHtml(group.open_type) + '">Ir a atender</button>';
+      if (group.open_tab) return '<button type="button" class="' + ui.secondary + '" data-scm-dashboard-alert-go="' + escHtml(group.open_tab) + '">Ir a atender</button>';
+      return "";
+    }
+
+    // options.back: abierto desde el Resumen del día. options.manual: lo abrió la persona, así que se cierra sin confirmar.
+    function dashboardAlertsPopupHtml(alertPopup, position, count, options) {
+      var ui = DUE_POPUP_UI;
+      options = options || {};
       var groups = alertPopup.groups;
       var hasNext = position < count;
-      var total = groups.reduce(function (sum, group) { return sum + Number(group.count || 0); }, 0);
-      var cards = groups.map(function (group) {
-        return '<div class="' + ui.card + ' !sp-p-4 !sp-flex !sp-items-start !sp-justify-between !sp-gap-3">' +
-          '<div><span class="' + ui.label + ' !sp-text-service-muted">' + escHtml(group.label || "Alerta") + '</span><strong class="!sp-block !sp-mt-2 !sp-text-3xl !sp-font-extrabold !sp-text-rose-600">' + escHtml(String(group.count || 0)) + '</strong><small class="!sp-block !sp-mt-1 !sp-text-[11px] !sp-text-service-muted">' + escHtml(group.hint || "") + "</small>" + (group.open_type && !(group.rows || []).length ? '<button type="button" class="' + ui.secondary + ' !sp-mt-2" data-scm-dashboard-alert-type="' + escHtml(group.open_type) + '">Ir a atender</button>' : "") + "</div>" +
-          '<span class="material-symbols-outlined !sp-p-2 !sp-rounded-lg !sp-bg-rose-50 !sp-text-rose-600" aria-hidden="true">' + escHtml(group.icon || "notifications") + "</span></div>";
-      }).join("");
+      var total = dashboardAlertTotal(alertPopup);
+      var listed = groups.filter(function (group) { return (group.rows || []).length; });
+      var chips = listed.length < 2 ? "" : '<div class="!sp-flex !sp-flex-wrap !sp-gap-2" role="group" aria-label="Filtrar por tipo">' +
+        [{ key: "", label: "Todos", count: listed.reduce(function (sum, group) { return sum + group.rows.length; }, 0) }].concat(listed.map(function (group) { return { key: group.key || "", label: group.label || "Alerta", count: group.rows.length }; })).map(function (chip) {
+          return '<button type="button" data-scm-alert-filter="' + escHtml(chip.key) + '" aria-pressed="' + (chip.key === "" ? "true" : "false") + '" class="scm-alert-chip">' + escHtml(chip.label) + " <b>" + escHtml(String(chip.count)) + "</b></button>";
+        }).join("") + "</div>";
       var sections = groups.map(function (group) {
         var rows = Array.isArray(group.rows) ? group.rows : [];
-        if (!rows.length) return ""; // Popups por tema: el tipo cuenta en su tarjeta aunque nada esté asignado a quien entra.
+        var tone = dashboardPopupTone(group.tone);
+        var head = '<span class="material-symbols-outlined !sp-shrink-0 !sp-p-2 !sp-rounded-xl !sp-text-[20px] ' + tone.icon + '" aria-hidden="true">' + escHtml(group.icon || "notifications") + "</span>" +
+          '<div class="!sp-min-w-0" style="flex:1 1 0;"><h4 class="!sp-m-0 !sp-text-sm !sp-font-bold !sp-text-service-navy">' + escHtml(group.label || "Alerta") + ' <span class="!sp-inline-flex !sp-rounded-full !sp-px-2 !sp-py-0.5 !sp-text-[11px] !sp-font-bold ' + tone.pill + '">' + escHtml(String(group.count || 0)) + '</span></h4>';
+        // El tipo cuenta aunque nada esté asignado a quien entra: queda el total y a dónde ir, sin una lista vacía.
+        if (!rows.length) {
+          return '<div class="' + ui.card + ' !sp-px-4 !sp-py-3 !sp-flex !sp-items-center !sp-gap-3" data-scm-alert-total>' + head + '<p class="!sp-m-0 !sp-mt-0.5 !sp-text-[11px] !sp-text-service-muted">' + escHtml((group.hint ? group.hint + " · " : "") + "nada asignado a ti") + "</p></div>" + dashboardAlertGoHtml(group) + "</div>";
+        }
         var visibleRows = group.show_all ? rows : rows.slice(0, 18);
         var list = visibleRows.map(function (row) {
-          return '<div data-scm-alert-row class="!sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-[110px_minmax(0,1fr)_auto_auto] !sp-items-center !sp-gap-3 !sp-px-4 !sp-py-3 !sp-m-0 !sp-bg-white !sp-border-0 !sp-border-b !sp-border-solid !sp-border-slate-100">' +
-            '<strong class="!sp-inline-flex !sp-justify-center !sp-rounded-lg !sp-bg-slate-50 !sp-border !sp-border-solid !sp-border-slate-200 !sp-px-2 !sp-py-1.5 !sp-text-[11px] !sp-font-semibold !sp-text-service-navy !sp-whitespace-nowrap">' + escHtml(row.date || "-") + "</strong>" +
-            '<span class="!sp-min-w-0"><span class="!sp-block !sp-truncate !sp-text-xs !sp-font-semibold !sp-text-service-navy">' + escHtml(row.title || "") + '</span><small class="!sp-block !sp-truncate !sp-text-[11px] !sp-text-service-muted">' + escHtml(row.meta || "") + "</small></span>" +
-            '<em class="!sp-not-italic !sp-justify-self-start !sp-rounded-full !sp-px-2.5 !sp-py-1 !sp-text-[10px] !sp-font-semibold !sp-whitespace-nowrap !sp-bg-amber-50 !sp-text-amber-700">' + escHtml(row.badge || "") + "</em>" +
-            dashboardAlertActionHtml(row) + "</div>";
+          return '<div data-scm-alert-row class="!sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-[92px_minmax(0,1fr)_auto_auto] !sp-items-center !sp-gap-2 sm:!sp-gap-4 !sp-px-4 !sp-py-3 !sp-m-0 !sp-bg-white hover:!sp-bg-slate-50 !sp-border-0 !sp-border-b !sp-border-solid !sp-border-slate-100 last:!sp-border-b-0">' +
+            '<span class="!sp-text-[11px] !sp-font-semibold !sp-text-service-muted !sp-whitespace-nowrap">' + escHtml(row.date || "-") + "</span>" +
+            '<span class="!sp-min-w-0"><span class="!sp-block !sp-truncate !sp-text-xs !sp-font-semibold !sp-text-service-navy" title="' + escHtml(row.title || "") + '">' + escHtml(row.title || "") + '</span><small class="!sp-block !sp-truncate !sp-mt-0.5 !sp-text-[11px] !sp-text-service-muted" title="' + escHtml(row.meta || "") + '">' + escHtml(row.meta || "") + "</small></span>" +
+            '<em class="!sp-not-italic !sp-justify-self-start !sp-rounded-full !sp-px-2.5 !sp-py-1 !sp-text-[10px] !sp-font-semibold !sp-whitespace-nowrap ' + tone.pill + '">' + escHtml(row.badge || "") + "</em>" +
+            '<span class="sm:!sp-justify-self-end">' + dashboardAlertActionHtml(row) + "</span></div>";
         }).join("");
         var more = rows.length > visibleRows.length ? '<p class="!sp-m-0 !sp-px-4 !sp-py-3 !sp-text-[11px] !sp-font-semibold !sp-text-amber-700">+' + escHtml(String(rows.length - visibleRows.length)) + " adicionales.</p>" : "";
-        return '<section class="' + ui.card + ' !sp-overflow-hidden" data-scm-alert-group="' + escHtml(group.key || "") + '"><div class="!sp-px-4 !sp-py-3 !sp-border-0 !sp-border-b !sp-border-solid !sp-border-slate-100" style="display:flex;align-items:center;justify-content:space-between;gap:12px;"><h4 class="!sp-m-0 !sp-text-sm !sp-font-bold">' + escHtml(group.label || "Alerta") + '</h4>' + (group.open_type ? '<button type="button" class="' + ui.secondary + '" data-scm-dashboard-alert-type="' + escHtml(group.open_type) + '">Ir a atender</button>' : "") + '</div><div class="!sp-max-h-[292px] !sp-overflow-y-auto">' + list + "</div>" + more + "</section>";
+        var mineNote = rows.length < Number(group.count || 0) ? rows.length + " en tu lista" : "";
+        return '<section class="' + ui.card + ' !sp-overflow-hidden" data-scm-alert-group="' + escHtml(group.key || "") + '"><div class="!sp-px-4 !sp-py-3 !sp-flex !sp-items-center !sp-gap-3 !sp-border-0 !sp-border-b !sp-border-solid !sp-border-slate-200">' + head +
+          '<p class="!sp-m-0 !sp-mt-0.5 !sp-text-[11px] !sp-text-service-muted">' + escHtml([group.hint, mineNote].filter(Boolean).join(" · ")) + "</p></div>" + dashboardAlertGoHtml(group) + '</div><div class="!sp-max-h-[340px] !sp-overflow-y-auto">' + list + "</div>" + more + "</section>";
       }).join("");
       return '<div class="!sp-font-sans !sp-text-service-navy !sp-text-left">' +
-        '<header class="!sp-bg-service-navy !sp-text-white !sp-px-5 !sp-py-5 sm:!sp-px-6 !sp-flex !sp-items-start !sp-justify-between !sp-gap-3">' +
-        '<div class="!sp-flex !sp-items-start !sp-gap-3"><span class="material-symbols-outlined !sp-p-2.5 !sp-rounded-xl !sp-bg-service-yellow/20 !sp-text-service-yellow" aria-hidden="true">notifications_active</span>' +
-        '<div><span class="!sp-inline-flex !sp-rounded-full !sp-bg-service-yellow/20 !sp-text-service-yellow !sp-px-3 !sp-py-1 !sp-text-[10px] !sp-font-semibold !sp-uppercase !sp-tracking-wide">' + (count > 1 ? "Pendiente " + position + " de " + count : "Control preventivo") + ' · SKC SuCasa Inmobiliaria</span>' +
-        '<h3 class="!sp-m-0 !sp-mt-2 !sp-text-xl sm:!sp-text-2xl !sp-font-bold !sp-text-white">' + escHtml(alertPopup.title) + "</h3>" +
-        '<p class="!sp-m-0 !sp-mt-1 !sp-text-xs !sp-text-blue-100">' + escHtml(alertPopup.note || String(total) + " tarea(s) por atender.") + "</p></div></div>" +
-        '<button type="button" class="!sp-w-9 !sp-h-9 !sp-shrink-0 !sp-rounded-lg !sp-border-0 !sp-bg-white/10 !sp-text-white !sp-text-xl !sp-cursor-pointer hover:!sp-bg-white/20 focus-visible:!sp-ring-2 focus-visible:!sp-ring-service-yellow" data-scm-dashboard-alert-close aria-label="' + (hasNext ? "Cerrar y ver el siguiente" : "Cerrar") + '">&times;</button></header>' +
-        '<div class="!sp-bg-service-background !sp-p-4 sm:!sp-p-6 !sp-space-y-5 !sp-overflow-y-auto !sp-max-h-[calc(100vh-300px)] sm:!sp-max-h-[calc(100vh-220px)]">' +
-        '<div class="!sp-grid !sp-grid-cols-1 sm:!sp-grid-cols-2 !sp-gap-3">' + cards + "</div>" + sections + "</div>" +
-        // Se cierra con la X del encabezado, que pasa al siguiente.
-        (alertPopup.action ? '<footer class="!sp-bg-white !sp-px-5 !sp-py-4 sm:!sp-px-6 !sp-flex !sp-flex-wrap !sp-justify-end !sp-gap-2 !sp-border-0 !sp-border-t !sp-border-solid !sp-border-slate-200"><button type="button" class="' + ui.primary + '" data-scm-dashboard-alert-go="' + escHtml(alertPopup.action.tab) + '">' + escHtml(alertPopup.action.label) + "</button></footer>" : "") + "</div>";
+        dashboardPopupHeaderHtml({
+          icon: (groups[0] || {}).icon, tone: dashboardAlertTone(alertPopup),
+          kicker: (count > 1 ? "Pendiente " + position + " de " + count : "Pendientes") + " · SKC SuCasa Inmobiliaria",
+          title: alertPopup.title, count: total, note: alertPopup.note || String(total) + " tarea(s) por atender.",
+          closeAttr: "data-scm-dashboard-alert-close", closeLabel: hasNext ? "Cerrar y ver el siguiente" : (options.back ? "Volver al resumen" : "Cerrar"),
+        }) +
+        '<div class="' + ui.body + '">' + chips + sections + "</div>" +
+        '<footer class="' + ui.footer + '">' +
+        (options.back
+          ? '<button type="button" class="' + ui.ghost + '" data-scm-alert-back><span class="material-symbols-outlined !sp-text-[18px]" aria-hidden="true">arrow_back</span>Volver al resumen</button>'
+          : '<button type="button" class="' + ui.ghost + '" data-scm-alert-later>' + (options.manual ? "Cerrar" : "Más tarde") + "</button>") +
+        (hasNext ? '<button type="button" class="' + ui.secondary + ' !sp-rounded-xl !sp-px-4 !sp-py-2.5 !sp-text-xs" data-scm-alert-next>Siguiente<span class="material-symbols-outlined !sp-text-[18px]" aria-hidden="true">arrow_forward</span></button>' : "") +
+        (alertPopup.action ? '<button type="button" class="' + ui.primary + '" data-scm-dashboard-alert-go="' + escHtml(alertPopup.action.tab) + '">' + escHtml(alertPopup.action.label) + "</button>" : "") +
+        "</footer></div>";
+    }
+
+    // Tarjeta de un tema, igual en el popup del resumen y en Inicio: total, de qué se compone y cuánto es de la persona.
+    function dashboardSummaryCardHtml(alertPopup, index, attribute) {
+      var listed = alertPopup.groups.reduce(function (sum, group) { return sum + (group.done ? 0 : (group.rows || []).length); }, 0);
+      var total = dashboardAlertTotal(alertPopup);
+      var parts = alertPopup.groups.slice(0, 3).map(function (group) {
+        return "<li><span>" + escHtml(group.label || "Pendientes") + "</span><b>" + escHtml(String(group.count || 0)) + "</b></li>";
+      }).join("") + (alertPopup.groups.length > 3 ? "<li><span>y " + (alertPopup.groups.length - 3) + " más</span></li>" : "");
+      return '<button type="button" class="scm-pending-card is-' + escHtml(dashboardAlertTone(alertPopup) || "danger") + '" ' + attribute + '="' + index + '">' +
+        '<span class="scm-pending-card-top"><span class="material-symbols-outlined" aria-hidden="true">' + escHtml((alertPopup.groups[0] || {}).icon || "notifications") + "</span><strong>" + escHtml(String(total)) + "</strong></span>" +
+        '<span class="scm-pending-card-title">' + escHtml(alertPopup.title) + "</span><ul>" + parts + "</ul>" +
+        '<span class="scm-pending-card-foot">' + (listed < total ? (listed ? listed + " en tu lista" : "Nada asignado a ti") : "Todos en tu lista") + '<span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span></button>';
+    }
+
+    function dashboardSummaryPopupHtml(popups) {
+      var ui = DUE_POPUP_UI;
+      var total = popups.reduce(function (sum, item) { return sum + dashboardAlertTotal(item); }, 0);
+      return '<div class="!sp-font-sans !sp-text-service-navy !sp-text-left">' +
+        dashboardPopupHeaderHtml({ icon: "checklist", tone: "info", kicker: "Resumen del día · SKC SuCasa Inmobiliaria", title: "Lo que está pendiente", count: total, note: popups.length + " temas por revisar. Toca uno para ver el detalle.", closeAttr: "data-scm-alert-later" }) +
+        '<div class="' + ui.body + '"><div class="scm-pending-grid">' + popups.map(function (item, index) { return dashboardSummaryCardHtml(item, index, "data-scm-summary-open"); }).join("") + "</div></div>" +
+        '<footer class="' + ui.footer + '"><button type="button" class="' + ui.ghost + '" data-scm-alert-later>Más tarde</button>' +
+        '<button type="button" class="' + ui.primary + '" data-scm-summary-all>Revisar uno por uno<span class="material-symbols-outlined !sp-text-[18px]" aria-hidden="true">arrow_forward</span></button></footer></div>';
     }
 
     // Cerrar pide confirmación en una ventana centrada sobre el popup: en el pie quedaba fuera de vista con listas largas.
@@ -1496,6 +1568,7 @@
           alertPopup = { title: title, note: group.popup_note || "", action: group.popup_action || null, groups: [] };
           popups.push(alertPopup);
         }
+        if (!alertPopup.action && group.popup_action) alertPopup.action = group.popup_action;
         alertPopup.groups.push(group);
       });
       return popups;
@@ -1516,17 +1589,24 @@
       window.location.href = url.toString();
     }
 
-    // Swal muestra uno a la vez: el siguiente sale al cerrar. Si el funcionario fue a atender algo, los demás esperan.
-    function showDashboardAlertPopups(popups, position, count) {
-      position = position || 1;
-      count = count || popups.length;
-      if (!popups.length || window.Swal.isVisible()) return;
-      markPopupDisplayed();
+    // SweetAlert avisa el cierre antes de quitar la ventana: abrir otra en ese instante no hace nada.
+    function dashboardPopupClosed() {
+      return new Promise(function (resolve) {
+        var tries = 0;
+        (function check() {
+          tries += 1;
+          if (!window.Swal.isVisible() || tries > 40) resolve();
+          else window.setTimeout(check, 25);
+        })();
+      });
+    }
+
+    function fireDashboardAlertPopup(html, label, onOpen) {
       return window.Swal.fire({
         title: "",
-        html: dashboardAlertsPopupHtml(popups[0], position, count),
+        html: html,
         target: root,
-        width: "min(1024px, 96vw)",
+        width: "min(960px, 96vw)",
         padding: 0,
         showCloseButton: false,
         showConfirmButton: false,
@@ -1534,49 +1614,123 @@
         buttonsStyling: false,
         allowOutsideClick: false,
         allowEscapeKey: popupCloseMode() !== "confirm",
-        customClass: { popup: "scm-due-entry-swal" },
+        customClass: { popup: "scm-due-entry-swal", container: "scm-due-entry-backdrop" },
         didOpen: function () {
           var popup = window.Swal.getPopup();
           if (!popup) return;
-          addPopupSnoozeButton(popup);
-          popup.addEventListener("click", function (event) {
-            var target = event.target && event.target.closest ? event.target : null;
-            if (!target) return;
-            if (target.closest("[data-scm-dashboard-alert-close]")) {
-              // La confirmación sale una sola vez, en el último: con varios temas, pedirla en cada uno estorba.
-              if (popups.length > 1) window.Swal.close();
-              else dashboardClosePopup(popup);
-              return;
-            }
-            var caseButton = target.closest("[data-scm-dashboard-due-open-case]");
-            if (caseButton) { dashboardOpenDueCase(caseButton); return; }
-            var typeButton = target.closest("[data-scm-dashboard-alert-type]");
-            if (typeButton) {
-              window.Swal.close();
-              openAdministrativeActivityTab(typeButton.getAttribute("data-scm-dashboard-alert-type"));
-              return;
-            }
-            var goButton = target.closest("[data-scm-dashboard-alert-go]");
-            if (goButton) { openDashboardAlertTab(goButton.getAttribute("data-scm-dashboard-alert-go")); return; }
-            // Los botones del crédito los atiende admin-owner-credits.js al llegar el clic al documento.
-            if (target.closest("[data-owner-credit-open], [data-owner-credit-detail]")) window.Swal.close();
-          });
+          popup.setAttribute("aria-label", label);
+          onOpen(popup);
         },
+      }).then(dashboardPopupClosed);
+    }
+
+    // Swal muestra uno a la vez: el siguiente sale al cerrar. Si el funcionario fue a atender algo, los demás esperan.
+    function showDashboardAlertPopups(popups, position, count, options) {
+      position = position || 1;
+      count = count || popups.length;
+      options = options || {};
+      if (!popups.length || window.Swal.isVisible()) return;
+      if (!options.manual) markPopupDisplayed();
+      var stopped = false;
+      return fireDashboardAlertPopup(dashboardAlertsPopupHtml(popups[0], position, count, options), popups[0].title, function (popup) {
+        if (!options.manual && !options.back) addPopupSnoozeButton(popup);
+        popup.addEventListener("click", function (event) {
+          var target = event.target && event.target.closest ? event.target : null;
+          if (!target) return;
+          var filter = target.closest("[data-scm-alert-filter]");
+          if (filter) {
+            var chosen = filter.getAttribute("data-scm-alert-filter");
+            popup.querySelectorAll("[data-scm-alert-filter]").forEach(function (chip) { chip.setAttribute("aria-pressed", chip === filter ? "true" : "false"); });
+            popup.querySelectorAll("[data-scm-alert-group]").forEach(function (section) { section.style.display = !chosen || section.getAttribute("data-scm-alert-group") === chosen ? "" : "none"; });
+            return;
+          }
+          if (target.closest("[data-scm-dashboard-alert-close], [data-scm-alert-next], [data-scm-alert-back]")) {
+            stopped = false;
+            // La confirmación sale una sola vez, en el último: con varios temas, pedirla en cada uno estorba.
+            if (popups.length > 1 || options.back || options.manual) window.Swal.close();
+            else dashboardClosePopup(popup);
+            return;
+          }
+          if (target.closest("[data-scm-alert-later]")) {
+            stopped = true;
+            if (options.manual) window.Swal.close();
+            else dashboardClosePopup(popup);
+            return;
+          }
+          var caseButton = target.closest("[data-scm-dashboard-due-open-case]");
+          if (caseButton) { dashboardOpenDueCase(caseButton); return; }
+          var typeButton = target.closest("[data-scm-dashboard-alert-type]");
+          if (typeButton) {
+            window.Swal.close();
+            openAdministrativeActivityTab(typeButton.getAttribute("data-scm-dashboard-alert-type"));
+            return;
+          }
+          var goButton = target.closest("[data-scm-dashboard-alert-go]");
+          if (goButton) { openDashboardAlertTab(goButton.getAttribute("data-scm-dashboard-alert-go")); return; }
+          // Los botones del crédito los atiende admin-owner-credits.js al llegar el clic al documento.
+          if (target.closest("[data-owner-credit-open], [data-owner-credit-detail]")) window.Swal.close();
+        });
       }).then(function () {
-        if (!dashboardDueActionTaken) return showDashboardAlertPopups(popups.slice(1), position + 1, count);
+        if (dashboardDueActionTaken) return;
+        if (options.back) return options.back();
+        if (!stopped) return showDashboardAlertPopups(popups.slice(1), position + 1, count, options);
       });
+    }
+
+    // Con dos temas o más sale primero el resumen: se ve todo de una vez y la persona elige por dónde empezar.
+    function showDashboardSummaryPopup(popups) {
+      if (popups.length < 2) return showDashboardAlertPopups(popups);
+      if (window.Swal.isVisible()) return;
+      markPopupDisplayed();
+      var next = null;
+      return fireDashboardAlertPopup(dashboardSummaryPopupHtml(popups), "Resumen del día", function (popup) {
+        addPopupSnoozeButton(popup);
+        popup.addEventListener("click", function (event) {
+          var target = event.target && event.target.closest ? event.target : null;
+          if (!target) return;
+          var card = target.closest("[data-scm-summary-open]");
+          if (card) {
+            next = function () {
+              return showDashboardAlertPopups([popups[Number(card.getAttribute("data-scm-summary-open"))]], 1, 1, { back: function () { return showDashboardSummaryPopup(popups); } });
+            };
+            window.Swal.close();
+          } else if (target.closest("[data-scm-summary-all]")) {
+            next = function () { return showDashboardAlertPopups(popups); };
+            window.Swal.close();
+          } else if (target.closest("[data-scm-alert-later]")) {
+            dashboardClosePopup(popup);
+          }
+        });
+      }).then(function () {
+        if (next && !dashboardDueActionTaken) return next();
+      });
+    }
+
+    // Inicio y el popup de entrada piden lo mismo al cargar: comparten la respuesta durante un minuto.
+    var dashboardSummaryPromise = null;
+    var dashboardSummaryAt = 0;
+    function loadDashboardAlertSummary() {
+      if (dashboardSummaryPromise && Date.now() - dashboardSummaryAt < 60000) return dashboardSummaryPromise;
+      dashboardSummaryAt = Date.now();
+      dashboardSummaryPromise = dashboardAction(actionDashboardAlerts, { summary: "1" }).catch(function (error) {
+        dashboardSummaryPromise = null;
+        throw error;
+      });
+      return dashboardSummaryPromise;
     }
 
     function maybeShowDashboardAlertsPopup(source, tab) {
       source = source || "login";
       if (funcionarioBridgeMode || !alertPopupConfig.enabled || dashboardAlertsShown[source]) return Promise.resolve();
       if (!shouldAutoShowDashboardDuePopup(source) || !window.Swal || !ajaxUrl || !actionDashboardAlerts) return Promise.resolve();
-      return dashboardAction(actionDashboardAlerts, tab ? { tab: tab } : {})
+      // Si el popup general sale antes, el servidor omite los temas que ya trae; el resumen no.
+      return (!tab && alertPopupConfig.summary && !duePopupConfig.enabled ? loadDashboardAlertSummary() : dashboardAction(actionDashboardAlerts, tab ? { tab: tab } : {}))
         .then(function (data) {
           var groups = data && Array.isArray(data.groups) ? data.groups : [];
           if (!shouldAutoShowDashboardDuePopup(source) || dashboardAlertsShown[source]) return;
           dashboardAlertsShown[source] = true;
-          return showDashboardAlertPopups(dashboardAlertPopups(groups));
+          var popups = dashboardAlertPopups(groups);
+          return tab ? showDashboardAlertPopups(popups) : showDashboardSummaryPopup(popups);
         })
         .catch(function (error) {
           console.warn("No se pudieron cargar las alertas del cargo.", error);
@@ -1633,7 +1787,7 @@
 
     root.addEventListener("click", function (event) {
       var button = event.target && event.target.closest ? event.target.closest(".scm-due-entry-swal button") : null;
-      if (button && !button.matches("[data-scm-dashboard-due-close], [data-scm-dashboard-alert-close], [data-scm-popup-close-no], [data-scm-popup-close-yes]")) dashboardDueActionTaken = true;
+      if (button && !button.matches("[data-scm-dashboard-due-close], [data-scm-dashboard-alert-close], [data-scm-popup-close-no], [data-scm-popup-close-yes], [data-scm-alert-later], [data-scm-alert-next], [data-scm-alert-back], [data-scm-alert-filter], [data-scm-summary-open], [data-scm-summary-all]")) dashboardDueActionTaken = true;
     }, true);
 
     function loadDashboardDuePopupRows() {
@@ -1786,6 +1940,7 @@
             allowEscapeKey: popupCloseMode() !== "confirm",
             customClass: {
               popup: "scm-due-entry-swal",
+              container: "scm-due-entry-backdrop",
             },
             didOpen: function () {
               var popup = window.Swal.getPopup();
@@ -1860,12 +2015,7 @@
           unowned.map(myActivitiesRowHtml).join("") + "</details>"
         : "";
       return '<div class="!sp-font-sans !sp-text-service-navy !sp-text-left">' +
-        '<header class="!sp-bg-service-navy !sp-text-white !sp-px-5 !sp-py-4 sm:!sp-px-6 !sp-flex !sp-items-start !sp-justify-between !sp-gap-3">' +
-        '<div class="!sp-flex !sp-items-center !sp-gap-3"><span class="material-symbols-outlined !sp-p-2 !sp-rounded-xl !sp-bg-service-yellow/20 !sp-text-service-yellow" aria-hidden="true">event_available</span>' +
-        '<div><h3 class="!sp-m-0 !sp-text-lg sm:!sp-text-xl !sp-font-bold !sp-text-white">Mis actividades</h3>' +
-        '<p class="!sp-m-0 !sp-mt-0.5 !sp-text-xs !sp-text-blue-100">Tus tareas asignadas, de la más atrasada a la más próxima.</p></div></div>' +
-        '<button type="button" class="!sp-w-9 !sp-h-9 !sp-shrink-0 !sp-rounded-lg !sp-border-0 !sp-bg-white/10 !sp-text-white !sp-text-xl !sp-cursor-pointer hover:!sp-bg-white/20 focus-visible:!sp-ring-2 focus-visible:!sp-ring-service-yellow" data-scm-dashboard-due-close aria-label="Cerrar">&times;</button>' +
-        "</header>" +
+        dashboardPopupHeaderHtml({ icon: "event_available", tone: "info", kicker: "Para ti · SKC SuCasa Inmobiliaria", title: "Mis actividades", count: mine.length, note: "Tus tareas asignadas, de la más atrasada a la más próxima.", closeAttr: "data-scm-dashboard-due-close" }) +
         '<div class="!sp-bg-service-background !sp-p-4 sm:!sp-p-5 !sp-space-y-3 !sp-overflow-y-auto !sp-max-h-[calc(100vh-220px)]">' +
         (mine.length ? '<div class="!sp-flex !sp-flex-wrap !sp-gap-2" role="group" aria-label="Filtrar">' + chip("todas", "Todas", mine.length, true) + chip("vencidas", "Vencidas", buckets.vencidas.length, false) + chip("hoy", "Hoy", buckets.hoy.length, false) + chip("proximas", "Próximas", buckets.proximas.length, false) + "</div>" : "") +
         listHtml + unownedHtml +
@@ -1881,7 +2031,7 @@
       myActivitiesRestore = false;
       // Si había otro popup abierto, no se encadenan los siguientes al reemplazarlo.
       dashboardDueActionTaken = true;
-      window.Swal.fire({ title: "", html: '<p class="!sp-m-0 !sp-p-8 !sp-text-center !sp-text-xs !sp-font-sans !sp-text-service-muted">Cargando tus actividades…</p>', target: root, width: "min(760px, 96vw)", padding: 0, showConfirmButton: false, customClass: { popup: "scm-due-entry-swal" } });
+      window.Swal.fire({ title: "", html: '<p class="!sp-m-0 !sp-p-8 !sp-text-center !sp-text-xs !sp-font-sans !sp-text-service-muted">Cargando tus actividades…</p>', target: root, width: "min(760px, 96vw)", padding: 0, showConfirmButton: false, customClass: { popup: "scm-due-entry-swal", container: "scm-due-entry-backdrop" } });
       return loadDashboardDuePopupRows().then(function (payload) {
         window.Swal.fire({
           title: "",
@@ -1892,7 +2042,7 @@
           showCloseButton: false,
           showConfirmButton: false,
           buttonsStyling: false,
-          customClass: { popup: "scm-due-entry-swal scm-my-activities-swal" },
+          customClass: { popup: "scm-due-entry-swal scm-my-activities-swal", container: "scm-due-entry-backdrop" },
           didOpen: function () {
             var popup = window.Swal.getPopup();
             if (!popup) return;
@@ -12487,6 +12637,8 @@
           alertTabs[cargoId][input.getAttribute("data-alert")] = input.value.split(",");
         });
         fd.append("alert_tabs", JSON.stringify(alertTabs));
+        // Las alertas que este formulario mostró: las que se agreguen después no quedan apagadas por guardar.
+        fd.append("alert_keys", JSON.stringify(Array.from(new Set(Array.prototype.map.call(form.querySelectorAll('input[name^="alert_permissions["]'), function (input) { return input.value; })))));
         var popupBehaviorByCargo = {};
         form.querySelectorAll("[data-scm-popup-behavior]").forEach(function (block) {
           var options = {};
@@ -17844,6 +17996,38 @@
       }).then(syncGrid);
     }
 
+    // Resumen del día en Inicio: siempre a la vista y sin interrumpir; cada tarjeta abre su popup.
+    function loadHomePending(start) {
+      var section = start.querySelector("[data-scm-start-pending]");
+      if (!section || !alertPopupConfig.summary || !ajaxUrl || !actionDashboardAlerts) return Promise.resolve();
+      var host = section.querySelector("[data-scm-start-pending-list]");
+      var note = section.querySelector("[data-scm-start-pending-note]");
+      var all = section.querySelector("[data-scm-start-pending-all]");
+      section.hidden = false;
+      return loadDashboardAlertSummary().then(function (data) {
+        var popups = dashboardAlertPopups(data && Array.isArray(data.groups) ? data.groups : []);
+        var total = popups.reduce(function (sum, item) { return sum + dashboardAlertTotal(item); }, 0);
+        section.classList.toggle("is-clear", !popups.length);
+        note.textContent = popups.length
+          ? total + (total === 1 ? " pendiente en " : " pendientes en ") + popups.length + (popups.length === 1 ? " tema" : " temas") + (data.incomplete ? " · no se pudo revisar todo; recarga para intentarlo de nuevo" : "")
+          : "";
+        host.innerHTML = popups.length
+          ? popups.map(function (item, index) { return dashboardSummaryCardHtml(item, index, "data-scm-start-pending-open"); }).join("")
+          : homeEmpty(data && data.incomplete ? "No se pudieron revisar todos los pendientes. Recarga para intentarlo de nuevo." : "Estás al día: no hay cartas, firmas, cotizaciones ni contratos pendientes.");
+        if (all) all.hidden = popups.length < 2;
+        section.onclick = function (event) {
+          var card = event.target.closest("[data-scm-start-pending-open]");
+          if (!window.Swal || (!card && !event.target.closest("[data-scm-start-pending-all]"))) return;
+          dashboardDueActionTaken = false;
+          showDashboardAlertPopups(card ? [popups[Number(card.getAttribute("data-scm-start-pending-open"))]] : popups, 1, 0, { manual: true });
+        };
+      }).catch(function () {
+        note.textContent = "";
+        if (all) all.hidden = true;
+        host.innerHTML = homeEmpty("No se pudieron cargar los pendientes. Recarga la página para intentarlo de nuevo.");
+      });
+    }
+
     var homeStartPromise = null;
     function renderHomeStart() {
       var start = homeStartElement();
@@ -17855,7 +18039,7 @@
       if (greeting) greeting.textContent = now.getHours() < 12 ? "Buenos días" : (now.getHours() < 19 ? "Buenas tardes" : "Buenas noches");
       renderHomeShortcuts(start);
       if (!homeStartPromise) {
-        homeStartPromise = Promise.all([loadHomeAgenda(start), loadHomeCases(start)]).finally(function () {
+        homeStartPromise = Promise.all([loadHomeAgenda(start), loadHomeCases(start), loadHomePending(start)]).finally(function () {
           homeStartPromise = null;
         });
       }
@@ -22227,6 +22411,11 @@
       function activeSection() {
         return wrap.querySelector(".scm-rent-increase-section.active");
       }
+
+      // El popup de cartas sin enviar enlaza con el contrato ya buscado.
+      var linkedContract = new URL(window.location.href).searchParams.get("carta_contrato");
+      var linkedInput = linkedContract ? wrap.querySelector('[data-rent-increase-section="contracts"] [name="contrato"]') : null;
+      if (linkedInput) linkedInput.value = linkedContract;
 
       function postRentIncrease(fd, actionName) {
         fd.append("action", actionName);

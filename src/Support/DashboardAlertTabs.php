@@ -40,6 +40,11 @@ final class DashboardAlertTabs
     'credito_contabilidad' => ['credito_propietario'],
     'contratos_por_desocupar' => ['contratos_por_terminar', 'cartera_desocupaciones'],
     'copropiedad_por_salir' => ['cartera_desocupaciones'],
+    'cartas_aumento_sin_enviar' => ['cartas_aumento'],
+    'firmas_pendientes' => PendingAlerts::SIGNATURE_TABS,
+    'contratos_por_actualizar' => ['contratos_por_terminar'],
+    'hojas_cierre_pendientes' => ['hojas_cierre'],
+    'pagares_sin_firmar' => ['credito_propietario'],
   ];
 
   /**

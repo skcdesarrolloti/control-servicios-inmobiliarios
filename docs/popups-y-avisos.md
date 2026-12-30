@@ -4,10 +4,19 @@ Se configura en **Configuración › Permisos y popups**, pestaña **Popups y av
 
 ## Interruptor general
 
-**Los popups automáticos están apagados para todos** mientras se rediseñan. Se encienden con la casilla «Mostrar los popups
+**Los popups automáticos están apagados por defecto.** Se encienden con la casilla «Mostrar los popups
 automáticos», arriba en esa misma pestaña (`popups_enabled` en `dashboard_popup_general`, apagado por defecto). Apagado no
-sale ninguno, ni en Inicio ni en las pestañas; lo marcado por cargo se conserva. No afecta la pestaña Vencimientos, Mis
-actividades ni el recordatorio diario por correo o WhatsApp. Lo que sigue aplica cuando está encendido.
+sale ninguno, ni en Inicio ni en las pestañas; lo marcado por cargo se conserva. No afecta el Resumen del día, la pestaña
+Vencimientos, Mis actividades ni el recordatorio diario por correo o WhatsApp. Lo que sigue aplica cuando está encendido.
+
+## Resumen del día
+
+Inicio muestra siempre una tarjeta por tema con su total, de qué se compone y cuánto es de la persona. No interrumpe: sale
+aunque los popups estén apagados, y cada tarjeta abre el popup de ese tema. Usa las mismas casillas del cargo.
+
+Con los popups encendidos y dos temas o más, al entrar sale primero ese resumen como popup: una tarjeta abre su detalle (con
+«Volver al resumen»), **Revisar uno por uno** los recorre y **Más tarde** cierra todo. Al entrar a otra pestaña no hay resumen,
+sale solo lo de esa pestaña.
 
 ## Qué popup ve cada cargo
 
@@ -16,10 +25,22 @@ actividades ni el recordatorio diario por correo o WhatsApp. Lo que sigue aplica
 | Vencimientos administrativos (general) | La casilla está marcada y el cargo atiende algún tipo de vencimiento («Vencimientos que atiende»). |
 | Casos atrasados | La casilla está marcada y el cargo ve Mis casos. Mantenimiento y preventivas que pasaron los días hábiles sin actualizar (Configurar vencimientos); los de la persona o, con «Todo lo del cargo» y Casos abiertos, los del equipo. |
 | Popups por tema | La casilla está marcada y el cargo atiende ese tema. Si el popup general sale en ese mismo momento (Inicio o la misma pestaña), no se repiten. |
-| Créditos a propietarios | La casilla está marcada y el cargo ve Créditos a propietarios. Sin estas casillas, los créditos salen dentro del popup general. |
+| Créditos a propietarios | La casilla está marcada y el cargo ve Créditos a propietarios. Sin estas casillas, los créditos salen dentro del popup general. Incluye los pagarés sin firmar, con su propia casilla. |
+| Cartas de aumento sin enviar | La casilla está marcada y el cargo ve Cartas de aumento. Contratos entregados que cumplen el año en 30 días o lo cumplieron hace máximo 60, sin carta de canon hecha desde 120 días antes. No cuentan los del primer año ni los que ya avisaron su salida. Quien puede generar cartas ve todas; los demás, las de sus contratos. |
+| Firmas pendientes | La casilla está marcada y el cargo ve la pestaña del documento: inventarios, actas de entrega, de revisión, de recibo y de satisfacción. Solo los últimos 120 días; sin inventarios «Anterior», actas manuales con la aseguradora, casos desistidos ni contratos ya recibidos (salvo el acta de recibo). |
+| Contratos por poner al día | La casilla está marcada y el cargo ve Contratos por terminar. Contratos entregados con la fecha fin vencida o vacía y sin aviso de salida. |
+| Hojas de cierre | La casilla está marcada y el cargo ve Hojas de cierre. Las que esperan la revisión de servicios o la respuesta. |
 | Contratos por desocupar | La casilla está marcada y hay contratos por recibir en el mes o con salida confirmada en los próximos 30 días. |
 
 «También mostrar en» agrega pestañas donde el popup sale al entrar.
+
+Las cotizaciones sin enviar y sin respuesta salen en el tema Mantenimiento.
+
+## Alertas nuevas y cargos ya guardados
+
+Una alerta agregada después de que alguien guardó los permisos se hereda sola en los cargos que ven su pestaña
+(`PENDING_ALERT_TABS`). Al guardar **Permisos y popups** queda en `dashboard_alert_permissions_known_keys` y desde ahí manda la
+casilla. Si un tema falla al consultarse, los demás salen y el resumen lo advierte.
 
 ## Si todo está apagado
 
@@ -55,5 +76,6 @@ Un cargo sin guardar se comporta como antes: lista lo asignado, cada hora, con c
 ## Piezas
 
 - `src/Support/DashboardPopupSettings.php`: valores por defecto, saneo, horario del recordatorio y alcance de las listas.
+- `src/Support/PendingAlerts.php`: cartas, firmas, contratos por poner al día, hojas de cierre y pagarés. Solo lee.
 - Ajustes: `dashboard_popup_behavior` (por cargo) y `dashboard_popup_general`.
-- `tests/dashboard-popup-settings-check.php`.
+- `tests/dashboard-popup-settings-check.php`, `tests/pending-alerts-check.php`, `tests/dashboard-alerts-check.cjs`.

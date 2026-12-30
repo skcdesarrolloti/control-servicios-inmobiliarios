@@ -799,6 +799,8 @@ trait RendersDashboard
         'enabled' => $this->dashboardAlertKeysForCurrentCargo() !== [],
         'keys' => $this->dashboardAlertKeysForCurrentCargo(),
         'tabs' => $this->dashboardAlertsByMenuTabForCurrentCargo(),
+        // Resumen del día en Inicio: no depende del interruptor de los popups automáticos.
+        'summary' => $this->dashboardSummaryKeysForCurrentCargo() !== [],
       ],
       // Configuración › Popups y avisos: cómo salen los popups de este cargo.
       'popupBehavior' => \SCM\Support\DashboardPopupSettings::forCargo($this->dashboardPopupBehaviorMap(), (string) Auth::userCargo())
@@ -995,6 +997,13 @@ trait RendersDashboard
               <p>Dashboard administrativo · SKC SuCasa Inmobiliaria</p>
             </div>
             <div class="scm-start-hero-stats" data-scm-start-stats hidden></div>
+          </section>
+          <section class="scm-start-card scm-start-pending" data-scm-start-pending hidden aria-labelledby="scm-start-pending-title">
+            <header class="scm-start-card-head">
+              <div><span class="scm-start-kicker">Resumen del día</span><h2 id="scm-start-pending-title">Lo que está pendiente</h2><small class="scm-start-updated" data-scm-start-pending-note></small></div>
+              <button type="button" class="scm-start-link" data-scm-start-pending-all hidden>Revisar uno por uno <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
+            </header>
+            <div class="scm-pending-grid" data-scm-start-pending-list aria-live="polite"><div class="scm-start-empty">Revisando pendientes…</div></div>
           </section>
           <div class="scm-start-grid<?php echo $homeCanSeeAgenda ? '' : ' is-single'; ?>">
             <?php if ($homeCanSeeAgenda): ?>
@@ -2357,7 +2366,7 @@ trait RendersDashboard
                 <section class="scm-popup-general" aria-labelledby="scm-popup-master-title">
                   <div class="scm-popup-general-head">
                     <span class="material-symbols-outlined" aria-hidden="true">notifications_paused</span>
-                    <div><h4 id="scm-popup-master-title">Popups autom&aacute;ticos</h4><p>Apagado, no sale ning&uacute;n popup de pendientes a ning&uacute;n cargo, ni en Inicio ni en las pesta&ntilde;as. Lo marcado abajo se conserva para cuando lo enciendas. No cambia la pesta&ntilde;a Vencimientos, Mis actividades ni el recordatorio diario por correo o WhatsApp.</p></div>
+                    <div><h4 id="scm-popup-master-title">Popups autom&aacute;ticos</h4><p>Apagado, no sale ning&uacute;n popup de pendientes a ning&uacute;n cargo, ni en Inicio ni en las pesta&ntilde;as. Lo marcado abajo se conserva para cuando lo enciendas. No cambia el Resumen del d&iacute;a de Inicio, la pesta&ntilde;a Vencimientos, Mis actividades ni el recordatorio diario por correo o WhatsApp.</p></div>
                   </div>
                   <label class="scm-popup-behavior-check"><input type="checkbox" data-scm-popup-general="popups_enabled" value="1" <?php checked($popupGeneral['popups_enabled']); ?>><span>Mostrar los popups autom&aacute;ticos<small>Marca y guarda para que vuelvan a salir. Cada persona los ve al recargar el panel.</small></span></label>
                 </section>

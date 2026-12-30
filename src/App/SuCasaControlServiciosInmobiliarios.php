@@ -1449,8 +1449,15 @@ final class SuCasaControlServiciosInmobiliarios
       ['label' => 'Créditos a propietarios', 'items' => [
         'credito_solicitudes' => ['label' => 'Solicitudes de crédito', 'hint' => 'Solicitudes sin aprobar ni rechazar. Requiere ver Créditos a propietarios.'],
         'credito_contabilidad' => ['label' => 'Créditos sin ingresar a contabilidad', 'hint' => 'Créditos con la respuesta enviada y sin marcar. Requiere ver Créditos a propietarios.'],
+        'pagares_sin_firmar' => ['label' => 'Pagarés sin firmar', 'hint' => 'Pagarés enviados al propietario que siguen sin firma. Requiere ver Créditos a propietarios.'],
+      ]],
+      ['label' => 'Firmas', 'items' => [
+        'firmas_pendientes' => ['label' => 'Inventarios y actas sin firma', 'hint' => 'Inventarios y actas de entrega, revisión, recibo y satisfacción sin enviar a firma o enviados y sin firmar. Cada cargo ve los documentos de sus pestañas.'],
       ]],
       ['label' => 'Contratos', 'items' => [
+        'cartas_aumento_sin_enviar' => ['label' => 'Cartas de aumento sin enviar', 'hint' => 'Contratos que cumplen el año en 30 días, o lo cumplieron hace menos de 60, sin su carta de aumento de canon. Requiere ver Cartas de aumento.'],
+        'contratos_por_actualizar' => ['label' => 'Contratos por poner al día', 'hint' => 'Contratos entregados con la fecha fin vencida o vacía y sin aviso de salida. Requiere ver Contratos por terminar.'],
+        'hojas_cierre_pendientes' => ['label' => 'Hojas de cierre por revisar o responder', 'hint' => 'Hojas de cierre que esperan la revisión de servicios o la aprobación. Requiere ver Hojas de cierre.'],
         'contratos_por_desocupar' => ['label' => 'Contratos por desocupar del mes', 'hint' => 'Popup propio con los contratos que se desocupan en el mes: casos de recibo, cartas de terminación o no prórroga contestadas y avisos de desocupación, más los que salen en los próximos 30 días. Esta casilla basta para verlo.'],
         'copropiedad_por_salir' => ['label' => 'Bloquear en copropiedad · inmuebles por salir', 'hint' => 'Popup grande con los inmuebles en propiedad horizontal que se desocupan en los próximos 30 días (o ya debían salir este mes), para bloquearlos en el programa contable. Solo avisa.'],
       ]],
@@ -1464,11 +1471,49 @@ final class SuCasaControlServiciosInmobiliarios
     ];
   }
 
+  /** Alertas que ya existían cuando los cargos se guardaron sin registrar la lista conocida. */
+  private const LEGACY_DASHBOARD_ALERT_KEYS = [
+    'casos_atrasados', 'tema_preventivas', 'tema_servicios_publicos', 'tema_mantenimiento', 'tema_contractual', 'tema_juridicos',
+    'credito_solicitudes', 'credito_contabilidad', 'contratos_por_desocupar', 'copropiedad_por_salir',
+    self::ALERT_ADMIN_DUE, self::ALERT_DUE_VIEW_ALL, self::ALERT_REMINDER_EMAIL, self::ALERT_REMINDER_WHATSAPP,
+  ];
+  private const ALERT_KNOWN_KEYS_SETTING = 'dashboard_alert_permissions_known_keys';
+
+  /** Pestañas que habilitan cada alerta de pendientes: basta con ver una. */
+  private const PENDING_ALERT_TABS = [
+    'cartas_aumento_sin_enviar' => ['cartas_aumento'],
+    'firmas_pendientes' => \SCM\Support\PendingAlerts::SIGNATURE_TABS,
+    'contratos_por_actualizar' => ['contratos_por_terminar'],
+    'hojas_cierre_pendientes' => ['hojas_cierre'],
+    'pagares_sin_firmar' => ['credito_propietario'],
+  ];
+
+  /** @param list<string> $tabs pestañas del cargo @return list<string> */
+  private static function pendingAlertsForTabs(array $tabs): array
+  {
+    return array_keys(array_filter(self::PENDING_ALERT_TABS, static fn(array $any): bool => array_intersect($any, $tabs) !== []));
+  }
+
+  /** Alertas agregadas después de lo último guardado: se heredan de las pestañas del cargo hasta que alguien guarde. @return list<string> */
+  private function newDashboardAlertKeys(): array
+  {
+    $known = \SCM\Core\App::settings()->get(self::ALERT_KNOWN_KEYS_SETTING, null);
+    $known = is_array($known) ? array_map('strval', $known) : self::LEGACY_DASHBOARD_ALERT_KEYS;
+    return array_values(array_diff(array_keys(self::PENDING_ALERT_TABS), $known));
+  }
+
   /** @return array<string,list<string>> cargo => alertas activas */
   private function dashboardAlertPermissions(): array
   {
     if (\SCM\Support\DashboardPopupSettings::savedAllOff(\SCM\Core\App::settings()->all())) return $this->defaultDashboardAlertPermissions ??= $this->dashboardAlertDefaults();
-    return $this->sanitizeDashboardAlertPermissions(\SCM\Core\App::settings()->get('dashboard_alert_permissions', []));
+    $saved = $this->sanitizeDashboardAlertPermissions(\SCM\Core\App::settings()->get('dashboard_alert_permissions', []));
+    $new = $this->newDashboardAlertKeys();
+    if ($new === []) return $saved;
+    foreach ($saved as $cargo => $keys) {
+      $inherited = array_intersect($new, self::pendingAlertsForTabs($this->dashboardTabsForCargo((string) $cargo)));
+      $saved[$cargo] = array_values(array_unique(array_merge($keys, $inherited)));
+    }
+    return $saved;
   }
 
   /** @var array<string,list<string>>|null */
@@ -1495,6 +1540,7 @@ final class SuCasaControlServiciosInmobiliarios
       if ($can('credito_propietario')) array_push($keys, 'credito_solicitudes', 'credito_contabilidad');
       if ($can('cartera_desocupaciones', 'metricas_desocupaciones', 'contratos_por_terminar')) $keys[] = 'contratos_por_desocupar';
       if ($can('cartera_desocupaciones')) $keys[] = 'copropiedad_por_salir';
+      array_push($keys, ...self::pendingAlertsForTabs($tabs));
       $defaults[$cargo] = $keys;
     }
     return $defaults;
@@ -1520,7 +1566,12 @@ final class SuCasaControlServiciosInmobiliarios
   /** Alertas de popup del cargo actual; el recordatorio diario no es un popup. @return list<string> */
   private function dashboardAlertKeysForCurrentCargo(): array
   {
-    if (!$this->dashboardPopupGeneral()['popups_enabled']) return [];
+    return $this->dashboardPopupGeneral()['popups_enabled'] ? $this->dashboardSummaryKeysForCurrentCargo() : [];
+  }
+
+  /** Resumen del día en Inicio: las mismas alertas del cargo. No interrumpe, así que sale aunque los popups estén apagados. @return list<string> */
+  private function dashboardSummaryKeysForCurrentCargo(): array
+  {
     return array_values(array_diff($this->dashboardAlertPermissions()[trim((string) Auth::userCargo())] ?? [], [self::ALERT_REMINDER_EMAIL, self::ALERT_REMINDER_WHATSAPP, self::ALERT_DUE_VIEW_ALL]));
   }
 
@@ -1549,7 +1600,14 @@ final class SuCasaControlServiciosInmobiliarios
       }
       return array_filter($byCargo);
     }
-    return $this->sanitizeDashboardAlertTabs(\SCM\Core\App::settings()->get(DashboardAlertTabs::SETTING, []));
+    $saved = $this->sanitizeDashboardAlertTabs(\SCM\Core\App::settings()->get(DashboardAlertTabs::SETTING, []));
+    $new = $this->newDashboardAlertKeys();
+    if ($new === []) return $saved;
+    foreach ($this->dashboardAlertPermissions() as $cargo => $alerts) {
+      $own = DashboardAlertTabs::defaults(array_values(array_intersect($new, $alerts)), $this->dashboardTabsForCargo((string) $cargo));
+      if ($own !== []) $saved[$cargo] = ($saved[$cargo] ?? []) + $own;
+    }
+    return $saved;
   }
 
   /** @return array<string,list<string>> opción del menú => alertas activas del cargo que salen al entrar */

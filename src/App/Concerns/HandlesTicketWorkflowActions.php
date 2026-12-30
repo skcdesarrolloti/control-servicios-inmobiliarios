@@ -519,6 +519,10 @@ trait HandlesTicketWorkflowActions
     \SCM\Core\App::settings()->set(FuncionarioOptions::PANEL_CARGO_IDS_SETTING_KEY, $employeeCargoIds, Auth::userId());
     \SCM\Core\App::settings()->set('admin_due_popup_cargo_ids', $adminDuePopupCargoIds, Auth::userId());
     \SCM\Core\App::settings()->set('dashboard_alert_permissions', $alertPermissions, Auth::userId());
+    // Solo cuentan como decididas las alertas que el formulario mostró: uno abierto antes no apaga las nuevas.
+    if (is_array($shownAlerts = json_decode(stripslashes((string) ($_POST['alert_keys'] ?? '')), true))) {
+      \SCM\Core\App::settings()->set(self::ALERT_KNOWN_KEYS_SETTING, array_values(array_unique(array_merge(self::LEGACY_DASHBOARD_ALERT_KEYS, array_intersect(array_keys(self::PENDING_ALERT_TABS), array_map('strval', $shownAlerts))))), Auth::userId());
+    }
     \SCM\Core\App::settings()->set(\SCM\Support\DashboardAlertTabs::SETTING, $alertTabs, Auth::userId());
     foreach ($dueTypeMaps as $setting => $map) \SCM\Core\App::settings()->set($setting, $map, Auth::userId());
     \SCM\Core\App::settings()->set(\SCM\Support\DashboardPopupSettings::CARGO_SETTING, $popupBehavior, Auth::userId());
@@ -2081,32 +2085,84 @@ trait HandlesTicketWorkflowActions
     ]);
   }
 
-  /** Alertas del cargo actual para el popup de Inicio. Cada alerta nueva agrega aquí sus grupos. */
+  /** Alertas del cargo actual para los popups y el Resumen del día. Cada alerta nueva agrega aquí sus grupos. */
   public function ajax_handler_dashboard_alerts(): void
   {
     $this->verifyCsrf();
     try {
-      $keys = $this->dashboardAlertKeysForCurrentCargo();
+      // El resumen de Inicio trae todo lo del cargo aunque los popups automáticos estén apagados.
+      $summary = (string) ($_POST['summary'] ?? '') === '1';
+      $keys = $summary ? $this->dashboardSummaryKeysForCurrentCargo() : $this->dashboardAlertKeysForCurrentCargo();
       // Al entrar a una pestaña salen solo las alertas configuradas para ella.
       $tab = trim((string) ($_POST['tab'] ?? ''));
       if ($tab !== '') $keys = array_values(array_intersect($keys, $this->dashboardAlertsByMenuTabForCurrentCargo()[$tab] ?? []));
       // Los popups por tema se omiten solo cuando el general sale en ese mismo momento (Inicio o la misma pestaña).
-      $generalShows = $this->shouldShowAdminDuePopup()
+      $generalShows = !$summary && $this->shouldShowAdminDuePopup()
         && ($tab === '' || in_array(self::ALERT_ADMIN_DUE, $this->dashboardAlertsByMenuTabForCurrentCargo()[$tab] ?? [], true));
-      $groups = in_array('casos_atrasados', $keys, true) && $this->canAccessDashboardTab('mis_tickets') ? $this->overdueCaseAlertGroups() : [];
-      $groups = array_merge($groups, $this->adminDueThemeAlertGroups($keys, $generalShows, $tab));
-      if (array_intersect(['credito_solicitudes', 'credito_contabilidad'], $keys) !== [] && $this->canAccessDashboardTab('credito_propietario')) {
-        $groups = array_merge($groups, array_map(static fn(array $group): array => $group + ['popup' => 'Créditos a propietarios'], $this->ownerCreditAlertGroups($keys)));
-      }
-      // La casilla del cargo es el permiso: cartera lo necesita sin tener acceso a contratos ni métricas.
-      if (array_intersect(['contratos_por_desocupar', 'copropiedad_por_salir'], $keys) !== []) {
-        $groups = array_merge($groups, $this->contractMoveOutAlertGroups($keys));
-      }
-      $this->jsonOk(['groups' => $groups]);
+      [$groups, $failed] = self::collectAlertGroups($this->dashboardAlertSources($keys, $generalShows, $tab));
     } catch (\Throwable $error) {
       error_log('[dashboard-alerts] ' . $error->getMessage());
       $this->jsonFail('No se pudieron cargar las alertas.');
     }
+    $this->jsonOk(['groups' => $groups, 'incomplete' => $failed !== []]);
+  }
+
+  /**
+   * Un tema que falla no tumba los demás: se registra y los otros salen.
+   * @param array<string,callable():list<array<string,mixed>>> $sources
+   * @return array{0:list<array<string,mixed>>,1:list<string>} grupos y temas que fallaron
+   */
+  private static function collectAlertGroups(array $sources): array
+  {
+    $groups = [];
+    $failed = [];
+    foreach ($sources as $name => $source) {
+      try {
+        array_push($groups, ...$source());
+      } catch (\Throwable $error) {
+        error_log('[dashboard-alerts:' . $name . '] ' . $error->getMessage());
+        $failed[] = $name;
+      }
+    }
+    return [$groups, $failed];
+  }
+
+  /** De dónde sale cada tema, en el orden en que se muestra. @param list<string> $keys @return array<string,callable():list<array<string,mixed>>> */
+  private function dashboardAlertSources(array $keys, bool $generalShows, string $tab): array
+  {
+    $has = static fn(string ...$any): bool => array_intersect($any, $keys) !== [];
+    $scope = \SCM\Support\DashboardPopupSettings::forCargo($this->dashboardPopupBehaviorMap(), (string) Auth::userCargo())['scope'];
+    $pending = new \SCM\Support\PendingAlerts($this->db, $scope, $this->current_employee_id());
+    // El plan de salidas lo usan cartas y contratos: se calcula una sola vez.
+    $plan = null;
+    $exits = function () use (&$plan): array {
+      return $plan ??= (new \SCM\Modules\ContractMovements\ContractVacatePlan($this->db))->byContract();
+    };
+    $sources = [];
+    if ($has('casos_atrasados') && $this->canAccessDashboardTab('mis_tickets')) $sources['casos'] = fn(): array => $this->overdueCaseAlertGroups();
+    $sources['temas'] = fn(): array => $this->adminDueThemeAlertGroups($keys, $generalShows, $tab);
+    if ($has('cartas_aumento_sin_enviar') && $this->canAccessDashboardTab('cartas_aumento')) {
+      $sources['cartas'] = fn(): array => $pending->rentLetters($exits(), fn(array $contracts): array => $this->rentIncreaseService()->missingRenewalData($contracts), $this->canUseDashboardAction('rent_increase_letter_create'));
+    }
+    if ($has('firmas_pendientes')) {
+      $documents = array_values(array_filter(\SCM\Support\PendingAlerts::SIGNATURE_TABS, fn(string $key): bool => $this->canAccessDashboardTab($key)));
+      // En la pestaña de un documento sale solo ese documento.
+      if (in_array($tab, $documents, true)) $documents = [$tab];
+      if ($documents !== []) $sources['firmas'] = fn(): array => $pending->signatures($documents, $this->canOpenAdminDueCase());
+    }
+    if ($has('hojas_cierre_pendientes') && $this->canAccessDashboardTab('hojas_cierre')) $sources['cierres'] = static fn(): array => $pending->closingSheets();
+    if ($this->canAccessDashboardTab('credito_propietario')) {
+      if ($has('credito_solicitudes', 'credito_contabilidad')) {
+        $sources['creditos'] = fn(): array => array_map(static fn(array $group): array => $group + ['popup' => 'Créditos a propietarios'], $this->ownerCreditAlertGroups($keys));
+      }
+      if ($has('pagares_sin_firmar')) $sources['pagares'] = static fn(): array => $pending->promissoryNotes();
+    }
+    // La casilla del cargo es el permiso: cartera lo necesita sin tener acceso a contratos ni métricas.
+    if ($has('contratos_por_desocupar', 'copropiedad_por_salir')) $sources['desocupar'] = fn(): array => $this->contractMoveOutAlertGroups($keys);
+    if ($has('contratos_por_actualizar') && $this->canAccessDashboardTab('contratos_por_terminar')) {
+      $sources['contratos'] = fn(): array => $pending->staleContracts($exits(), $this->canUseDashboardAction('contract_end_date_update'));
+    }
+    return $sources;
   }
 
   /** Popup «Casos atrasados»: mismas reglas del filtro Atrasado de Mis casos y Casos abiertos. @return list<array<string,mixed>> */

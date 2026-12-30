@@ -17,6 +17,7 @@ const slice = (text, from, to) => {
 };
 const ui = slice(runtime, '    var DUE_POPUP_UI = {', '    function dashboardDueEntryPopupHtml(');
 const popup = slice(runtime, '    // Popup de alertas por cargo', '    function loadDashboardDuePopupRows() {');
+const pendingStrip = slice(runtime, '    // Resumen del día en Inicio', '    var homeStartPromise = null;');
 
 // Pestaña Vencimientos: "En control" y el globo cuentan igual, y una revisión de servicios públicos no se cuenta dos veces.
 {
@@ -92,9 +93,10 @@ const harness = (groupsJson) => `
   const dashboardAction = (action, payload) => { window.calls.push(action); window.payloads.push(payload); return Promise.resolve({ groups: ${groupsJson} }); };
   let closeCurrent = null;
   window.Swal = {
-    isVisible: () => !!closeCurrent,
+    // Como el real: sigue visible un momento después de avisar el cierre.
+    isVisible: () => !!closeCurrent || Date.now() < (window.closingUntil || 0),
     getPopup: () => document.querySelector('.scm-due-entry-swal'),
-    close: () => { const done = closeCurrent; closeCurrent = null; const el = document.querySelector('.scm-due-entry-swal'); if (el) el.remove(); if (done) done(); },
+    close: () => { window.closingUntil = Date.now() + (window.closingDelay || 0); const done = closeCurrent; closeCurrent = null; const el = document.querySelector('.scm-due-entry-swal'); if (el) el.remove(); if (done) done(); },
     fire: (o) => new Promise(resolve => {
       closeCurrent = resolve;
       window.log.push('alerts');
@@ -115,6 +117,9 @@ const harness = (groupsJson) => `
   }
   ${ui}
   ${popup}
+  const homeEmpty = text => '<p>' + text + '</p>';
+  ${pendingStrip}
+  window.pending = loadHomePending;
   window.entry = maybeShowDashboardEntryPopups;
   window.setPopupWork = work => { popupBehavior = { work: work }; };
   window.tick = dashboardReminderTick;
@@ -168,7 +173,7 @@ const harness = (groupsJson) => `
   // Se ve centrada aunque la lista sea larga, sin tener que bajar en el popup.
   const confirmBox = await page.locator('[data-scm-popup-close-yes]').boundingBox();
   assert.ok(confirmBox.y > 100 && confirmBox.y + confirmBox.height < 800, 'the confirmation stays in the middle of the screen, got y=' + confirmBox.y);
-  assert.equal(await page.evaluate(() => { const box = document.querySelector('[data-scm-popup-close-yes]').getBoundingClientRect(); return document.elementFromPoint(box.x + 2, box.y + 2).closest('[data-scm-popup-close-yes]') !== null; }), true, 'nothing covers the confirmation');
+  assert.equal(await page.evaluate(() => { const box = document.querySelector('[data-scm-popup-close-yes]').getBoundingClientRect(); return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2).closest('[data-scm-popup-close-yes]') !== null; }), true, 'nothing covers the confirmation');
   if (process.env.SCM_CONFIRM_SHOT) await page.screenshot({ path: process.env.SCM_CONFIRM_SHOT });
   await page.click('[data-scm-popup-close-no]');
   assert.equal(await page.locator('[data-scm-popup-close-confirm]').count(), 0);
@@ -262,12 +267,33 @@ const harness = (groupsJson) => `
   ];
   const credits = groups.map(group => ({ ...group, popup: 'Créditos a propietarios' }));
   await open(credits.concat(contracts));
-  await page.evaluate(() => { window.entry('login'); });
+  await page.evaluate(() => { window.closingDelay = 60; window.entry('login'); });
+  // Con dos temas sale primero el resumen; una tarjeta abre su detalle y al cerrarlo se vuelve al resumen.
+  await page.waitForSelector('[data-scm-summary-open]');
+  assert.equal(await page.locator('[data-scm-summary-open]').count(), 2, 'the summary has a card per theme');
+  assert.match(await page.textContent('.scm-due-entry-swal header'), /Resumen del día.*47/, 'the summary adds everything up');
+  assert.match(await page.textContent('[data-scm-summary-open="0"]'), /21.*Créditos a propietarios.*Solicitudes de crédito20/);
+  await page.click('[data-scm-summary-open="1"]');
+  await page.waitForSelector('[data-scm-alert-group="contratos_por_desocupar"]');
+  await page.click('[data-scm-alert-filter="contratos_sin_aviso"]');
+  assert.deepEqual([await page.isVisible('[data-scm-alert-group="contratos_por_desocupar"]'), await page.isVisible('[data-scm-alert-group="contratos_sin_aviso"]')], [false, true], 'the chips filter the lists');
+  await page.click('[data-scm-alert-back]');
+  await page.waitForSelector('[data-scm-summary-open]');
+  await page.click('[data-scm-summary-open="0"]');
+  await page.click('[data-scm-dashboard-alert-close]');
+  await page.waitForSelector('[data-scm-summary-all]');
+  await page.click('header [data-scm-alert-later]');
+  await page.click('[data-scm-popup-close-no]');
+  await page.evaluate(() => { window.log = []; });
+  await page.click('[data-scm-summary-all]');
   await page.waitForSelector('[data-scm-alert-group="credito_solicitudes"]');
   assert.match(await page.textContent('.scm-due-entry-swal h3'), /Créditos a propietarios/);
   assert.equal(await page.locator('[data-scm-alert-group="contratos_por_desocupar"]').count(), 0, 'each theme stays in its own popup');
   assert.match(await page.textContent('.scm-due-entry-swal header'), /Pendiente 1 de 2/);
-  assert.equal(await page.locator('[data-scm-dashboard-alert-close]').count(), 1, 'the X is the only way to close');
+  assert.equal(await page.locator('[data-scm-dashboard-alert-close]').count(), 1, 'a single X');
+  // «Más tarde» corta la cadena; si se arrepiente, la X sigue pasando al siguiente.
+  await page.click('[data-scm-alert-later]');
+  await page.click('[data-scm-popup-close-no]');
   assert.equal(await page.getAttribute('header [data-scm-dashboard-alert-close]', 'aria-label'), 'Cerrar y ver el siguiente', 'the X also moves on to the next one');
   await page.click('[data-scm-dashboard-alert-close]'); // Con más temas pasa al siguiente sin confirmar.
   await page.waitForSelector('[data-scm-alert-group="contratos_por_desocupar"]');
@@ -280,22 +306,35 @@ const harness = (groupsJson) => `
   await page.click('[data-scm-dashboard-alert-close]');
   await page.click('[data-scm-popup-close-yes]');
   assert.equal(await page.locator('.scm-due-entry-swal').count(), 0);
+  await page.waitForTimeout(100);
   await page.evaluate(() => { window.resetShown(); window.log = []; window.entry('login'); });
+  await page.click('[data-scm-summary-all]');
+  await page.waitForSelector('[data-scm-alert-group]');
+  await page.click('[data-scm-alert-later]');
+  await page.click('[data-scm-popup-close-yes]');
+  await page.waitForTimeout(150);
+  assert.equal(await page.locator('.scm-due-entry-swal').count(), 0, 'later closes the whole chain');
+  await page.evaluate(() => { window.resetShown(); window.entry('login'); });
+  await page.click('[data-scm-summary-all]');
   await page.waitForSelector('[data-owner-credit-detail]');
+  await page.evaluate(() => { window.log = ['alerts']; });
   await page.click('[data-owner-credit-detail]');
   await page.waitForTimeout(100);
   assert.deepEqual(await page.evaluate(() => window.log), ['alerts'], 'going to work on a credit leaves the next theme waiting');
+  await page.evaluate(() => { window.closingDelay = 0; });
   console.log('OK each theme opens its own popup, in order');
 
   // Un caso atrasado se abre desde su fila y «Ir a atender» lleva a la pestaña del tipo; el resto espera.
   await open([{ key: 'casos_atrasados_mantenimiento', label: 'Casos de mantenimiento', count: 1, popup: 'Casos atrasados', rows: [{ date: '01/12/2026', title: 'Caso #10', badge: '14 días hábiles sin actualizar', action: { type: 'case', id: 77 }, button: 'Ver caso' }] },
     { key: 'cotizacion_sin_enviar', label: 'Cotizaciones sin enviar', count: 2, popup: 'Mantenimiento', open_type: 'cotizacion_sin_enviar', rows: [{ title: 'Cotización' }] }]);
   await page.evaluate(() => { window.entry('login'); });
+  await page.click('[data-scm-summary-all]');
   await page.click('[data-scm-dashboard-due-open-case]');
   assert.deepEqual(await page.evaluate(() => window.opened), ['case:77:calendar_ticket']);
   await page.evaluate(() => { window.Swal.close(); });
   await page.evaluate(() => { window.resetShown(); window.entry('login'); });
-  await page.click('[data-scm-dashboard-alert-close]');
+  await page.click('[data-scm-summary-all]');
+  await page.click('[data-scm-alert-next]');
   await page.click('[data-scm-dashboard-alert-type]');
   assert.deepEqual(await page.evaluate(() => window.opened), ['case:77:calendar_ticket', 'type:cotizacion_sin_enviar']);
   assert.equal(await page.locator('.scm-due-entry-swal').count(), 0);
@@ -310,6 +349,7 @@ const harness = (groupsJson) => `
     document.querySelector('.nav-tab-dropdown-item').addEventListener('click', (event) => { event.preventDefault(); window.menuClicks++; });
     window.entry('login');
   });
+  await page.click('[data-scm-summary-open="0"]');
   await page.waitForSelector('[data-scm-dashboard-alert-go="metricas_por_terminar"]');
   assert.match(await page.textContent('[data-scm-dashboard-alert-go]'), /Ver contratos por terminar/);
   await page.click('[data-scm-dashboard-alert-go]');
@@ -326,6 +366,31 @@ const harness = (groupsJson) => `
   await page.waitForSelector('[data-scm-alert-group]');
   assert.equal(await page.locator('[data-scm-dashboard-alert-go]').count(), 0, 'without permission for the view there is no button');
   console.log('OK the popup button opens its view');
+
+  // Resumen en Inicio: sale con los popups apagados, comparte la consulta con el popup y cada tarjeta abre su detalle sin confirmar.
+  const letters = { key: 'cartas_aumento_vencidas', label: 'Ya cumplieron el año', count: 3, tone: 'danger', popup: 'Cartas de aumento sin enviar', rows: [{ title: 'Contrato #3000', action: { type: 'url', id: 'index.php?tab=cartas_aumento&carta_contrato=3000' }, button: 'Generar carta' }] };
+  const unassigned = { key: 'firma_inventarios_entrega', label: 'Inventarios sin firma', hint: '2 sin enviar', count: 2, tone: 'warn', popup: 'Firmas pendientes', open_tab: 'inventarios_entrega', rows: [] };
+  const strip = '<div id="start"><section data-scm-start-pending hidden><small data-scm-start-pending-note></small><button data-scm-start-pending-all hidden>Todo</button><div data-scm-start-pending-list></div></section></div>';
+  await open([letters, unassigned]);
+  await page.evaluate(html => { document.querySelector('#scm-app').insertAdjacentHTML('beforeend', html); window.config.enabled = false; window.config.summary = true; window.setPopupWork({ popups_enabled: false }); return window.pending(document.getElementById('start')); }, strip);
+  assert.match(await page.textContent('[data-scm-start-pending-note]'), /5 pendientes en 2 temas/);
+  assert.equal(await page.locator('.scm-due-entry-swal').count(), 0, 'the strip does not interrupt');
+  assert.match(await page.textContent('[data-scm-start-pending-open="0"]'), /1 en tu lista/);
+  assert.match(await page.textContent('[data-scm-start-pending-open="1"]'), /Nada asignado a ti/);
+  await page.click('[data-scm-start-pending-open="0"]');
+  assert.equal(await page.getAttribute('[data-scm-dashboard-alert-url]', 'href'), 'index.php?tab=cartas_aumento&carta_contrato=3000');
+  await page.click('[data-scm-dashboard-alert-close]');
+  assert.equal(await page.locator('.scm-due-entry-swal').count(), 0, 'a popup opened by the person closes without asking');
+  await page.click('[data-scm-start-pending-open="1"]');
+  assert.equal(await page.getAttribute('[data-scm-alert-total] button', 'data-scm-dashboard-alert-go'), 'inventarios_entrega', 'a type with nothing assigned still says where to go');
+  await page.click('[data-scm-alert-later]');
+  await page.evaluate(() => { window.config.enabled = true; window.setPopupWork({ popups_enabled: true, work_days: [1, 2, 3, 4, 5, 6, 7] }); window.entry('login'); });
+  await page.waitForSelector('[data-scm-summary-open]');
+  assert.deepEqual(await page.evaluate(() => window.payloads), [{ summary: '1' }], 'the strip and the entry popup share one request');
+  await open([]);
+  await page.evaluate(html => { document.querySelector('#scm-app').insertAdjacentHTML('beforeend', html); window.config.summary = true; return window.pending(document.getElementById('start')); }, strip);
+  assert.match(await page.textContent('[data-scm-start-pending-list]'), /Estás al día/);
+  console.log('OK the Inicio summary works with the popups off');
 
   // Popup de Vencimientos: las tarjetas siguen a lo que atiende el cargo y la lista, a los casos de la persona.
   const dueHtml = (dueRows, summary, allowed) => page.evaluate(({ uiSource, source, dueRows, summary, allowed }) => {

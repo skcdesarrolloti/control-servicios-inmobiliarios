@@ -6787,6 +6787,29 @@ body,
 #scm-app .scm-start-agenda-row.is-now .scm-start-agenda-state { background: #dbeafe; color: #1d4ed8; }
 #scm-app .scm-start-agenda-row.is-late .scm-start-agenda-state { background: #fee2e2; color: #b91c1c; }
 #scm-app .scm-start-agenda-row.is-next .scm-start-agenda-state { background: #fef3c7; color: #92400e; }
+/* Resumen del día: mismas tarjetas en Inicio y en el popup. */
+#scm-app .scm-pending-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 12px; }
+#scm-app .scm-pending-grid > .scm-start-empty { grid-column: 1 / -1; }
+#scm-app .scm-pending-card {
+  --tone: #be123c; --soft: #fff1f2;
+  display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px; border: 1px solid #e2e8f0; border-radius: 1rem;
+  background: #ffffff; color: #061d49; font-family: inherit; text-align: left; cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+#scm-app .scm-pending-card.is-warn { --tone: #b45309; --soft: #fffbeb; }
+#scm-app .scm-pending-card.is-info { --tone: #1e3c76; --soft: #eff6ff; }
+#scm-app .scm-pending-card:hover { border-color: var(--tone); box-shadow: 0 8px 22px rgba(6, 29, 73, 0.09); }
+#scm-app .scm-pending-card:focus-visible { outline: 2px solid #1e3c76; outline-offset: 2px; }
+#scm-app .scm-pending-card-top { display: flex; align-items: center; justify-content: space-between; }
+#scm-app .scm-pending-card-top .material-symbols-outlined { padding: 9px; border-radius: 12px; background: var(--soft); color: var(--tone); font-size: 21px; }
+#scm-app .scm-pending-card-top strong { color: var(--tone); font-size: 28px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+#scm-app .scm-pending-card-title { font-size: 14px; font-weight: 700; line-height: 1.3; }
+#scm-app .scm-pending-card ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+#scm-app .scm-pending-card li { display: flex; justify-content: space-between; gap: 10px; margin: 0; color: #5a6a85; font-size: 12px; }
+#scm-app .scm-pending-card li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#scm-app .scm-pending-card li b { color: #061d49; font-weight: 600; font-variant-numeric: tabular-nums; }
+#scm-app .scm-pending-card-foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 8px; border-top: 1px solid #eef2f7; color: #5a6a85; font-size: 11px; font-weight: 600; }
+#scm-app .scm-pending-card-foot .material-symbols-outlined { color: var(--tone); font-size: 18px; }
 #scm-app .scm-start-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 #scm-app .scm-start-metric { display: grid; gap: 2px; padding: 12px; border-radius: 0.75rem; background: #f2f3ff; }
 #scm-app .scm-start-metric strong { color: #0f1e36; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }

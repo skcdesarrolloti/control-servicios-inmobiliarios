@@ -16269,11 +16269,34 @@ html.scm-lease-modal-open {
 /* Popup de vencimientos administrativos: el contenido usa utilidades Tailwind sp- (tailwind-services.css). */
 .swal2-container .swal2-popup.scm-due-entry-swal {
   background: #ffffff !important;
-  border-radius: 16px !important;
+  border-radius: 24px !important;
   box-shadow: 0 30px 90px rgba(6, 29, 73, 0.32) !important;
   overflow: hidden !important;
   padding: 0 !important;
 }
+
+/* El panel queda desenfocado detrás, como en el panel comercial. */
+.swal2-container.scm-due-entry-backdrop.swal2-backdrop-show {
+  background: rgba(6, 29, 73, 0.5) !important;
+  backdrop-filter: blur(6px);
+}
+.swal2-popup.scm-due-entry-swal .scm-alert-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #dbe2ec;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #061d49;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.swal2-popup.scm-due-entry-swal .scm-alert-chip:hover { background: #f2f3ff; }
+.swal2-popup.scm-due-entry-swal .scm-alert-chip[aria-pressed="true"] { background: #061d49; border-color: #061d49; color: #ffffff; }
+.swal2-popup.scm-due-entry-swal .scm-alert-chip:focus-visible { outline: 2px solid #1e3c76; outline-offset: 2px; }
 
 .swal2-popup.scm-due-entry-swal .swal2-title {
   display: none !important;
