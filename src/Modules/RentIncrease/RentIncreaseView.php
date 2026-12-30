@@ -70,7 +70,7 @@ final class RentIncreaseView
           echo $field('Propietario', $input('propietario', 'text', 'Buscar por nombre...'));
           echo $field('Arrendatario', $input('arrendatario', 'text', 'Buscar por nombre...'));
           echo $field('Contrato', $input('contrato', 'text', 'Código contrato...'));
-          echo $field('Inmueble', $input('inmueble', 'text', 'Ej: 10156'));
+          echo $field('Inmueble', $input('inmueble', 'text', 'Ej: 19344'));
           echo $field('Incremento canon desde', $input('canon_from', 'date'));
           echo $field('Incremento canon hasta', $input('canon_to', 'date'));
           echo $field('Incremento administración desde', $input('admin_from', 'date'));
@@ -110,7 +110,7 @@ final class RentIncreaseView
       $row = (array) $row;
       $html .= '<tr class="!sp-bg-white hover:!sp-bg-slate-50 !sp-border-t-0 !sp-border-x-0 !sp-border-b !sp-border-solid !sp-border-slate-100">';
       $html .= '<td class="' . $td . '"><span class="!sp-inline-flex !sp-px-2 !sp-py-1 !sp-rounded !sp-bg-amber-50 !sp-border !sp-border-solid !sp-border-amber-200 !sp-text-amber-900 !sp-font-bold">#' . esc_html((string) ($row['contrato'] ?? $row['_ID'] ?? '-')) . '</span></td>';
-      $html .= '<td class="' . $td . '"><span class="!sp-inline-flex !sp-px-2 !sp-py-1 !sp-rounded !sp-bg-emerald-50 !sp-border !sp-border-solid !sp-border-emerald-200 !sp-text-emerald-700 !sp-font-semibold">' . esc_html((string) ($row['inmueble'] ?? $row['id_inmueble'] ?? '-')) . '</span></td>';
+      $html .= '<td class="' . $td . '"><span class="!sp-inline-flex !sp-px-2 !sp-py-1 !sp-rounded !sp-bg-emerald-50 !sp-border !sp-border-solid !sp-border-emerald-200 !sp-text-emerald-700 !sp-font-semibold">' . esc_html($this->propertyCode($row) ?: '-') . '</span></td>';
       $html .= '<td class="' . $td . ' !sp-whitespace-nowrap"><strong class="!sp-block !sp-text-xs">' . esc_html($this->money($row['valor_canon'] ?? '')) . '</strong>' . $this->dateSmall($row['fecha_incremento_canon'] ?? null) . '</td>';
       $html .= '<td class="' . $td . ' !sp-whitespace-nowrap"><strong class="!sp-block !sp-text-xs">' . esc_html($this->money($row['valor_administracion'] ?? '')) . '</strong>' . $this->dateSmall($row['fecha_incremento_admin'] ?? null) . '</td>';
       $html .= '<td class="' . $td . ' !sp-max-w-[220px] !sp-leading-relaxed !sp-font-medium">' . esc_html((string) ($row['direccion'] ?? '-')) . '</td>';
@@ -159,6 +159,12 @@ final class RentIncreaseView
     return $html . ($creator !== '' ? '<small class="!sp-block !sp-text-[9px] !sp-text-service-muted">La hizo ' . esc_html($creator) . '</small>' : '');
   }
 
+  /** El código actual; «inmueble» guarda el número de un sistema anterior. @param array<string,mixed> $row */
+  private function propertyCode(array $row): string
+  {
+    return trim((string) ($row['id_inmueble'] ?? '')) ?: trim((string) ($row['inmueble'] ?? ''));
+  }
+
   /** @param array<string,mixed> $row */
   private function actionButton(string $type, array $row): string
   {
@@ -169,7 +175,7 @@ final class RentIncreaseView
       'contract-id' => (string) ($row['_ID'] ?? ''),
       'contract-code' => (string) ($row['contrato'] ?? $row['_ID'] ?? ''),
       'tenant' => (string) ($row['arrendatario'] ?? ''),
-      'property' => (string) ($row['inmueble'] ?? $row['id_inmueble'] ?? ''),
+      'property' => $this->propertyCode($row),
       'address' => (string) ($row['direccion'] ?? ''),
       'canon' => (string) ($row['valor_canon'] ?? ''),
       'administration' => (string) ($row['valor_administracion'] ?? ''),

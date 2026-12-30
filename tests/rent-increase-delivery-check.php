@@ -53,4 +53,8 @@ $check(str_starts_with($whatsapp['text'], 'Hola Ana.') && str_contains($whatsapp
 $mail = Deliveries::present(['channel' => 'email', 'status' => 'failed', 'subject' => 'Aumento', 'message_html' => '<p>Hola</p>', 'last_error' => 'recipients failed', 'payload_json' => json_encode(['cc' => ['a@example.com'], 'attachments' => [['path' => '/privado/x.pdf', 'name' => 'carta.pdf']]])]);
 $check($mail['html'] === '<p>Hola</p>' && $mail['copies'] === ['a@example.com'] && str_contains($mail['error'], 'rechazó') && !str_contains(json_encode($mail), 'privado'), 'el correo trae contenido, copias y por qué falló, sin rutas del servidor');
 
+$view = (new ReflectionClass(\SCM\Modules\RentIncrease\RentIncreaseView::class))->newInstanceWithoutConstructor();
+$code = new ReflectionMethod($view, 'propertyCode');
+$check($code->invoke($view, ['inmueble' => '10228', 'id_inmueble' => '19344']) === '19344' && $code->invoke($view, ['inmueble' => '10228', 'id_inmueble' => '']) === '10228', 'la lista muestra el código actual del inmueble, no el del sistema anterior');
+
 echo "{$checks} rent increase delivery checks passed.\n";

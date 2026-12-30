@@ -774,7 +774,7 @@ final class RentIncreaseService
       : 'Nos permitimos informarle que se registró el aumento correspondiente.';
     return '<p style="margin:0 0 16px;font-weight:600;">Apreciado(a) ' . EmailTemplate::e($name) . ':</p>'
       . '<p style="margin:0 0 14px;line-height:1.65;">' . EmailTemplate::e($text) . ' Contrato <b>#' . EmailTemplate::e($contract) . '</b>, inmueble <b>#' . EmailTemplate::e($property) . '</b>, ubicado en <b>' . EmailTemplate::e($address) . '</b>.</p>'
-      . '<p style="margin:0 0 14px;line-height:1.65;">La carta de aumento de ' . EmailTemplate::e($kind) . ' está disponible para consulta y se adjunta al correo cuando el transportador compartido lo soporte.</p>'
+      . '<p style="margin:0 0 14px;line-height:1.65;">La carta de aumento de ' . EmailTemplate::e($kind) . ' está adjunta a este correo. También puede abrirla con el botón de abajo.</p>'
       . '<p style="margin:0;line-height:1.65;">Cordialmente: <b>' . EmailTemplate::e($this->signatureLine($context)) . '</b>.</p>';
   }
 
