@@ -751,12 +751,12 @@ final class SuCasaControlServiciosInmobiliarios
         'items' => [
           'carta_aumento_canon' => [
             'label' => 'Carta de aumento de canon',
-            'description' => 'Cuando se genera una carta de aumento de canon desde Actividades administrativas.',
+            'description' => 'Cuando se genera una carta de aumento de canon desde Actividades administrativas. Quien la genera siempre recibe copia; marcarlo aquí no la repite.',
             'channel' => 'Email interno en cola',
           ],
           'carta_aumento_administracion' => [
             'label' => 'Carta de aumento de administración',
-            'description' => 'Cuando se genera una carta de aumento de administración desde Actividades administrativas.',
+            'description' => 'Cuando se genera una carta de aumento de administración desde Actividades administrativas. Quien la genera siempre recibe copia; marcarlo aquí no la repite.',
             'channel' => 'Email interno en cola',
           ],
         ],

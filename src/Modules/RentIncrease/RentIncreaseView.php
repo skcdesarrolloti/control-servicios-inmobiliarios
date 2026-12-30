@@ -100,7 +100,9 @@ final class RentIncreaseView
     $th = '!sp-text-left !sp-text-[9px] !sp-uppercase !sp-tracking-wide !sp-font-bold !sp-text-service-muted !sp-px-3 !sp-py-4 !sp-border-x-0 !sp-border-y !sp-border-solid !sp-border-slate-200';
     $td = '!sp-border-x-0 !sp-border-y-0 !sp-px-3 !sp-py-4';
     $html = '<div class="!sp-overflow-x-auto"><table class="scm-rent-increase-table !sp-w-full !sp-border-collapse !sp-text-[10px] !sp-text-service-navy !sp-min-w-[1150px]"><thead class="!sp-bg-slate-50"><tr>';
-    foreach (['Contrato', 'Inmueble', 'Canon', 'Administración', 'Dirección', 'Propietario', 'Arrendatario', 'Inicio', 'Fin', 'Acciones'] as $label) {
+    $labels = ['Contrato', 'Inmueble', 'Canon', 'Administración', 'Dirección', 'Propietario', 'Arrendatario', 'Inicio', 'Fin', 'Acciones'];
+    if ($scope !== 'contracts') array_splice($labels, 9, 0, ['Envío']);
+    foreach ($labels as $label) {
       $html .= '<th class="' . $th . '">' . $label . '</th>';
     }
     $html .= '</tr></thead><tbody>';
@@ -116,6 +118,7 @@ final class RentIncreaseView
       $html .= '<td class="' . $td . ' !sp-max-w-[200px] !sp-leading-relaxed">' . esc_html((string) ($row['arrendatario'] ?? '-')) . '</td>';
       $html .= '<td class="' . $td . ' !sp-whitespace-nowrap !sp-text-service-muted">' . esc_html($this->dateText($row['inicio_contrato'] ?? null)) . '</td>';
       $html .= '<td class="' . $td . ' !sp-whitespace-nowrap"><span class="!sp-bg-slate-100 !sp-rounded !sp-px-2 !sp-py-1">' . esc_html($this->dateText($row['fin_contrato'] ?? null)) . '</span></td>';
+      if ($scope !== 'contracts') $html .= '<td class="' . $td . ' !sp-whitespace-nowrap">' . $this->deliveries($row) . '</td>';
       $html .= '<td class="' . $td . '"><div class="!sp-flex !sp-flex-wrap !sp-gap-2">';
       if ($scope === 'contracts') {
         $html .= $this->actionButton('canon', $row) . $this->actionButton('administracion', $row);
@@ -132,6 +135,24 @@ final class RentIncreaseView
       $html .= '</div></td></tr>';
     }
     return $html . '</tbody></table></div>';
+  }
+
+  /** Si salieron el correo y el WhatsApp de la carta; el destino y la fecha van en el título. @param array<string,mixed> $row */
+  private function deliveries(array $row): string
+  {
+    $people = (array) ($row['_deliveries'] ?? []);
+    if ($people === []) return '<span class="!sp-text-service-muted" title="La carta no se envió desde este panel">Sin registro</span>';
+    $tones = ['ok' => '!sp-text-emerald-700', 'wait' => '!sp-text-amber-900', 'bad' => '!sp-text-red-700', 'none' => '!sp-text-service-muted'];
+    $html = '';
+    foreach ($people as $person) {
+      $parts = [];
+      foreach ((array) $person['channels'] as $channel) {
+        $parts[] = '<span class="!sp-font-semibold ' . ($tones[$channel['tone']] ?? $tones['none']) . '" title="' . esc_attr((string) $channel['detail']) . '">' . esc_html(trim($channel['label'] . ' ' . mb_strtolower((string) $channel['status'], 'UTF-8'))) . '</span>';
+      }
+      $html .= '<div class="!sp-mb-1.5"><small class="!sp-block !sp-text-[9px] !sp-text-service-muted">' . esc_html((string) $person['label']) . '</small>' . implode(' · ', $parts) . '</div>';
+    }
+    $creator = trim((string) ($row['_creador'] ?? ''));
+    return $html . ($creator !== '' ? '<small class="!sp-block !sp-text-[9px] !sp-text-service-muted">La hizo ' . esc_html($creator) . '</small>' : '');
   }
 
   /** @param array<string,mixed> $row */

@@ -9,6 +9,8 @@ use SCM\Core\Database;
 use SCM\Modules\Contracts\ContractRenewalService;
 use SCM\Support\EmailQueue;
 use SCM\Support\EmailTemplate;
+use SCM\Support\FuncionarioOptions;
+use SCM\Support\InternalEmailCopies;
 use SCM\Support\InternalNotificationRecipients;
 use SCM\Support\SchemaInspector;
 use SCM\Support\SmsQueue;
@@ -318,13 +320,15 @@ final class RentIncreaseService
       array_merge($args, [$perPage, $offset])
     );
     $rows = [];
+    $deliveries = (new RentIncreaseDeliveries($this->db))->forLetters(array_column($letters, '_ID'), $type);
     foreach ($letters as $letter) {
       $contract = null;
       $contractId = (int) ($letter['id_contrato'] ?? 0);
       if ($contractId > 0) {
         $contract = $this->contractById($contractId);
       }
-      $rows[] = $this->letterRowForTable((array) $letter, $contract, $type);
+      $rows[] = $this->letterRowForTable((array) $letter, $contract, $type)
+        + ['_deliveries' => RentIncreaseDeliveries::summary($deliveries[(int) ($letter['_ID'] ?? 0)] ?? [], (array) $letter), '_creador' => trim((string) ($letter['creador'] ?? ''))];
     }
 
     return ['rows' => $rows, 'total' => $total, 'page' => $page, 'per_page' => $perPage, 'total_pages' => $totalPages];
@@ -665,35 +669,38 @@ final class RentIncreaseService
     $emailQueue = new EmailQueue($this->db);
     $emailQueued = 0;
     $internalAction = $type === 'canon' ? 'carta_aumento_canon' : 'carta_aumento_administracion';
-    $copies = InternalNotificationRecipients::emailsForAction($this->db,$internalAction);
+    $copies = $this->staffCopies($internalAction);
+    $internalQueued = 0;
     $emailRecipients = [
       ['email' => (string) ($context['correo_arrendatario'] ?? ''), 'name' => (string) ($context['arrendatario'] ?? ''), 'role' => 'arrendatario'],
       ['email' => (string) ($context['correo_propietario'] ?? ''), 'name' => (string) ($context['propietario'] ?? ''), 'role' => 'propietario'],
     ];
-    foreach (\SCM\Support\InternalEmailCopies::recipients($emailRecipients,$copies) as $recipient) {
+    foreach (InternalEmailCopies::recipients($emailRecipients,$copies) as $recipient) {
       if (!filter_var(trim($recipient['email']), FILTER_VALIDATE_EMAIL)) {
         continue;
       }
       $html = EmailTemplate::render($subject, $this->emailBody($type, $context, $recipient['name'], $recipient['role']), [
         'buttons' => [['url' => $letterUrl, 'label' => 'Ver carta de aumento']],
       ]);
-      $emailQueued += $emailQueue->enqueue($recipient['email'], $subject, $html, [
+      // La copia interna va en un solo correo: la carta es la misma para arrendatario y propietario.
+      $cc = $internalQueued > 0 ? [] : $copies;
+      $sent = $emailQueue->enqueue($recipient['email'], $subject, $html, [
         'source_module' => 'cartas_aumento_arrendamiento',
-        'internal_action'=>$internalAction, 'internal_cc'=>$copies,
+        'internal_action'=>$internalAction, 'internal_cc'=>$cc,
         'destination_name' => $recipient['name'],
         'dedupe_key' => 'carta_aumento_' . $type . '_' . $letterId,
         'payload' => ['attachments' => $attachments, 'reply_to' => (string) ($context['correo_contractual'] ?? '')],
         'meta' => ['letter_id' => $letterId, 'contract_id' => (int) ($context['_ID'] ?? 0), 'recipient_role' => $recipient['role'], 'letter_url' => $letterUrl],
       ]);
+      $emailQueued += $sent;
+      if ($sent > 0) $internalQueued = max($internalQueued, count($cc));
     }
-
-    $internalQueued = $emailQueued > 0 ? count($copies) : 0;
 
     $whatsappQueued = 0;
     $sms = new SmsQueue($this->db);
     foreach ([
-      ['phone' => (string) ($context['celular_arrendatario'] ?? ''), 'name' => (string) ($context['arrendatario'] ?? 'Arrendatario')],
-      ['phone' => (string) ($context['celular_propietario'] ?? ''), 'name' => (string) ($context['propietario'] ?? 'Propietario')],
+      ['phone' => (string) ($context['celular_arrendatario'] ?? ''), 'name' => (string) ($context['arrendatario'] ?? 'Arrendatario'), 'role' => 'arrendatario'],
+      ['phone' => (string) ($context['celular_propietario'] ?? ''), 'name' => (string) ($context['propietario'] ?? 'Propietario'), 'role' => 'propietario'],
     ] as $recipient) {
       $message = $this->whatsappMessage($type, $context, $letterUrl);
       $ok = $sms->enqueue($recipient['phone'], $recipient['name'], $message, [
@@ -725,6 +732,7 @@ final class RentIncreaseService
           ],
         ],
         'letter_id' => $letterId,
+        'recipient_role' => $recipient['role'],
         'contract_id' => (int) ($context['_ID'] ?? 0),
         'letter_url' => $letterUrl,
         'document_url' => $letterUrl,
@@ -734,6 +742,24 @@ final class RentIncreaseService
     }
 
     return ['email' => $emailQueued, 'whatsapp' => $whatsappQueued, 'internal' => $internalQueued];
+  }
+
+  /** Funcionarios con copia: los marcados en Notificaciones internas y quien genera la carta, cada uno una sola vez. @return list<string> */
+  private function staffCopies(string $action): array
+  {
+    $contacts = InternalNotificationRecipients::contactsForAction($this->db, $action);
+    $userId = (int) Auth::userId();
+    $creator = $userId > 0
+      ? array_values(array_filter(FuncionarioOptions::panelFuncionarios($this->db, $this->schema, 'primary', []), static fn(array $person): bool => (int) ($person['id'] ?? 0) === $userId))
+      : [];
+    return self::copyEmails($contacts, $creator[0] ?? null);
+  }
+
+  /** Se compara por funcionario y por correo: estar marcado y ser quien la hace no duplica la copia. @param array<int,array<string,mixed>> $contacts @param array<string,mixed>|null $creator @return list<string> */
+  private static function copyEmails(array $contacts, ?array $creator): array
+  {
+    if ($creator !== null && !in_array((string) ($creator['id'] ?? ''), array_map(static fn(array $person): string => (string) ($person['id'] ?? ''), $contacts), true)) $contacts[] = $creator;
+    return InternalEmailCopies::emails(array_column($contacts, 'email'));
   }
 
   private function emailBody(string $type, array $context, string $name, string $role): string
