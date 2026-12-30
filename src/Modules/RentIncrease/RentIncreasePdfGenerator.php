@@ -23,7 +23,8 @@ final class RentIncreasePdfGenerator
     $date = (int) ($context['fecha_ts'] ?? time());
     $tenant = $this->value($context, 'arrendatario', 'arrendatario(a)');
     $contract = $this->value($context, 'contrato', '-');
-    $property = $this->value($context, 'inmueble', $this->value($context, 'id_inmueble', '-'));
+    // El código actual; «inmueble» guarda el número de un sistema anterior.
+    $property = $this->value($context, 'id_inmueble', $this->value($context, 'inmueble', '-'));
     $address = $this->value($context, 'direccion', '-');
     $representative = $this->value($context, 'representante_legal', 'Representante legal');
     $representativeEmail = $this->value($context, 'correo_representante_legal', '');

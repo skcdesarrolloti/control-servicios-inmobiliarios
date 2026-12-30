@@ -33,6 +33,7 @@ $context = [
   'arrendatario' => 'Arrendatario de prueba',
   'contrato' => 'PRUEBA-840',
   'inmueble' => '10661',
+  'id_inmueble' => '19344',
   'direccion' => 'Dirección de prueba',
   'representante_legal' => 'Representante Legal',
   'contractual' => 'Julian Maturana Ortega',
@@ -54,6 +55,8 @@ $assert(str_contains($content, '$' . chr(160) . '14.620.525'), 'generated PDF ke
 $renderedText = (new \Smalot\PdfParser\Parser())->parseContent($content)->getText();
 $compactText = preg_replace('/\s+/u', '', mb_strtolower($renderedText, 'UTF-8')) ?: '';
 $assert(str_contains($compactText, 'cláusulacuarta'), 'generated PDF uses clause-fourth canon text');
+
+$assert(str_contains($compactText, 'inmueble:19344') && !str_contains($compactText, '10661'), 'generated PDF shows the current property code, not the legacy number');
 
 $view = new RentIncreaseView();
 $moneyMethod = new ReflectionMethod($view, 'money');
