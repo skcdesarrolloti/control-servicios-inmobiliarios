@@ -22,6 +22,13 @@ final class DashboardPopupSettings
     'cargo' => 'Todo lo del cargo',
   ];
 
+  /** Papel del cargo en los popups y el Resumen del día: decide a quién le sale cada pendiente (AlertAudience). */
+  public const ROLES = [
+    'hace' => 'Hace o envía: solo lo que le toca',
+    'supervisa' => 'Supervisa: la lista de todo el equipo',
+    'direccion' => 'Dirección: los totales y lo que debe decidir',
+  ];
+
   /** Cada cuánto vuelven a salir, además de al entrar a Inicio. */
   public const FREQUENCIES = [
     '60' => 'Al entrar a Inicio y cada hora',
@@ -40,6 +47,7 @@ final class DashboardPopupSettings
   public const WEEKDAYS = [1 => 'Lun', 2 => 'Mar', 3 => 'Mié', 4 => 'Jue', 5 => 'Vie', 6 => 'Sáb', 7 => 'Dom'];
 
   public const DEFAULT_CARGO = [
+    'role' => '',
     'scope' => 'assigned',
     'frequency' => '60',
     'close' => 'confirm',
@@ -55,6 +63,8 @@ final class DashboardPopupSettings
     'work_days' => [1, 2, 3, 4, 5, 6],
     'reminder_hour' => 9,
     'reminder_days' => [1, 2, 3, 4, 5, 6],
+    // Una firma pendiente le sale primero a quien hizo el documento y, pasados estos días, a quien supervisa.
+    'supervisor_days' => 3,
   ];
 
   /** Se guarda al guardar Permisos y popups: desde ahí manda lo marcado, también si se apaga todo. */
@@ -101,13 +111,49 @@ final class DashboardPopupSettings
       $value = (string) ($options[$key] ?? '');
       return isset($allowed[$value]) ? $value : (string) self::DEFAULT_CARGO[$key];
     };
+    $role = isset(self::ROLES[(string) ($options['role'] ?? '')]) ? (string) $options['role'] : '';
     return [
-      'scope' => $pick('scope', self::SCOPES),
+      'role' => $role,
+      // El alcance del popup general sale del papel; sin papel guardado se conserva el anterior.
+      'scope' => $role !== '' ? self::scopeForRole($role) : $pick('scope', self::SCOPES),
       'frequency' => $pick('frequency', self::FREQUENCIES),
       'close' => $pick('close', self::CLOSE_MODES),
       'work_hours_only' => filter_var($options['work_hours_only'] ?? false, FILTER_VALIDATE_BOOLEAN),
       'reminder_scope' => $pick('reminder_scope', self::SCOPES),
     ];
+  }
+
+  private static function scopeForRole(string $role): string
+  {
+    return $role === 'supervisa' ? 'cargo' : 'assigned';
+  }
+
+  /** Papel de un cargo que nadie ha configurado, por su nombre. */
+  public static function defaultRole(string $cargoName): string
+  {
+    $name = mb_strtolower(trim($cargoName), 'UTF-8');
+    if (preg_match('/^(coordina|cordina|jefe|jefa|jefatura|supervis)/u', $name) === 1) return 'supervisa';
+    if (preg_match('/^(gerente|gerencia|director|directora|dirección|direccion)(\s|$)/u', $name) === 1) return 'direccion';
+    return 'hace';
+  }
+
+  /**
+   * Completa el papel de los cargos que se guardaron antes de existir. Dirección ve los popups una vez al día.
+   * @param array<string,array<string,mixed>> $map @param array<string,string> $cargoNames cargo => nombre
+   * @return array<string,array<string,mixed>>
+   */
+  public static function withRoles(array $map, array $cargoNames): array
+  {
+    foreach ($cargoNames as $cargo => $name) {
+      $options = self::forCargo($map, (string) $cargo);
+      if ($options['role'] === '') {
+        $options['role'] = $options['scope'] === 'cargo' ? 'supervisa' : self::defaultRole($name);
+        $options['scope'] = self::scopeForRole($options['role']);
+        if ($options['role'] === 'direccion') $options['frequency'] = 'daily';
+      }
+      $map[(string) $cargo] = $options;
+    }
+    return $map;
   }
 
   /** @param array<string,mixed> $map @return array{scope:string,frequency:string,close:string,work_hours_only:bool,reminder_scope:string} */
@@ -144,6 +190,7 @@ final class DashboardPopupSettings
       'work_days' => $days($raw['work_days'] ?? null, self::DEFAULT_GENERAL['work_days']),
       'reminder_hour' => max(5, min(20, $hour)),
       'reminder_days' => $days($raw['reminder_days'] ?? null, self::DEFAULT_GENERAL['reminder_days']),
+      'supervisor_days' => max(0, min(30, is_numeric($raw['supervisor_days'] ?? null) ? (int) $raw['supervisor_days'] : self::DEFAULT_GENERAL['supervisor_days'])),
     ];
   }
 

@@ -71,7 +71,7 @@ final class DueTypesProbe
   public function summaryTypes(array $types, bool $ignoreTabs = false): array { return $this->adminDueSummaryTypes($types, $ignoreTabs); }
   private function canAccessDashboardTab(string $tab): bool { return false; }
   public function themeLabels(): array { return $this->adminDueTypeLabelsByTheme(); }
-  public function themeGroups(array $keys, array $items, string $employee, bool $canOpenTab): array { return $this->adminDueThemeGroups(array_intersect_key(self::ADMIN_DUE_THEME_POPUPS, array_flip($keys)), $items, $employee, $canOpenTab); }
+  public function themeGroups(array $keys, array $items, string $employee, bool $canOpenTab, string $role = 'direccion'): array { return $this->adminDueThemeGroups(array_intersect_key(self::ADMIN_DUE_THEME_POPUPS, array_flip($keys)), $items, new \SCM\Support\AlertAudience($role, $employee, '3', ['77' => '3', '88' => '3'], static fn(): bool => true), $employee, $canOpenTab); }
   private function adminDueCanSeeAllTypes(): bool { return $this->seeAll; }
   private function adminDueTypesForCurrentCargo(): array { return ['cotizacion_sin_enviar']; }
   public function assigned(array $items, string $employee): array { return array_column($this->adminDueMarkAssigned($items, $employee), 'asignado'); }
@@ -113,7 +113,10 @@ $themeItems = [
 ];
 $themeGroups = $probe->themeGroups(['tema_mantenimiento', 'tema_servicios_publicos'], $themeItems, '77', true);
 $check(array_column($themeGroups, 'popup') === ['Servicios públicos', 'Mantenimiento'], 'only the active themes come back, each as its own popup');
-$check($themeGroups[1]['count'] === 2 && array_column($themeGroups[1]['rows'], 'title') === ['Mía'], 'the count is the cargo total and the list only the assigned tasks, without future ones');
+$check($themeGroups[1]['count'] === 2 && array_column($themeGroups[1]['rows'], 'title') === ['Mía'], 'dirección gets the team total and only its own tasks in the list, without future ones');
+$check(array_column($probe->themeGroups(['tema_mantenimiento'], $themeItems, '77', true, 'hace'), 'count') === [1], 'who does the work only counts what is theirs');
+$check($probe->themeGroups(['tema_mantenimiento'], $themeItems, '99', true, 'hace') === [], 'a theme with nothing for the person does not show up');
+$check(count($probe->themeGroups(['tema_mantenimiento'], $themeItems, '99', true, 'supervisa')[0]['rows']) === 2, 'who supervises gets the whole team list');
 $check($themeGroups[1]['rows'][0]['badge'] === '9 días vencido' && $themeGroups[1]['popup_action']['tab'] === 'vencimientos', 'a row says how late it is and the popup opens the due tab');
 $check($themeGroups[0]['count'] === 1 && $themeGroups[0]['rows'] === [], 'a pending public service counts even if nobody owns it');
 $check($probe->themeGroups(['tema_mantenimiento'], $themeItems, '77', false)[0]['popup_action'] === null, 'without the due tab the popup has no button');

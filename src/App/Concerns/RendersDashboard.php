@@ -2405,6 +2405,13 @@ trait RendersDashboard
                         <?php endforeach; ?>
                       </div>
                     </fieldset>
+                    <fieldset>
+                      <legend>Firmas pendientes a quien supervisa</legend>
+                      <div class="scm-popup-time-row">
+                        <label>D&iacute;as sin firma <input type="number" min="0" max="30" step="1" data-scm-popup-general="supervisor_days" value="<?php echo (int) $popupGeneral['supervisor_days']; ?>"></label>
+                      </div>
+                      <p class="scm-perm-group-note">Antes de esos d&iacute;as, el inventario o el acta solo le sale a quien lo hizo.</p>
+                    </fieldset>
                   </div>
                 </section>
                 <?php foreach ($cargos as $cargo): $cargoId = trim((string) ($cargo['id'] ?? '')); if ($cargoId === '') continue; $allowedAlerts = $this->dashboardAlertPermissions()[$cargoId] ?? []; ?>
@@ -2417,9 +2424,9 @@ trait RendersDashboard
                     <div class="scm-popup-behavior" data-scm-popup-behavior data-cargo="<?php echo esc_attr($cargoId); ?>">
                       <h5><span class="material-symbols-outlined" aria-hidden="true">tune</span>C&oacute;mo salen los popups de este cargo</h5>
                       <div class="scm-popup-behavior-grid">
-                        <label><span>Qu&eacute; muestran</span>
-                          <select data-scm-popup-field="scope">
-                            <?php foreach (\SCM\Support\DashboardPopupSettings::SCOPES as $optionKey => $optionLabel): ?><option value="<?php echo esc_attr($optionKey); ?>" <?php selected($cargoBehavior['scope'], $optionKey); ?>><?php echo esc_html($optionLabel); ?></option><?php endforeach; ?>
+                        <label><span>Papel del cargo</span>
+                          <select data-scm-popup-field="role" title="Decide a qui&eacute;n le sale cada pendiente, en los popups y en el Resumen del d&iacute;a">
+                            <?php foreach (\SCM\Support\DashboardPopupSettings::ROLES as $optionKey => $optionLabel): ?><option value="<?php echo esc_attr($optionKey); ?>" <?php selected($cargoBehavior['role'], $optionKey); ?>><?php echo esc_html($optionLabel); ?></option><?php endforeach; ?>
                           </select>
                         </label>
                         <label><span>Cada cu&aacute;nto salen</span>

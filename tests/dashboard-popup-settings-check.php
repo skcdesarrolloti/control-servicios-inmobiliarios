@@ -29,8 +29,15 @@ $clean = Settings::sanitizeCargos([
   '99' => ['scope' => 'cargo'],
 ], ['12', '13']);
 $check(array_map('strval', array_keys($clean)) === ['12', '13'], 'unknown cargos are dropped');
-$check($clean['12'] === ['scope' => 'cargo', 'frequency' => 'daily', 'close' => 'snooze', 'work_hours_only' => true, 'reminder_scope' => 'cargo'], 'valid options are kept');
+$check($clean['12'] === ['role' => '', 'scope' => 'cargo', 'frequency' => 'daily', 'close' => 'snooze', 'work_hours_only' => true, 'reminder_scope' => 'cargo'], 'valid options are kept');
 $check($clean['13']['scope'] === 'assigned' && $clean['13']['frequency'] === '60' && $clean['13']['close'] === 'confirm' && $clean['13']['work_hours_only'] === false, 'invalid options fall back to defaults');
+
+// Papel del cargo: sin guardar sale del nombre; lo guardado manda y decide el alcance del popup general.
+$roles = Settings::withRoles(Settings::sanitizeCargos(['7' => ['scope' => 'assigned'], '8' => ['scope' => 'cargo'], '11' => ['frequency' => '60'], '12' => ['role' => 'hace', 'frequency' => '60']], ['7', '8', '11', '12']), ['3' => 'Auxiliar Inmobiliario Contractual', '7' => 'Cordinador Contractual', '8' => 'Proveedor', '11' => 'Gerencia Administrativa', '12' => 'Gerencia Comercial']);
+$check(array_column($roles, 'role', null) === ['supervisa', 'supervisa', 'direccion', 'hace', 'hace'], 'the role comes from the name, the previous scope or what was saved');
+$check($roles['7']['scope'] === 'cargo' && $roles['11']['scope'] === 'assigned', 'the role decides the scope of the general popup');
+$check($roles['11']['frequency'] === 'daily' && $roles['12']['frequency'] === '60', 'dirección sees them once a day until its role is saved');
+$check(Settings::sanitizeGeneral([])['supervisor_days'] === 3 && Settings::sanitizeGeneral(['supervisor_days' => '0'])['supervisor_days'] === 0 && Settings::sanitizeGeneral(['supervisor_days' => 90])['supervisor_days'] === 30, 'supervisor days default to three and are clamped');
 
 // Interruptor general: apagado mientras nadie lo marque.
 $check(Settings::sanitizeGeneral([])['popups_enabled'] === false, 'automatic popups are off by default');

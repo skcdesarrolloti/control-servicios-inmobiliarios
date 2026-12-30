@@ -1621,8 +1621,11 @@ final class SuCasaControlServiciosInmobiliarios
   /** Configuración › Popups y avisos, por cargo. @return array<string,array<string,mixed>> */
   private function dashboardPopupBehaviorMap(): array
   {
-    $cargos = array_map(static fn(array $cargo): string => trim((string) ($cargo['id'] ?? '')), $this->getDashboardCargoOptions());
-    return \SCM\Support\DashboardPopupSettings::sanitizeCargos(\SCM\Core\App::settings()->get(\SCM\Support\DashboardPopupSettings::CARGO_SETTING, []), $cargos);
+    $names = [];
+    foreach ($this->getDashboardCargoOptions() as $cargo) $names[trim((string) ($cargo['id'] ?? ''))] = (string) ($cargo['name'] ?? '');
+    unset($names['']);
+    $saved = \SCM\Support\DashboardPopupSettings::sanitizeCargos(\SCM\Core\App::settings()->get(\SCM\Support\DashboardPopupSettings::CARGO_SETTING, []), array_map('strval', array_keys($names)));
+    return \SCM\Support\DashboardPopupSettings::withRoles($saved, $names);
   }
 
   /** @return array{popups_enabled:bool,work_start:string,work_end:string,work_days:list<int>,reminder_hour:int,reminder_days:list<int>} */

@@ -13,7 +13,7 @@ use SCM\Core\Database;
  * sin responder, contratos con la fecha fin vencida y pagarés sin firmar. Solo lee; cada método devuelve grupos listos
  * para los popups de Inicio y el Resumen del día (docs/popups-y-avisos.md).
  *
- * Como en los demás popups, `count` es el total del cargo y `rows` lo que le toca a la persona según su alcance.
+ * A quién le sale cada uno lo decide AlertAudience: a quien lo hace, a quien supervisa y a dirección en totales.
  */
 final class PendingAlerts
 {
@@ -39,7 +39,7 @@ final class PendingAlerts
 
   private SchemaInspector $schema;
 
-  public function __construct(private Database $db, private string $scope, private string $employeeId, private ?int $now = null)
+  public function __construct(private Database $db, private AlertAudience $audience, private ?int $now = null)
   {
     $this->schema = new SchemaInspector($db);
   }
@@ -51,6 +51,8 @@ final class PendingAlerts
    */
   public function rentLetters(array $exits, callable $missing, bool $createsLetters): array
   {
+    // La carta la hace quien puede generarla, no quien figura en el contrato.
+    if ($this->audience->does() && !$createsLetters) return [];
     $table = $this->db->table('jet_cct_cartas_aumento');
     $last = [];
     foreach ($this->db->getResults("SELECT `id_contrato`, `fecha`, `cct_created` FROM `{$table}` WHERE LOWER(TRIM(COALESCE(`tipo_carta`, ''))) = 'aumento de canon' AND COALESCE(`cct_status`, 'publish') = 'publish'") as $letter) {
@@ -59,7 +61,7 @@ final class PendingAlerts
     }
     $pending = self::pendingLetters($this->activeContracts(), $last, $exits, $this->now());
     if ($pending === []) return [];
-    return self::letterGroups($pending, $missing($pending), $this->visible($pending, $createsLetters));
+    return self::letterGroups($pending, $missing($pending), $this->audience->directs() ? [] : self::allIds($pending));
   }
 
   /**
@@ -148,9 +150,10 @@ final class PendingAlerts
    */
   public function staleContracts(array $exits, bool $updatesDates): array
   {
+    if ($this->audience->does() && !$updatesDates) return [];
     $stale = self::expiredContracts($this->activeContracts(), $exits, $this->now());
     if ($stale === []) return [];
-    $visible = $this->visible($stale, $updatesDates);
+    $visible = $updatesDates || $this->audience->supervises() ? self::allIds($stale) : [];
     $total = count($stale);
     $groups = [];
     foreach ([
@@ -193,29 +196,48 @@ final class PendingAlerts
 
   /**
    * Inventarios y actas sin firma: lo que no se ha enviado y lo enviado que nadie ha firmado.
-   * @param list<string> $tabs pestañas que ve el cargo @return list<array<string,mixed>>
+   * A quien lo hizo le salen todos los suyos; a quien supervisa, los que ya llevan $supervisorDays días.
+   * @param list<string> $documents qué documentos revisar @param list<string> $tabs pestañas que ve el cargo @return list<array<string,mixed>>
    */
-  public function signatures(array $tabs, bool $canOpenCase): array
+  public function signatures(array $documents, array $tabs, bool $canOpenCase, int $supervisorDays): array
   {
-    $links = $this->signatureLinks();
+    [$links, $sent] = $this->signatureLinks();
     $groups = [];
+    $add = function (string $tab, array $config, array $found, array $expires) use (&$groups, $tabs, $canOpenCase, $supervisorDays): void {
+      $found = $this->audience->does() ? $this->mine($found) : self::waiting($found, $supervisorDays, $this->now());
+      if ($found === []) return;
+      $group = self::signatureGroup($tab, $config, $found, $expires, $this->audience->directs() ? [] : self::allIds($found), $canOpenCase, $this->now());
+      if (!in_array($tab, $tabs, true)) unset($group['open_tab']);
+      $groups[] = $group;
+    };
     foreach (self::DOCUMENTS as $tab => $config) {
-      if (!in_array($tab, $tabs, true)) continue;
-      $documents = $this->unsignedDocuments($config);
-      if ($documents === []) continue;
-      $groups[] = self::signatureGroup($tab, $config, $documents, $links[$config['doc']] ?? [], $this->mine($documents), $canOpenCase, $this->now());
+      if (!in_array($tab, $documents, true)) continue;
+      $dates = $sent[$config['doc']] ?? [];
+      $found = array_map(static fn(array $row): array => $row + ['_sent' => $dates[(int) $row['_ID']] ?? 0], $this->unsignedDocuments($config));
+      $add($tab, $config, $found, $links[$config['doc']] ?? []);
     }
-    if (in_array('actas_satisfaccion', $tabs, true) && ($acts = $this->unsignedCompletionActs()) !== []) {
+    if (in_array('actas_satisfaccion', $documents, true) && ($acts = $this->unsignedCompletionActs()) !== []) {
       $config = ['label' => 'Actas de satisfacción sin firma', 'one' => 'Acta de satisfacción', 'icon' => 'thumb_up'];
-      $links = [];
-      foreach ($acts as $act) $links[(int) $act['_ID']] = (int) $act['expires_at'];
-      $groups[] = self::signatureGroup('actas_satisfaccion', $config, $acts, $links, $this->mine($acts), $canOpenCase, $this->now());
+      $add('actas_satisfaccion', $config, $acts, array_column($acts, 'expires_at', '_ID'));
     }
     $total = array_sum(array_column($groups, 'count'));
     return array_map(static fn(array $group): array => $group + [
       'popup' => 'Firmas pendientes',
       'popup_note' => $total . ($total === 1 ? ' documento' : ' documentos') . ' de los últimos ' . self::SIGNATURE_DAYS . ' días sin firma: falta enviarlos o que los firmen.',
     ], $groups);
+  }
+
+  /**
+   * Documentos que ya le salen a quien supervisa: los enviados cuentan desde el envío y los demás desde que se hicieron.
+   * @param list<array<string,mixed>> $documents @return list<array<string,mixed>>
+   */
+  public static function waiting(array $documents, int $days, int $now): array
+  {
+    return array_values(array_filter($documents, static function (array $row) use ($days, $now): bool {
+      $since = self::text($row['estado_firma'] ?? '') === 'Enviado' ? (int) ($row['_sent'] ?? 0) : 0;
+      if ($since <= 0) $since = self::timestamp($row['cct_created'] ?? '') ?: self::timestamp($row['fecha'] ?? '');
+      return $since <= 0 || self::day($now) - self::day($since) >= $days * self::DAY;
+    }));
   }
 
   /**
@@ -251,8 +273,8 @@ final class PendingAlerts
     ];
   }
 
-  /** Hojas de cierre que esperan la revisión de servicios o la respuesta. @return list<array<string,mixed>> */
-  public function closingSheets(): array
+  /** Hojas de cierre: a quien revisa, las que esperan la revisión; a quien responde, las ya revisadas. @return list<array<string,mixed>> */
+  public function closingSheets(bool $reviews, bool $responds): array
   {
     $table = $this->db->table('jet_cct_cierres');
     $rows = $this->db->getResults(
@@ -262,14 +284,15 @@ final class PendingAlerts
     );
     $groups = [];
     foreach ([
-      [\SCM\Modules\ClosingSheets\ClosingSheetService::STATUS_NEW, 'cierres_por_revisar', 'Por revisar servicios', 'Antes de la ocupación', 'bolt'],
-      [\SCM\Modules\ClosingSheets\ClosingSheetWorkflow::STATUS_REVIEWED, 'cierres_por_responder', 'Por aprobar o no aprobar', 'Ya tienen la revisión', 'handshake'],
-    ] as [$status, $key, $label, $hint, $icon]) {
+      [\SCM\Modules\ClosingSheets\ClosingSheetService::STATUS_NEW, 'cierres_por_revisar', 'Por revisar servicios', 'Antes de la ocupación', 'bolt', $reviews],
+      [\SCM\Modules\ClosingSheets\ClosingSheetWorkflow::STATUS_REVIEWED, 'cierres_por_responder', 'Por aprobar o no aprobar', 'Ya tienen la revisión', 'handshake', $responds],
+    ] as [$status, $key, $label, $hint, $icon, $does]) {
+      if ($this->audience->does() && !$does) continue;
       $items = array_values(array_filter($rows, static fn(array $row): bool => self::text($row['estado'] ?? '') === $status));
       if ($items === []) continue;
       $now = $this->now();
       $groups[] = ['key' => $key, 'label' => $label, 'hint' => $hint, 'icon' => $icon, 'tone' => 'warn', 'count' => count($items),
-        'popup' => 'Hojas de cierre', 'popup_note' => count($rows) . ' hoja(s) de cierre esperan revisión o respuesta; sin ella el negocio no avanza.',
+        'popup' => 'Hojas de cierre',
         'popup_action' => ['label' => 'Ir a Hojas de cierre', 'tab' => 'hojas_cierre'],
         'rows' => array_map(static function (array $row) use ($now): array {
           $created = self::timestamp($row['cct_created'] ?? '') ?: self::timestamp($row['fecha'] ?? '');
@@ -277,9 +300,10 @@ final class PendingAlerts
           return ['date' => $created > 0 ? self::date($created) : '-', 'title' => 'Hoja #' . (int) $row['_ID'] . ' · ' . (self::text($row['arrendatario'] ?? '') ?: 'Sin arrendatario'),
             'meta' => implode(' · ', array_filter([$property !== '' ? 'Inmueble ' . $property : '', self::text($row['direccion'] ?? ''), self::text($row['creador'] ?? '')])),
             'badge' => $created > 0 ? self::when((int) round((self::day($now) - self::day($created)) / self::DAY), 'Creada') : 'Pendiente'];
-        }, $items)];
+        }, $does || $this->audience->supervises() ? $items : [])];
     }
-    return $groups;
+    $total = array_sum(array_column($groups, 'count'));
+    return array_map(static fn(array $group): array => $group + ['popup_note' => $total . ' hoja(s) de cierre esperan revisión o respuesta; sin ella el negocio no avanza.'], $groups);
   }
 
   /** Pagarés enviados al propietario y sin firmar. @return list<array<string,mixed>> */
@@ -351,39 +375,35 @@ final class PendingAlerts
     );
   }
 
-  /** Vencimiento del enlace de firma vigente por documento. @return array<string,array<int,int>> */
+  /** Enlace de firma vigente por documento. @return array{0:array<string,array<int,int>>,1:array<string,array<int,int>>} vencimiento y fecha de envío */
   private function signatureLinks(): array
   {
     $table = $this->db->table('scm_delivery_signatures');
-    if (!$this->schema->tableExists($table)) return [];
-    $links = [];
-    foreach ($this->db->getResults("SELECT `doc`, `record_id`, `expires_at` FROM `{$table}` WHERE `status` = 'pendiente' ORDER BY `id` ASC") as $row) {
+    if (!$this->schema->tableExists($table)) return [[], []];
+    $links = $sent = [];
+    foreach ($this->db->getResults("SELECT `doc`, `record_id`, `expires_at`, `created_at` FROM `{$table}` WHERE `status` = 'pendiente' ORDER BY `id` ASC") as $row) {
       $links[(string) $row['doc']][(int) $row['record_id']] = (int) $row['expires_at'];
+      $sent[(string) $row['doc']][(int) $row['record_id']] = self::timestamp($row['created_at']);
     }
-    return $links;
+    return [$links, $sent];
   }
 
-  /** Contratos que ve la persona: los suyos y los sin responsable; todos si su cargo hace esa tarea. @param list<array<string,mixed>> $contracts @return list<int> */
-  private function visible(array $contracts, bool $doesTheTask): array
-  {
-    if ($doesTheTask) return array_map(static fn(array $row): int => (int) $row['_ID'], $contracts);
-    return $this->ids($contracts, static fn(array $row): array => [self::text($row['id_empleado'] ?? '')]);
-  }
-
-  /** Documentos de la persona: los hizo ella o el caso está a su cargo. @param list<array<string,mixed>> $documents @return list<int> */
+  /**
+   * Documentos de la persona: los que hizo; si quien lo hizo ya no trabaja aquí o no se sabe, quien lleva el caso.
+   * @param list<array<string,mixed>> $documents @return list<array<string,mixed>>
+   */
   private function mine(array $documents): array
   {
-    return $this->ids($documents, static fn(array $row): array => [self::text($row['cct_author_id'] ?? ''), self::text($row['caso_empleado'] ?? '')]);
+    return $this->audience->rows('firma', array_map(function (array $row): array {
+      $people = array_filter([self::text($row['cct_author_id'] ?? ''), self::text($row['caso_empleado'] ?? '')], fn(string $id): bool => $this->audience->isActive($id));
+      return $row + ['responsable_actual' => (string) reset($people)];
+    }, $documents));
   }
 
-  /** @param list<array<string,mixed>> $items @param callable(array<string,mixed>):list<string> $owners @return list<int> */
-  private function ids(array $items, callable $owners): array
+  /** @param list<array<string,mixed>> $items @return list<int> */
+  private static function allIds(array $items): array
   {
-    $marked = array_map(function (array $row) use ($owners): array {
-      $people = array_values(array_filter($owners($row), static fn(string $id): bool => $id !== '' && $id !== '0'));
-      return $row + ['sin_responsable' => $people === [], 'responsable_actual' => in_array($this->employeeId, $people, true) ? $this->employeeId : ($people[0] ?? '')];
-    }, $items);
-    return array_map(static fn(array $row): int => (int) $row['_ID'], DashboardPopupSettings::itemsForScope($marked, $this->scope, $this->employeeId));
+    return array_map(static fn(array $row): int => (int) $row['_ID'], $items);
   }
 
   /** @param list<array<string,mixed>> $items @param list<int> $visible @return list<array<string,mixed>> */

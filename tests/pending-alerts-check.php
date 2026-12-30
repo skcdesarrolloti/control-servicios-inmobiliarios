@@ -6,6 +6,7 @@ declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 
 use SCM\App\SuCasaControlServiciosInmobiliarios as Panel;
+use SCM\Support\AlertAudience as Audience;
 use SCM\Support\DashboardAlertTabs as Tabs;
 use SCM\Support\PendingAlerts as Pending;
 
@@ -57,6 +58,21 @@ $check($group['hint'] === '2 sin enviar · 2 por firmar', 'separa lo que no se h
 $check(array_column($group['rows'], 'badge') === ['Sin enviar a firma · 20 días', 'Enlace vencido · 1 día', 'Enviado, sin firmar · hoy', 'Firma anulada · 1 día'], 'dice el estado de cada firma y avisa el enlace vencido');
 $check($group['rows'][0]['action'] === ['type' => 'case', 'id' => 91] && !str_contains($group['rows'][0]['meta'], 'No asignado'), 'abre el caso y no muestra un inmueble sin asignar');
 $check(!isset(Pending::signatureGroup('x', $config, $documents, [], [1], false, $now)['rows'][0]['action']), 'sin permiso para el caso no hay botón');
+
+// Quién hace, quién envía y quién supervisa: el cargo 8 cotiza y no envía; el 3 envía.
+$can = ['3' => ['quote_send'], '8' => [], '7' => ['quote_send'], '18' => []];
+$as = static fn(string $role, string $employee, string $cargo): Audience => new Audience($role, $employee, $cargo, ['30' => '3', '80' => '8', '70' => '7', '180' => '18'], static fn(string $c, string $action): bool => in_array($action, $can[$c] ?? [], true));
+$quotes = array_map(static fn(string $owner): array => ['responsable_actual' => $owner], ['30', '80', '', '70', '999']);
+$owners = static fn(Audience $who, string $type): array => array_column($who->rows($type, $quotes), 'responsable_actual');
+$check($owners($as('hace', '30', '3'), 'cotizacion_sin_enviar') === ['30', '80', '', '999'], 'a quien envía le sale lo suyo, lo de quien no puede enviar, lo de quien ya no está y lo que no tiene dueño');
+$check($owners($as('hace', '80', '8'), 'cotizacion_sin_enviar') === [], 'a quien no puede enviarla no le sale aunque el caso sea suyo');
+$check($owners($as('hace', '80', '8'), 'terminacion_contrato_pendiente') === ['80', ''], 'una tarea sin permiso propio le sale a su responsable');
+$check(count($owners($as('supervisa', '70', '7'), 'cotizacion_sin_enviar')) === 5 && $owners($as('direccion', '70', '7'), 'cotizacion_sin_enviar') === ['70'], 'quien supervisa ve todo y dirección lista solo lo suyo');
+$check($as('hace', '80', '8')->count(5, []) === 0 && $as('direccion', '70', '7')->count(5, []) === 5, 'sin nada que hacer el tema no sale; dirección ve el total');
+
+$waiting = [['_ID' => 1, 'estado_firma' => '', 'cct_created' => '2026-12-26 10:00:00'], ['_ID' => 2, 'estado_firma' => '', 'cct_created' => '2026-12-27 10:00:00'], ['_ID' => 3, 'estado_firma' => 'Enviado', '_sent' => $now - 86400, 'cct_created' => '2026-12-01 10:00:00'], ['_ID' => 4, 'estado_firma' => 'Enviado', '_sent' => $now - 4 * 86400, 'cct_created' => '2026-12-01 10:00:00']];
+$check($ids(Pending::waiting($waiting, 3, $now)) === [1, 4], 'a quien supervisa le salen a los tres días: desde el envío o, sin enviar, desde que se hizo');
+$check(count(Pending::waiting($waiting, 0, $now)) === 4, 'con cero días le salen de una vez');
 
 $inherited = static fn(array $tabs): array => (new ReflectionMethod(Panel::class, 'pendingAlertsForTabs'))->invoke(null, $tabs);
 $check($inherited(['actas_recibo', 'mis_tickets']) === ['firmas_pendientes'], 'basta ver un documento para recibir las firmas');

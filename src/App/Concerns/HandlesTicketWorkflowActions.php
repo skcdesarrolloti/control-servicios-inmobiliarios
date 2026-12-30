@@ -485,7 +485,7 @@ trait HandlesTicketWorkflowActions
       if (array_key_exists('popup_general', $_POST)) {
         $postedGeneral = json_decode(stripslashes((string) $_POST['popup_general']), true, 512, JSON_THROW_ON_ERROR);
         // Un formulario abierto antes de existir el interruptor no lo envía: se conserva como está.
-        $popupGeneral = \SCM\Support\DashboardPopupSettings::sanitizeGeneral((is_array($postedGeneral) ? $postedGeneral : []) + ['popups_enabled' => $popupGeneral['popups_enabled']]);
+        $popupGeneral = \SCM\Support\DashboardPopupSettings::sanitizeGeneral((is_array($postedGeneral) ? $postedGeneral : []) + ['popups_enabled' => $popupGeneral['popups_enabled'], 'supervisor_days' => $popupGeneral['supervisor_days']]);
       }
     } catch (\JsonException $exception) {
       $this->jsonFail('La configuración de popups y avisos no es válida.');
@@ -2131,8 +2131,8 @@ trait HandlesTicketWorkflowActions
   private function dashboardAlertSources(array $keys, bool $generalShows, string $tab): array
   {
     $has = static fn(string ...$any): bool => array_intersect($any, $keys) !== [];
-    $scope = \SCM\Support\DashboardPopupSettings::forCargo($this->dashboardPopupBehaviorMap(), (string) Auth::userCargo())['scope'];
-    $pending = new \SCM\Support\PendingAlerts($this->db, $scope, $this->current_employee_id());
+    $audience = $this->alertAudience();
+    $pending = new \SCM\Support\PendingAlerts($this->db, $audience);
     // El plan de salidas lo usan cartas y contratos: se calcula una sola vez.
     $plan = null;
     $exits = function () use (&$plan): array {
@@ -2145,17 +2145,17 @@ trait HandlesTicketWorkflowActions
       $sources['cartas'] = fn(): array => $pending->rentLetters($exits(), fn(array $contracts): array => $this->rentIncreaseService()->missingRenewalData($contracts), $this->canUseDashboardAction('rent_increase_letter_create'));
     }
     if ($has('firmas_pendientes')) {
-      $documents = array_values(array_filter(\SCM\Support\PendingAlerts::SIGNATURE_TABS, fn(string $key): bool => $this->canAccessDashboardTab($key)));
-      // En la pestaña de un documento sale solo ese documento.
-      if (in_array($tab, $documents, true)) $documents = [$tab];
-      if ($documents !== []) $sources['firmas'] = fn(): array => $pending->signatures($documents, $this->canOpenAdminDueCase());
+      $tabs = array_values(array_filter(\SCM\Support\PendingAlerts::SIGNATURE_TABS, fn(string $key): bool => $this->canAccessDashboardTab($key)));
+      // Quien hizo un documento lo ve aunque su cargo no tenga la pestaña; en la pestaña de un documento sale solo ese.
+      $documents = in_array($tab, $tabs, true) ? [$tab] : ($audience->does() ? \SCM\Support\PendingAlerts::SIGNATURE_TABS : $tabs);
+      if ($documents !== []) $sources['firmas'] = fn(): array => $pending->signatures($documents, $tabs, $this->canOpenAdminDueCase(), $this->dashboardPopupGeneral()['supervisor_days']);
     }
-    if ($has('hojas_cierre_pendientes') && $this->canAccessDashboardTab('hojas_cierre')) $sources['cierres'] = static fn(): array => $pending->closingSheets();
+    if ($has('hojas_cierre_pendientes') && $this->canAccessDashboardTab('hojas_cierre')) $sources['cierres'] = fn(): array => $pending->closingSheets($this->canUseDashboardAction('closing_sheet_review'), $this->canUseDashboardAction('closing_sheet_respond'));
     if ($this->canAccessDashboardTab('credito_propietario')) {
       if ($has('credito_solicitudes', 'credito_contabilidad')) {
         $sources['creditos'] = fn(): array => array_map(static fn(array $group): array => $group + ['popup' => 'Créditos a propietarios'], $this->ownerCreditAlertGroups($keys));
       }
-      if ($has('pagares_sin_firmar')) $sources['pagares'] = static fn(): array => $pending->promissoryNotes();
+      if ($has('pagares_sin_firmar') && (!$audience->does() || $this->canUseDashboardAction('owner_credit_manage'))) $sources['pagares'] = static fn(): array => $pending->promissoryNotes();
     }
     // La casilla del cargo es el permiso: cartera lo necesita sin tener acceso a contratos ni métricas.
     if ($has('contratos_por_desocupar', 'copropiedad_por_salir')) $sources['desocupar'] = fn(): array => $this->contractMoveOutAlertGroups($keys);
@@ -2163,6 +2163,29 @@ trait HandlesTicketWorkflowActions
       $sources['contratos'] = fn(): array => $pending->staleContracts($exits(), $this->canUseDashboardAction('contract_end_date_update'));
     }
     return $sources;
+  }
+
+  private ?\SCM\Support\AlertAudience $alertAudience = null;
+
+  /** A quién le sale cada pendiente, según el papel del cargo de quien entra. */
+  private function alertAudience(): \SCM\Support\AlertAudience
+  {
+    if ($this->alertAudience !== null) return $this->alertAudience;
+    $cargo = trim((string) Auth::userCargo());
+    $employees = [];
+    foreach ($this->db->getResults("SELECT TRIM(`id_empleado`) AS id_empleado, TRIM(COALESCE(`id_cargo`, '')) AS id_cargo FROM `{$this->db->table('jet_cct_funcionarios')}` WHERE LOWER(TRIM(COALESCE(`activo`, ''))) = 'si' AND TRIM(COALESCE(`id_empleado`, '')) <> ''") as $row) {
+      $employees[(string) $row['id_empleado']] = (string) $row['id_cargo'];
+    }
+    $actions = [];
+    return $this->alertAudience = new \SCM\Support\AlertAudience(
+      \SCM\Support\DashboardPopupSettings::forCargo($this->dashboardPopupBehaviorMap(), $cargo)['role'],
+      $this->current_employee_id(),
+      $cargo,
+      $employees,
+      function (string $cargo, string $action) use (&$actions): bool {
+        return in_array($action, $actions[$cargo] ??= $this->dashboardActionsForCargo($cargo), true);
+      }
+    );
   }
 
   /** Popup «Casos atrasados»: mismas reglas del filtro Atrasado de Mis casos y Casos abiertos. @return list<array<string,mixed>> */
@@ -2603,17 +2626,16 @@ trait HandlesTicketWorkflowActions
       $this->adminDueCalendarItems($this->adminDueCalendarSettings(), $fromTs, $toTs, $types),
       $this->adminDueCalendarSummaryItems($fromTs, $toTs, $this->adminDueSummaryTypes($types))
     );
-    $scope = \SCM\Support\DashboardPopupSettings::forCargo($this->dashboardPopupBehaviorMap(), (string) Auth::userCargo())['scope'];
-    return $this->adminDueThemeGroups($themes, $items, $this->current_employee_id(), $this->canAccessDashboardTab('vencimientos'), $scope);
+    return $this->adminDueThemeGroups($themes, $items, $this->alertAudience(), $this->current_employee_id(), $this->canAccessDashboardTab('vencimientos'));
   }
 
   /**
-   * Un grupo por tipo: el total es del cargo y la lista, como en el popup general, solo lo asignado a quien entra.
+   * Un grupo por tipo, con lo que le toca a quien entra; el que no le toca no sale.
    * @param array<string,array{label:string,icon:string,types:list<string>}> $themes
    * @param list<array<string,mixed>> $items
    * @return list<array<string,mixed>>
    */
-  private function adminDueThemeGroups(array $themes, array $items, string $employeeId, bool $canOpenTab, string $scope = 'assigned'): array
+  private function adminDueThemeGroups(array $themes, array $items, \SCM\Support\AlertAudience $audience, string $employeeId, bool $canOpenTab): array
   {
     $today = date('Y-m-d');
     $open = array_values(array_filter($items, static fn(array $item): bool => !empty($item['cuenta_pendiente']) || (string) ($item['fecha_vencimiento'] ?? '') <= $today));
@@ -2633,20 +2655,22 @@ trait HandlesTicketWorkflowActions
 
     $groups = [];
     foreach ($themes as $theme) {
-      $themeItems = array_values(array_filter($open, static fn(array $item): bool => in_array((string) ($item['tipo_vencimiento'] ?? ''), $theme['types'], true)));
-      $note = count($themeItems) . ' tarea(s) del cargo. ' . ($scope === 'cargo' ? 'La lista muestra todas.' : 'La lista muestra las asignadas a ti y las que no tienen responsable.');
+      $themeGroups = [];
       foreach ($theme['types'] as $type) {
-        $typeItems = array_values(array_filter($themeItems, static fn(array $item): bool => (string) ($item['tipo_vencimiento'] ?? '') === $type));
-        if ($typeItems === []) {
-          continue;
-        }
-        $groups[] = [
-          'key' => $type, 'label' => $labels[$type], 'hint' => 'En control del cargo', 'icon' => $theme['icon'], 'count' => count($typeItems),
-          'popup' => $theme['label'], 'popup_note' => $note, 'open_type' => $this->adminDueTypeOpenKey($type),
+        $typeItems = array_values(array_filter($open, static fn(array $item): bool => (string) ($item['tipo_vencimiento'] ?? '') === $type));
+        $visible = $audience->rows($type, $typeItems);
+        $count = $audience->count(count($typeItems), $visible);
+        if ($count === 0) continue;
+        $themeGroups[] = [
+          'key' => $type, 'label' => $labels[$type], 'hint' => $audience->does() ? 'Te toca a ti' : ($audience->supervises() ? 'De todo el equipo' : 'Total del equipo'), 'icon' => $theme['icon'], 'count' => $count,
+          'popup' => $theme['label'], 'open_type' => $this->adminDueTypeOpenKey($type),
           'popup_action' => $canOpenTab ? ['label' => 'Ver vencimientos', 'tab' => 'due'] : null,
-          'rows' => array_map($row, \SCM\Support\DashboardPopupSettings::itemsForScope($typeItems, $scope, $employeeId)),
+          'rows' => array_map($row, $visible),
         ];
       }
+      $total = array_sum(array_column($themeGroups, 'count'));
+      $note = $total . ($total === 1 ? ' pendiente' : ' pendientes') . ($audience->does() ? ' que te toca resolver o que no tiene responsable.' : ' del equipo.' . ($audience->directs() ? ' En la lista sale solo lo que está a tu nombre.' : ''));
+      foreach ($themeGroups as $group) $groups[] = $group + ['popup_note' => $note];
     }
     return $groups;
   }

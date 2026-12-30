@@ -18,15 +18,36 @@ Con los popups encendidos y dos temas o más, al entrar sale primero ese resumen
 «Volver al resumen»), **Revisar uno por uno** los recorre y **Más tarde** cierra todo. Al entrar a otra pestaña no hay resumen,
 sale solo lo de esa pestaña.
 
+## A quién le sale cada pendiente
+
+Lo decide el **papel del cargo** (Configuración › Permisos y popups › Popups y avisos), en los popups por tema y en el Resumen:
+
+| Papel | Qué ve |
+|---|---|
+| Hace o envía | Solo lo que puede resolver. Un tema sin nada para la persona no sale y el total es el suyo. |
+| Supervisa | La lista de todo el equipo. |
+| Dirección | Los totales. En la lista, lo que está a su nombre y lo que decide: hojas de cierre por responder, créditos y fechas fin. |
+
+Un cargo sin papel guardado lo toma de su nombre: «Coordinador», «Jefe» o «Supervisor» supervisa; «Gerencia», «Gerente» o
+«Director» es dirección (y ve los popups una vez al día); los demás hacen. Al guardar manda lo elegido.
+
+- **Cotizaciones, contratos sin enviar, preventivas y servicios públicos** piden un permiso (`AlertAudience::TASK_ACTIONS`).
+  Si quien lleva el caso no lo tiene, o ya no trabaja aquí, le sale a quien sí lo tiene.
+- **Firmas:** le salen a quien hizo el documento, aunque su cargo no tenga la pestaña; si ya no está, a quien lleva el caso.
+  A quien supervisa y a dirección, a los 3 días de enviado (o de hecho, si no se ha enviado). Los días se cambian en esa pantalla.
+- **Cartas de aumento:** a quien puede generarlas. **Contratos por poner al día:** a quien puede cambiar la fecha fin.
+- **Hojas de cierre:** por revisar, a quien revisa; ya revisadas, a quien responde.
+- Créditos, contratos por desocupar y copropiedad son informativos: los ve todo cargo con la casilla.
+
 ## Qué popup ve cada cargo
 
 | Popup | Sale si |
 |---|---|
 | Vencimientos administrativos (general) | La casilla está marcada y el cargo atiende algún tipo de vencimiento («Vencimientos que atiende»). |
-| Casos atrasados | La casilla está marcada y el cargo ve Mis casos. Mantenimiento y preventivas que pasaron los días hábiles sin actualizar (Configurar vencimientos); los de la persona o, con «Todo lo del cargo» y Casos abiertos, los del equipo. |
+| Casos atrasados | La casilla está marcada y el cargo ve Mis casos. Mantenimiento y preventivas que pasaron los días hábiles sin actualizar (Configurar vencimientos); los de la persona o, si supervisa y ve Casos abiertos, los del equipo. |
 | Popups por tema | La casilla está marcada y el cargo atiende ese tema. Si el popup general sale en ese mismo momento (Inicio o la misma pestaña), no se repiten. |
 | Créditos a propietarios | La casilla está marcada y el cargo ve Créditos a propietarios. Sin estas casillas, los créditos salen dentro del popup general. Incluye los pagarés sin firmar, con su propia casilla. |
-| Cartas de aumento sin enviar | La casilla está marcada y el cargo ve Cartas de aumento. Contratos entregados que cumplen el año en 30 días o lo cumplieron hace máximo 60, sin carta de canon hecha desde 120 días antes. No cuentan los del primer año ni los que ya avisaron su salida. Quien puede generar cartas ve todas; los demás, las de sus contratos. |
+| Cartas de aumento sin enviar | La casilla está marcada y el cargo ve Cartas de aumento. Contratos entregados que cumplen el año en 30 días o lo cumplieron hace máximo 60, sin carta de canon hecha desde 120 días antes. No cuentan los del primer año ni los que ya avisaron su salida. |
 | Firmas pendientes | La casilla está marcada y el cargo ve la pestaña del documento: inventarios, actas de entrega, de revisión, de recibo y de satisfacción. Solo los últimos 120 días; sin inventarios «Anterior», actas manuales con la aseguradora, casos desistidos ni contratos ya recibidos (salvo el acta de recibo). |
 | Contratos por poner al día | La casilla está marcada y el cargo ve Contratos por terminar. Contratos entregados con la fecha fin vencida o vacía y sin aviso de salida. |
 | Hojas de cierre | La casilla está marcada y el cargo ve Hojas de cierre. Las que esperan la revisión de servicios o la respuesta. |
@@ -58,8 +79,7 @@ abiertos), con solo lo de esa pestaña y con la frecuencia del cargo. Si llega c
 
 ## Cómo salen (por cargo)
 
-- **Qué muestran:** lo asignado a la persona más lo del cargo sin responsable, o todo lo del cargo. Los conteos siempre
-  son del cargo.
+- **Papel del cargo:** ver «A quién le sale cada pendiente». En el popup general, supervisar muestra todo lo del cargo.
 - **Cada cuánto:** al entrar a Inicio y cada 1, 2 o 4 horas; solo al entrar a Inicio; o una vez al día.
 - **Al cerrar:** con confirmación, directo, o directo con «No mostrar más hoy» (se guarda en ese navegador).
 - **Solo en horario laboral:** fuera del horario general no sale ningún popup automático.
@@ -77,5 +97,6 @@ Un cargo sin guardar se comporta como antes: lista lo asignado, cada hora, con c
 
 - `src/Support/DashboardPopupSettings.php`: valores por defecto, saneo, horario del recordatorio y alcance de las listas.
 - `src/Support/PendingAlerts.php`: cartas, firmas, contratos por poner al día, hojas de cierre y pagarés. Solo lee.
+- `src/Support/AlertAudience.php`: a quién le sale cada fila.
 - Ajustes: `dashboard_popup_behavior` (por cargo) y `dashboard_popup_general`.
 - `tests/dashboard-popup-settings-check.php`, `tests/pending-alerts-check.php`, `tests/dashboard-alerts-check.cjs`.
