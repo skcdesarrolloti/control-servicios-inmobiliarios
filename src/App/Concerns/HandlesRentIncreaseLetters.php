@@ -25,6 +25,14 @@ trait HandlesRentIncreaseLetters
     if (!$this->canAccessDashboardTab('cartas_aumento')) {
       $this->jsonFail('No tienes permiso para ver cartas de aumento.');
     }
+    if (isset($_POST['message_id'])) {
+      try {
+        $this->jsonOk(['message' => (new \SCM\Modules\RentIncrease\RentIncreaseDeliveries($this->db))->message((int) $_POST['message_id'])]);
+      } catch (\DomainException $exception) {
+        $this->jsonFail($exception->getMessage());
+      }
+      return;
+    }
     $scope = sanitize_key((string) ($_POST['scope'] ?? 'contracts'));
     if (!in_array($scope, ['contracts', 'canon', 'administracion'], true)) {
       $scope = 'contracts';

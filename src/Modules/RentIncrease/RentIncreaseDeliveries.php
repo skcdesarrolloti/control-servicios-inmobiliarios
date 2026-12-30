@@ -21,6 +21,10 @@ final class RentIncreaseDeliveries
     'cancelled' => ['Cancelado', 'bad'],
   ];
 
+  /** Texto de la plantilla scm_carta_aumento_arrendamiento_v1 (docs/whatsapp-carta-aumento-arrendamiento-template.json). */
+  public const WHATSAPP_BODY = "Hola {{1}}.\n\nSe generó la carta de aumento de {{2}} del contrato #{{3}}, inmueble #{{4}}, ubicado en {{5}}.\n\nTe compartimos el PDF adjunto para tu consulta.\n\nAtentamente,\n{{6}}";
+  public const WHATSAPP_FOOTER = 'SKC SuCasa Inmobiliaria';
+
   public function __construct(private Database $db)
   {
   }
@@ -53,11 +57,69 @@ final class RentIncreaseDeliveries
     return $byLetter;
   }
 
+  /** El mensaje de una carta tal como se envió. @return array<string,mixed> */
+  public function message(int $id): array
+  {
+    $table = AdministrativeNotificationsService::QUEUE_TABLE;
+    $row = $id > 0 && (new SchemaInspector($this->db))->tableExists($table)
+      ? $this->db->getRow("SELECT * FROM `{$table}` WHERE `id` = ? AND `source_module` = ? LIMIT 1", [$id, self::SOURCE_MODULE])
+      : null;
+    if (!is_array($row)) throw new \DomainException('No se encontró ese envío de la carta.');
+    return self::present($row);
+  }
+
+  /** @param array<string,mixed> $row fila de la cola @return array<string,mixed> */
+  public static function present(array $row): array
+  {
+    $payload = json_decode((string) ($row['payload_json'] ?? ''), true) ?: [];
+    $email = (string) ($row['channel'] ?? '') === 'email';
+    $error = trim((string) ($row['last_error'] ?? ''));
+    $status = (string) ($row['status'] ?? '');
+    $at = strtotime((string) (($row['sent_at'] ?? '') ?: ($row['created_at'] ?? '')));
+    return [
+      'channel' => $email ? 'email' : 'whatsapp',
+      'subject' => $email ? (string) ($row['subject'] ?? '') : '',
+      'html' => $email ? (string) ($row['message_html'] ?? '') : '',
+      'text' => $email ? (string) ($row['message_text'] ?? '') : self::whatsappText($payload),
+      'footer' => $email ? '' : self::WHATSAPP_FOOTER,
+      'name' => trim((string) ($row['destination_name'] ?? '')),
+      'destination' => (string) ($row['destination'] ?? ''),
+      'status' => self::STATUSES[$status][0] ?? $status,
+      'date' => $at ? date('d/m/Y H:i', $at) : '',
+      'copies' => array_values(array_filter((array) ($payload['cc'] ?? []), 'is_string')),
+      'attachment' => self::attachmentName($payload),
+      'error' => in_array($status, ['failed', 'cancelled'], true) ? (AdministrativeNotificationsService::queueErrorHint($error) ?: $error) : '',
+    ];
+  }
+
+  /** La plantilla con los datos que se enviaron: el texto suelto de la cola es solo un respaldo que nadie recibe. @param array<string,mixed> $payload */
+  private static function whatsappText(array $payload): string
+  {
+    foreach ((array) ($payload['components'] ?? []) as $component) {
+      if (($component['type'] ?? '') !== 'body') continue;
+      $values = [];
+      foreach (array_values((array) ($component['parameters'] ?? [])) as $index => $parameter) $values['{{' . ($index + 1) . '}}'] = (string) ($parameter['text'] ?? '');
+      return strtr(self::WHATSAPP_BODY, $values);
+    }
+    return '';
+  }
+
+  /** @param array<string,mixed> $payload */
+  private static function attachmentName(array $payload): string
+  {
+    if (isset($payload['attachments'][0]['name'])) return (string) $payload['attachments'][0]['name'];
+    foreach ((array) ($payload['components'] ?? []) as $component) {
+      $name = $component['parameters'][0]['document']['filename'] ?? '';
+      if (($component['type'] ?? '') === 'header' && $name !== '') return (string) $name;
+    }
+    return '';
+  }
+
   /**
    * Una línea por persona, con su correo y su WhatsApp. Sin envíos en la cola devuelve vacío: la carta se hizo por fuera
    * de este panel y no hay cómo saberlo.
    * @param list<array<string,mixed>> $deliveries @param array<string,mixed> $letter
-   * @return list<array{label:string,channels:list<array{label:string,status:string,tone:string,detail:string}>}>
+   * @return list<array{label:string,channels:list<array{id?:int,label:string,status:string,tone:string,detail:string}>}>
    */
   public static function summary(array $deliveries, array $letter): array
   {
@@ -91,7 +153,7 @@ final class RentIncreaseDeliveries
         }
         [$status, $tone] = self::STATUSES[(string) ($row['status'] ?? '')] ?? [(string) ($row['status'] ?? ''), 'wait'];
         $at = strtotime((string) (($row['sent_at'] ?? '') ?: ($row['created_at'] ?? '')));
-        $channels[] = ['label' => $name, 'status' => $status, 'tone' => $tone,
+        $channels[] = ['id' => (int) ($row['id'] ?? 0), 'label' => $name, 'status' => $status, 'tone' => $tone,
           'detail' => trim((string) ($row['destination'] ?? '') . ($at ? ' · ' . date('d/m/Y H:i', $at) : '') . ($tone === 'bad' && trim((string) ($row['last_error'] ?? '')) !== '' ? ' · ' . mb_substr(trim((string) $row['last_error']), 0, 160) : ''))];
       }
       $out[] = ['label' => $label, 'channels' => $channels];

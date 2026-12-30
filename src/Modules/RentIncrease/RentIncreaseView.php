@@ -147,7 +147,11 @@ final class RentIncreaseView
     foreach ($people as $person) {
       $parts = [];
       foreach ((array) $person['channels'] as $channel) {
-        $parts[] = '<span class="!sp-font-semibold ' . ($tones[$channel['tone']] ?? $tones['none']) . '" title="' . esc_attr((string) $channel['detail']) . '">' . esc_html(trim($channel['label'] . ' ' . mb_strtolower((string) $channel['status'], 'UTF-8'))) . '</span>';
+        $class = '!sp-font-semibold ' . ($tones[$channel['tone']] ?? $tones['none']);
+        $text = esc_html(trim($channel['label'] . ' ' . mb_strtolower((string) $channel['status'], 'UTF-8')));
+        $parts[] = (int) ($channel['id'] ?? 0) > 0
+          ? '<button type="button" class="' . $class . ' !sp-bg-transparent !sp-border-0 !sp-p-0 !sp-font-sans !sp-text-[10px] !sp-underline !sp-cursor-pointer" data-rent-increase-message="' . (int) $channel['id'] . '" title="Ver lo que se envió · ' . esc_attr((string) $channel['detail']) . '">' . $text . '</button>'
+          : '<span class="' . $class . '" title="' . esc_attr((string) $channel['detail']) . '">' . $text . '</span>';
       }
       $html .= '<div class="!sp-mb-1.5"><small class="!sp-block !sp-text-[9px] !sp-text-service-muted">' . esc_html((string) $person['label']) . '</small>' . implode(' · ', $parts) . '</div>';
     }

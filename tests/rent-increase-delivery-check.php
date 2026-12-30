@@ -42,4 +42,15 @@ $moved = Deliveries::summary([['channel' => 'whatsapp', 'role' => '', 'destinati
 $check($moved[0]['channels'][1]['status'] === 'Enviado' && $moved[1]['channels'][1]['status'] === 'Enviado', 'si el celular cambió después, el envío no se pierde');
 $check(Deliveries::summary([], $letter) === [], 'una carta sin envíos en la cola no inventa un estado');
 
+$template = json_decode((string) file_get_contents(__DIR__ . '/../docs/whatsapp-carta-aumento-arrendamiento-template.json'), true);
+$check($template['components'][1]['text'] === Deliveries::WHATSAPP_BODY && $template['components'][2]['text'] === Deliveries::WHATSAPP_FOOTER, 'la vista previa usa el texto de la plantilla de WhatsApp');
+$text = static fn(string $value): array => ['type' => 'text', 'text' => $value];
+$whatsapp = Deliveries::present(['channel' => 'whatsapp', 'status' => 'sent', 'message_text' => 'respaldo', 'payload_json' => json_encode(['components' => [
+  ['type' => 'header', 'parameters' => [['type' => 'document', 'document' => ['filename' => 'carta.pdf']]]],
+  ['type' => 'body', 'parameters' => array_map($text, ['Ana', 'canon de arrendamiento', '381', '19344', 'Calle 1', 'Luis - Coordinador'])],
+]])]);
+$check(str_starts_with($whatsapp['text'], 'Hola Ana.') && str_contains($whatsapp['text'], 'contrato #381, inmueble #19344') && !str_contains($whatsapp['text'], '{{') && $whatsapp['attachment'] === 'carta.pdf', 'el WhatsApp se muestra como lo recibió la persona, no el texto de respaldo');
+$mail = Deliveries::present(['channel' => 'email', 'status' => 'failed', 'subject' => 'Aumento', 'message_html' => '<p>Hola</p>', 'last_error' => 'recipients failed', 'payload_json' => json_encode(['cc' => ['a@example.com'], 'attachments' => [['path' => '/privado/x.pdf', 'name' => 'carta.pdf']]])]);
+$check($mail['html'] === '<p>Hola</p>' && $mail['copies'] === ['a@example.com'] && str_contains($mail['error'], 'rechazó') && !str_contains(json_encode($mail), 'privado'), 'el correo trae contenido, copias y por qué falló, sin rutas del servidor');
+
 echo "{$checks} rent increase delivery checks passed.\n";

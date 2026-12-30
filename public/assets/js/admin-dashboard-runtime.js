@@ -22524,6 +22524,55 @@
       }
 
       // Sin fecha fin o probabilidad de renovación no hay carta: se dice qué falta y dónde diligenciarlo.
+      // Lo que recibió la persona: el correo en un marco aislado o el WhatsApp como mensaje.
+      function rentIncreaseMessageHtml(message) {
+        var isEmail = message.channel === "email";
+        var line = function (label, value) {
+          return value ? '<p class="!sp-m-0 !sp-text-xs !sp-leading-relaxed !sp-text-service-muted"><b class="!sp-text-service-navy">' + label + ':</b> ' + escHtml(value) + "</p>" : "";
+        };
+        return '<div class="!sp-font-sans !sp-text-left !sp-space-y-3" data-rent-increase-message-view>' +
+          '<div class="!sp-space-y-1">' +
+          line("Para", [message.name, message.destination].filter(Boolean).join(" · ")) +
+          line("Asunto", message.subject) +
+          line(message.status || "Estado", message.date) +
+          line("Copia interna", (message.copies || []).join(", ")) +
+          line("Adjunto", message.attachment) +
+          line("Por qué falló", message.error) +
+          "</div>" +
+          (isEmail && message.html
+            ? '<iframe class="!sp-block !sp-w-full !sp-border !sp-border-solid !sp-border-slate-200 !sp-rounded-xl !sp-bg-white" style="height:min(52vh,520px)" sandbox title="Correo enviado"></iframe>'
+            : '<div class="!sp-bg-emerald-50 !sp-border !sp-border-solid !sp-border-emerald-200 !sp-rounded-xl !sp-p-4 !sp-text-sm !sp-leading-relaxed !sp-text-service-navy">' +
+              escHtml(message.text || "No quedó guardado el texto de este mensaje.").replace(/\n/g, "<br>") +
+              (message.footer ? '<small class="!sp-block !sp-mt-3 !sp-text-xs !sp-text-service-muted">' + escHtml(message.footer) + "</small>" : "") + "</div>") +
+          "</div>";
+      }
+
+      function openRentIncreaseMessage(button) {
+        if (!window.Swal) return;
+        var fd = new FormData();
+        fd.append("message_id", button.getAttribute("data-rent-increase-message") || "");
+        button.disabled = true;
+        postRentIncrease(fd, actionRentIncreaseLettersList)
+          .then(function (data) {
+            var message = data.message || {};
+            return Swal.fire({
+              target: root,
+              title: (message.channel === "email" ? "Correo" : "WhatsApp") + " · " + String(message.status || "").toLowerCase(),
+              customClass: { title: "!sp-text-lg !sp-font-sans !sp-text-service-navy" },
+              html: rentIncreaseMessageHtml(message),
+              didOpen: function (popup) {
+                var frame = popup.querySelector("[data-rent-increase-message-view] iframe");
+                if (frame) frame.srcdoc = message.html;
+              },
+              width: 760,
+              showCloseButton: true,
+              showConfirmButton: false,
+            });
+          })
+          .catch(function (err) { showToast("error", err.message || "No se pudo abrir el mensaje."); })
+          .finally(function () { button.disabled = false; });
+      }
+
       function showRentIncreaseMissing(button) {
         var missing = button.getAttribute("data-missing") || "";
         var month = button.getAttribute("data-end-month") || "";
@@ -22657,6 +22706,12 @@
           var pageInput = pageForm ? pageForm.querySelector('input[name="page"]') : null;
           if (pageInput) pageInput.value = String(pageBtn.getAttribute("data-page") || "1");
           fetchRentIncrease(pageSection, true);
+          return;
+        }
+        var message = e.target.closest("[data-rent-increase-message]");
+        if (message) {
+          e.preventDefault();
+          openRentIncreaseMessage(message);
           return;
         }
         var open = e.target.closest("[data-rent-increase-open]");
